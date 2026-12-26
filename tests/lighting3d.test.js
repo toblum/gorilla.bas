@@ -185,3 +185,14 @@ test('Fog begins behind the scene, fills the streets first and leaves the near c
  for(const d of [400,700,1100]){assert.ok(haze(start+d,5)>haze(start+d,120)+.12,'streets drown before the roofs');assert.ok(haze(start+d,120)>haze(start+d-250,120),'one row paler than the next');}
  game.weather='clear';game.round++;city.draw(game,50,lab.AIM,false);assert.equal(city.mist[0],0);
 });
+
+test('The picture stage prepares one program per frame, stays within the draw budget and is the first thing a slow device drops',()=>{
+ const lab=require('./render-lab.js'),{city,log}=lab.renderer(),game=lab.game('downtown',31);let t=0;const draw=()=>city.draw(game,t+=16,lab.AIM,false);
+ draw();assert.equal(city.fancy,false,'without depth textures the stage stays off');
+ city.lens2.ready=true;for(let i=0;i<7;i++)draw();const plain=city.drawCalls;game.weather='rain';game.setDayHour(22);draw();draw();
+ assert.equal(city.fancy,true);assert.ok(city.drawCalls<=180,`${city.drawCalls} draw calls, ${plain} before`);assert.ok(log.uniforms.uReach>0);
+ assert.deepEqual([log.uniforms.uStep.length,log.uniforms.uFloor>0],[2,true]);
+ city.resolution=.82;assert.equal(city.fancy,false);city.resolution=1;assert.equal(city.fancy,true);
+ // Twice too slow: the stage stays off, even once the full resolution is back.
+ for(const _ of [1,2]){city.resolution=1;city.pace=40;city.paceFrames=89;city.adapt(40,false);}city.resolution=1;assert.equal(city.fancy,false);
+});

@@ -240,6 +240,103 @@
       return batch.count;
     }
   }
-  const api={Effects,Batch,KIND,explosion,fragment,splash,smokeColumn,flames,dust,waterJet,trace,stars,jumpMarks,impactMarker,DURATION};
+  /* Works on the finished picture: contact shade in corners, under trees and cars, mirror images on wet streets, and a
+     soft glow round bright lamps. The scene keeps its own antialiasing, for the canvas is only read and blended over.
+     Without depth textures, or once the picture had to be made coarser, all of it is simply left out. */
+  const NEAR=6,FAR=6500;
+  class Lens {
+    constructor(gl,compile) {
+      this.gl=gl;this.compile=compile;this.ready=!!gl.getExtension('WEBGL_depth_texture');this.size='';
+    }
+    program(name) {
+      this.programs??={};if(this.programs[name])return this.programs[name];
+      const head='precision highp float;varying vec2 vAt;',depth=`
+        uniform sampler2D uDepth;uniform vec2 uLens,uStep;uniform vec2 uRange;
+        float away(vec2 q){float d=texture2D(uDepth,q).r;return uRange.x*uRange.y/(uRange.y-d*(uRange.y-uRange.x));}
+        vec3 place(vec2 q){float d=away(q);return vec3((q*2.0-1.0)*uLens*d,-d);}`;
+      const source={
+        shade:`${head}${depth}
+        uniform sampler2D uPicture;uniform mat4 uTurn;uniform float uWet,uEyeHeight,uReach;
+        void main(){
+          float raw=texture2D(uDepth,vAt).r;if(raw>.99999){gl_FragColor=vec4(0.0,0.0,0.0,1.0);return;}
+          vec3 p=place(vAt),r=place(vAt+vec2(uStep.x,0.0))-p,l=p-place(vAt-vec2(uStep.x,0.0)),u=place(vAt+vec2(0.0,uStep.y))-p,d=p-place(vAt-vec2(0.0,uStep.y));
+          vec3 n=normalize(cross(abs(r.z)<abs(l.z)?r:l,abs(u.z)<abs(d.z)?u:d));
+          float far=-p.z,turn=6.2832*fract(52.9829*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00584)))),sum=0.0;
+          // Twelve samples on a spiral, each telling how much of the sky its neighbour hides.
+          vec2 disc=min(uReach/(uLens*far)*.5,vec2(.10));
+          for(int i=0;i<12;i++){float k=(float(i)+.5)/12.0,a=turn+float(i)*2.4;vec3 v=place(vAt+vec2(cos(a),sin(a))*disc*k)-p;float q=dot(v,v);sum+=max(0.0,dot(v,n)-.02*far*.12-.10)*max(0.0,1.0-q/(uReach*uReach*1.6))/(q*.16+.6);}
+          float shade=1.0-min(.62,sum*.20)*(1.0-smoothstep(500.0,1900.0,far));
+          vec3 mirror=vec3(0.0);float share=0.0;
+          #ifdef WET
+          vec3 up=(uTurn*vec4(0.0,1.0,0.0,0.0)).xyz;float level=dot(p,up)+uEyeHeight,flat_=smoothstep(.93,.985,dot(n,up))*(1.0-smoothstep(1.6,3.2,abs(level-.6)));
+          if(flat_>.01&&uWet>.01){
+            vec3 v=normalize(p),ray=reflect(v,up);float t=3.0+fract(turn)*3.0;
+            for(int i=0;i<18;i++){
+              vec3 q=p+ray*t;if(q.z>-2.0)break;vec2 at=q.xy/(-q.z*uLens)*.5+.5;if(at.x<0.0||at.x>1.0||at.y>1.0||at.y<0.0)break;
+              float gap=-q.z-away(at);
+              if(gap>0.0&&gap<8.0+t*.30){vec2 edge=smoothstep(vec2(0.0),vec2(.10),min(at,1.0-at));mirror=texture2D(uPicture,at).rgb;share=edge.x*edge.y*(1.0-t/620.0);break;}
+              t*=1.36;
+            }
+            float slope=1.0-max(0.0,-dot(v,up));share*=flat_*uWet*(.16+.62*slope*slope)*(1.0-smoothstep(700.0,1500.0,far));
+          }
+          #endif
+          gl_FragColor=vec4(mirror*share,shade*(1.0-share*.8));
+        }`,
+        // Sixteen neighbours at the same distance smooth the grain and never bleed over an edge.
+        blend:`${head}${depth}uniform sampler2D uSource;
+        void main(){float far=away(vAt),all=.0001;vec4 sum=vec4(0.0);
+          for(int i=0;i<4;i++)for(int j=0;j<4;j++){vec2 q=vAt+(vec2(float(i),float(j))-1.5)*uStep;float w=max(0.0,1.0-abs(away(q)-far)/(1.0+far*.02))+.0001;sum+=texture2D(uSource,q)*w;all+=w;}
+          gl_FragColor=sum/all;}`,
+        bright:`${head}uniform sampler2D uSource;uniform vec2 uStep;uniform float uFloor;
+        void main(){vec3 c=vec3(0.0);for(int i=0;i<4;i++){vec2 o=vec2(i==0||i==2?-1.0:1.0,i<2?-1.0:1.0);vec3 s=texture2D(uSource,vAt+o*uStep).rgb;c+=s*smoothstep(uFloor,1.0,max(s.r,max(s.g,s.b)));}gl_FragColor=vec4(c*.25,1.0);}`,
+        blur:`${head}uniform sampler2D uSource;uniform vec2 uStep;
+        void main(){vec3 c=texture2D(uSource,vAt).rgb*.20;c+=(texture2D(uSource,vAt+uStep*1.4).rgb+texture2D(uSource,vAt-uStep*1.4).rgb)*.24;c+=(texture2D(uSource,vAt+uStep*3.3).rgb+texture2D(uSource,vAt-uStep*3.3).rgb)*.12;c+=(texture2D(uSource,vAt+uStep*5.4).rgb+texture2D(uSource,vAt-uStep*5.4).rgb)*.04;gl_FragColor=vec4(c,1.0);}`,
+        glow:`${head}uniform sampler2D uSource;uniform float uFloor;void main(){gl_FragColor=vec4(texture2D(uSource,vAt).rgb*uFloor,1.0);}`
+      }[name.replace('+wet','')];
+      const quad='attribute vec2 aCorner;varying vec2 vAt;void main(){vAt=aCorner*.5+.5;gl_Position=vec4(aCorner,0.0,1.0);}';
+      return this.programs[name]=name==='depth'
+        ?this.compile('attribute vec3 aPosition;uniform mat4 uMatrix;void main(){gl_Position=uMatrix*vec4(aPosition,1.0);}','precision mediump float;void main(){gl_FragColor=vec4(1.0);}',['aPosition'])
+        :this.compile(quad,(name.endsWith('+wet')?'#define WET\n':'')+source,['aCorner']);
+    }
+    // One small program per frame, so that the first picture of a city does not have to wait for them.
+    prepare(){if(!this.ready)return false;const next=['depth','shade','blend','bright','blur','glow','shade+wet'].find(n=>!this.programs?.[n]);if(!next)return true;this.program(next);return false;}
+    resize(w,h) {
+      const key=`${w}x${h}`;if(this.size===key)return this.ready;this.size=key;const gl=this.gl;
+      this.texture=(old,W,H,format,type,smooth)=>{const t=old||gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,format,W,H,0,format,type,null);for(const [k,v] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,smooth?gl.LINEAR:gl.NEAREST],[gl.TEXTURE_MAG_FILTER,smooth?gl.LINEAR:gl.NEAREST]])gl.texParameteri(gl.TEXTURE_2D,k,v);return t;};
+      const half=[Math.ceil(w/2),Math.ceil(h/2)],small=[Math.ceil(w/5),Math.ceil(h/5)];Object.assign(this,{w,h,half,small});gl.activeTexture(gl.TEXTURE0);
+      this.picture=this.texture(this.picture,w,h,gl.RGB,gl.UNSIGNED_BYTE,true);
+      const target=(t,[W,H],smooth,depth)=>{t??={};t.id??=gl.createFramebuffer();t.color=this.texture(t.color,W,H,gl.RGBA,gl.UNSIGNED_BYTE,smooth);if(depth)t.depth=this.texture(t.depth,W,H,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,false);gl.bindFramebuffer(gl.FRAMEBUFFER,t.id);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t.color,0);if(depth)gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,t.depth,0);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)this.ready=false;return t;};
+      this.scene=target(this.scene,half,false,true);this.shadow=target(this.shadow,half,true,false);this.glowA=target(this.glowA,small,true,false);this.glowB=target(this.glowB,small,true,false);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);return this.ready;
+    }
+    copy(){const gl=this.gl;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.picture);gl.copyTexSubImage2D(gl.TEXTURE_2D,0,0,0,0,0,this.w,this.h);}
+    // One full-screen triangle into a target, or onto the canvas without one.
+    pass(name,target,size,textures,values,quad) {
+      const gl=this.gl,p=this.program(name);gl.bindFramebuffer(gl.FRAMEBUFFER,target?target.id:null);gl.viewport(0,0,...size);gl.useProgram(p.program);
+      Object.entries(textures).forEach(([key,t],i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t);if(p.uniforms[key])gl.uniform1i(p.uniforms[key],i);});gl.activeTexture(gl.TEXTURE0);
+      for(const [key,v] of Object.entries(values))if(p.uniforms[key])typeof v==='number'?gl.uniform1f(p.uniforms[key],v):v.length===16?gl.uniformMatrix4fv(p.uniforms[key],false,v):gl[`uniform${v.length}fv`](p.uniforms[key],v);
+      gl.bindBuffer(gl.ARRAY_BUFFER,quad);for(let i=1;i<5;i++)gl.disableVertexAttribArray(i);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLES,0,3);
+    }
+    // `solid(program)` draws what stands still once more, into the small depth picture. Returns the number of draw calls.
+    shade(view,quad,w,h,wet,solid) {
+      if(!this.ready||!this.resize(w,h))return 0;const gl=this.gl,tan=Math.tan(Math.PI/8),[W,H]=this.half,{right:x,up:y,forward:f}=view;if(wet)this.copy();
+      gl.bindFramebuffer(gl.FRAMEBUFFER,this.scene.id);gl.viewport(0,0,W,H);gl.clear(gl.DEPTH_BUFFER_BIT);gl.colorMask(false,false,false,false);
+      const p=this.program('depth');gl.useProgram(p.program);gl.uniformMatrix4fv(p.uniforms.uMatrix,false,view.matrix);solid();gl.colorMask(true,true,true,true);
+      gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
+      const lens={uLens:[tan*view.aspect,tan],uRange:[NEAR,FAR],uStep:[1/W,1/H]},turn=[x[0],y[0],-f[0],0,x[1],y[1],-f[1],0,x[2],y[2],-f[2],0,0,0,0,1];
+      this.pass(wet?'shade+wet':'shade',this.shadow,this.half,{uDepth:this.scene.depth,uPicture:this.picture},{...lens,uTurn:turn,uWet:wet,uEyeHeight:view.eye[1],uReach:11},quad);
+      gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.SRC_ALPHA);this.pass('blend',null,[w,h],{uDepth:this.scene.depth,uSource:this.shadow.color},lens,quad);
+      gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.enable(gl.DEPTH_TEST);return 2;
+    }
+    glow(quad,w,h,strength,floor) {
+      if(!this.ready||!(strength>0)||!this.resize(w,h))return 0;const gl=this.gl,[W,H]=this.small;this.copy();gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
+      this.pass('bright',this.glowA,this.small,{uSource:this.picture},{uStep:[1.2/w,1.2/h],uFloor:floor},quad);
+      this.pass('blur',this.glowB,this.small,{uSource:this.glowA.color},{uStep:[1/W,0]},quad);this.pass('blur',this.glowA,this.small,{uSource:this.glowB.color},{uStep:[0,1/H]},quad);
+      this.pass('blur',this.glowB,this.small,{uSource:this.glowA.color},{uStep:[2.6/W,0]},quad);this.pass('blur',this.glowA,this.small,{uSource:this.glowB.color},{uStep:[0,2.6/H]},quad);
+      gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_COLOR);this.pass('glow',null,[w,h],{uSource:this.glowA.color},{uFloor:strength},quad);
+      gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.enable(gl.DEPTH_TEST);return 6;
+    }
+  }
+  const api={Effects,Lens,Batch,KIND,explosion,fragment,splash,smokeColumn,flames,dust,waterJet,trace,stars,jumpMarks,impactMarker,DURATION};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.GorillaEffects3D=api;
 })(typeof window!=='undefined'?window:globalThis);

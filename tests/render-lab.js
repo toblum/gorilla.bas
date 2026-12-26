@@ -36,8 +36,9 @@ function fakeGL(){
 const PAGE={
  1280:{width:1244,height:548,elements:{'#wind-3d':[12,12,246,54],'#district-label':[12,66,246,30],'.place-card':[12,12,246,84],'#view-tools':[12,504,228,32]}},
  900:{width:864,height:360,elements:{'#wind-3d':[12,12,246,54],'#district-label':[12,66,246,30],'.place-card':[12,12,246,84],'#view-tools':[12,316,228,32]}},
- 390:{width:370,height:552,elements:{'#wind-3d':[8,8,219,41],'#district-label':[8,49,219,28],'.place-card':[8,8,219,69],'#view-tools':[8,508,186,36]}},
- 320:{width:300,height:281,elements:{'#wind-3d':[8,8,213,37],'#district-label':[8,45,213,28],'.place-card':[8,8,213,65],'#view-tools':[8,237,180,36]}}
+ 390:{width:370,height:552,elements:{'#wind-3d':[8,8,118,36],'.place-card':[8,8,118,36],'#view-tools':[8,508,77,36]}},
+ 844:{width:528,height:302,elements:{'#wind-3d':[8,8,118,36],'.place-card':[8,8,118,36],'#view-tools':[8,258,77,36]}},
+ 320:{width:300,height:275,elements:{'#wind-3d':[8,8,118,36],'.place-card':[8,8,118,36],'#view-tools':[8,231,77,36]}}
 };
 function renderer(window=load(),{width=1000,height=600,elements={}}={}){
  const {gl,log}=fakeGL(),handlers={},text=[];

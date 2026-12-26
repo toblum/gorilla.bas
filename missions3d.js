@@ -1,0 +1,54 @@
+/* Twelve short tasks for a single player. Pure logic: every mission is a fixed city and a special way to win. */
+(function (root) {
+  'use strict';
+  const engine = typeof module !== 'undefined' && module.exports ? require('./engine3d.js') : root.Gorillas3D;
+  /* The log holds one entry per turn: { jump: true } or
+     { type, angle, hit, reason, kind, own, bounced, topples: [building…] }; hit: the opponent is out of the round. */
+  const throwsOf = log => log.filter(e => !e.jump), last = log => log.at(-1) || {};
+  // Done as soon as the opponent falls in the wanted way; any other end of the round is a failure.
+  const win = (test = () => true) => log => { const e = last(log); return e.own ? 'failed' : e.hit ? test(e, log) ? 'done' : 'failed' : 'open'; };
+  // Three stars up to this number of throws, two up to the next.
+  const stars = (gold, silver) => ({ throws }) => throws <= gold ? 3 : throws <= silver ? 2 : 1;
+  const list = [
+    { id: 'first', title: 'Freie Bahn', goal: 'Triff den Gegner.', hint: 'Lies die Fehlweite ab und ändere erst die Stärke, dann die Richtung.', options: { seed: 'START201' }, hour: 11, weather: 'clear', limit: 6, check: win(), stars: stars(2, 4) },
+    { id: 'roof', title: 'Unter dem Vordach', goal: 'Triff den Gegner flach unter seinem Dach hindurch.', hint: 'Auch du stehst unter einem Dach: Ab etwa 60 Grad triffst du die eigene Decke.', options: { seed: 'DACH12' }, hour: 9, weather: 'cloudy', limit: 5, check: win(e => e.angle <= 50 && e.kind === 'hit'), stars: stars(2, 3) },
+    { id: 'moon', title: 'Mondnacht', goal: 'Triff den Gegner bei Mondschwerkraft.', hint: 'Alles fliegt sechsmal so weit. Halbe Stärken entscheiden.', options: { seed: 'MOND2', gravity: 1.6 }, hour: 22, weather: 'clear', limit: 5, check: win(), stars: stars(2, 3) },
+    { id: 'bounce', title: 'Erst hüpfen', goal: 'Triff den Gegner mit dem Flummi nach einem Abpraller.', hint: 'Wirf etwas zu kurz: Unter dem Dach springt der Flummi weiter ins Ziel.', options: { seed: 'ECKE19' }, hour: 12, weather: 'clear', limit: 5, ammo: { bouncer: 5 }, check: win(e => e.type === 'bouncer' && e.bounced), stars: stars(2, 3) },
+    { id: 'tower', title: 'Über den Turm', goal: 'Triff den Gegner mit einem Wurf ab 60 Grad.', hint: 'Steil hinauf braucht mehr Stärke, dafür stört der Turm nicht.', options: { seed: 'TURM5' }, hour: 15, weather: 'clear', limit: 5, check: win(e => e.angle >= 60 && e.kind === 'hit'), stars: stars(2, 3) },
+    { id: 'topple', title: 'Fällt der Turm', goal: 'Lass ein Haus auf den Gegner kippen.', hint: 'Das rissige Haus hinter dem Gegner fällt zur getroffenen Seite.', options: { seed: 'KIPP1' }, hour: 14, weather: 'cloudy', limit: 4, ammo: { heavy: 4 }, check: win(e => e.kind === 'demolition' && e.reason === 'crushed'), stars: stars(1, 2) },
+    { id: 'fall', title: 'Freier Fall', goal: 'Reiß dem Gegner den Boden weg, bis er abstürzt.', hint: 'Schwere Bananen tief in sein Haus, nicht auf ihn.', options: { seed: 'FALL1' }, hour: 18.5, weather: 'clear', limit: 5, ammo: { heavy: 5 }, check: win(e => e.reason === 'fall'), stars: stars(3, 4) },
+    { id: 'storm', title: 'Sturm ohne Hilfe', goal: 'Triff den Gegner im Sturm, ganz ohne Zielhilfe.', hint: 'Der Wind springt nach deinem vierten Wurf um. Miss ihn vorher gut aus.', options: { seed: 'STURM123', aimAssist: false }, unaided: true, hour: 16, weather: 'rain', limit: 5, check: win(), stars: stars(2, 3) },
+    { id: 'jump', title: 'Erst springen', goal: 'Spring auf ein anderes Dach und triff von dort.', hint: 'Such ein Dach, von dem aus die Bahn frei ist.', options: { seed: 'SPRUNG6' }, hour: 17.5, weather: 'clear', limit: 4, check: win((e, log) => log.some(o => o.jump) && e.kind === 'hit'), stars: stars(2, 3) },
+    { id: 'double', title: 'Zwei auf einen Streich', goal: 'Bring mit einem einzigen Wurf zwei Häuser zum Kippen.', hint: 'Kippt das Haus hinter dem Gegner, reißt es dessen Haus mit.', options: { seed: 'DOMINO2' }, hour: 13, weather: 'cloudy', limit: 4, ammo: { heavy: 4 }, check: log => new Set(last(log).topples).size >= 2 ? 'done' : last(log).own || last(log).hit ? 'failed' : 'open', stars: stars(1, 2) },
+    { id: 'pair', title: 'Zwei Würfe', goal: 'Triff den Gegner mit höchstens zwei Würfen.', hint: 'Der erste Wurf misst, der zweite muss sitzen.', options: { seed: 'ZWEI4' }, hour: 7, weather: 'clear', limit: 2, check: win(), stars: stars(1, 2) },
+    { id: 'master', title: 'Meisterwurf', goal: 'Triff den Gegner durch das Nadelöhr, mit nur zwei Würfen und ohne Zielhilfe.', hint: 'Zu flach trifft den Turm, zu steil das Dach.', options: { seed: 'MEISTER28', aimAssist: false }, unaided: true, hour: 20.5, weather: 'clear', limit: 2, check: win(e => e.kind === 'hit'), stars: stars(1, 2) }
+  ];
+  const find = mission => typeof mission === 'string' ? list.find(m => m.id === mission) : mission;
+  function create(id) {
+    const m = find(id); if (!m) return null;
+    const game = new engine.Game3D({ names: ['Du', 'Ziel'], target: 1, cpu: null, ...m.options }, () => .5);
+    // One city for everybody: only light, sky and stock differ from the same code in a normal match.
+    game.weather = m.weather; game.setDayHour(m.hour); game.turn = 0; game.mission = { id: m.id, log: [], event: game.eventId };
+    game.ammo = [{ heavy: 1, split: 1, bouncer: 1, ...m.ammo }, { heavy: 0, split: 0, bouncer: 0 }]; game.setAim(45, 0);
+    return game;
+  }
+  /* To be called whenever a turn has ended (calling it more often does no harm). Adds the turn to the log and returns
+     { status, throws, left, limit, stars, text }. */
+  function track(game, mission = game.mission?.id) {
+    const m = find(mission), run = game.mission; if (!m || !run || run.id !== m.id) return null;
+    const busy = ['flying', 'jumping', 'impact'].includes(game.phase), { log } = run;
+    if (!busy && game.turns[0] > log.length) {
+      const news = game.events.filter(e => e.id > run.event), h = game.history[0]; run.event = game.eventId;
+      if (game.throws[0] > throwsOf(log).length) {
+        const ended = game.winner !== null, finisher = game.finisher;
+        log.push({ type: h?.type || 'normal', angle: h?.angle ?? 0, hit: ended && game.winner === 0, own: ended && game.winner === 1, reason: game.winReason, kind: finisher?.kind ?? null, bounced: Boolean(h?.bounced), topples: news.filter(e => e.type === 'topple').map(e => e.building) });
+      } else log.push({ jump: true });
+    }
+    const throws = throwsOf(log).length; let status = log.length ? m.check(log) : 'open';
+    if (status === 'open' && throws >= m.limit) status = 'failed';
+    const e = last(log), text = status === 'done' ? 'Auftrag erfüllt!' : status === 'open' ? `Wurf ${throws + 1} von ${m.limit}` : e.own ? 'Selbst getroffen.' : e.hit ? `Getroffen, aber nicht wie verlangt: ${m.goal}` : 'Keine Würfe mehr.';
+    return { status, throws, left: Math.max(0, m.limit - throws), limit: m.limit, stars: status === 'done' ? m.stars({ throws, log }) : 0, text };
+  }
+  const api = { list, create, track };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Missions3D = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

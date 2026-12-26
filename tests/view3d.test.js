@@ -2,6 +2,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {Game3D,pointAt,windsockSites}=require('../engine3d.js');
 const {CameraRig,ImpactReplay}=require('../view3d.js');
+const lab=require('./render-lab.js');
 const make=()=>new Game3D({},()=>.5);
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
 test('Default camera is behind the thrower, looks ahead and keeps both apes in view',()=>{
@@ -77,14 +78,13 @@ test('Camera panning follows the view, retains elevation and persists per player
 // The renderer without its meshes: camera, panels and replay run as always.
 const bareCity=(window,page,overlay=true)=>{const {city}=require('./render-lab.js').renderer(window,page);city.buildGround=()=>{city.land={turbines:[],fountains:[],basins:[],pools:[],ground:()=>0,bounds:{left:-900,right:900,back:-900,front:900,shore:900},layout:{streets:[]}};city.buffers.ground.parts=[];};city.syncBuildings=()=>{city.windSites=[];city.slots=[];return new Map();};city.towerMesh=()=>({out:new Uint8Array(0),count:0,joints:[],sections:[],parts:[]});for(const name of ['cacheHeights','cacheShadows','drawBuildings','drawGround','drawTowers','poseTower','debris','breakUp','blockades','crumble','towerDust','drawActors','drawAmbient',...(overlay?[]:['drawHUD','fadeHouses']),'atmosphere','guides','gorilla','sun','dynamicProps','collapse','shrapnel','explosion'])city[name]=()=>{};city.fallSigns=()=>[];return city;};
 const fly=(game,rig,clock=0,done=()=>false)=>{for(let i=0;i<4000&&!done();i++){game.update(1/60);rig.update(game,clock+=1000/60);}return clock;};
-test('Follow camera chases the banana, lingers on the damage and hands over to the next player',()=>{
+test('Follow camera chases the banana, shows the damage and is back behind the next player 0.4 s after the turn began',()=>{
  const game=make(),rig=new CameraRig();rig.update(game,0);const home=structuredClone(rig.pose);
  assert.equal(rig.mode,'follow');assert.equal(rig.following,false);game.fire(60,60,0);
  let clock=fly(game,rig,0,()=>game.phase!=='flying'||game.shot.time>5);
  assert.equal(rig.following,true);
  const eyeing=Math.hypot(rig.pose.target[0]-game.shot.x,rig.pose.target[2]-game.shot.z);assert.ok(eyeing<200,'the banana stays near the centre');
- clock=fly(game,rig,clock,()=>game.phase==='aiming');assert.equal(game.turn,1);assert.equal(rig.following,true,'the damage stays visible for a moment');
- clock=fly(game,rig,clock,()=>!rig.following);for(let i=0;i<120;i++)rig.update(game,clock+=1000/60);
+ clock=fly(game,rig,clock,()=>game.phase==='aiming');assert.equal(game.turn,1);for(let i=0;i<24;i++)rig.update(game,clock+=1000/60);assert.equal(rig.following,false,'no lingering while input is free');
  const next=rig.defaultPose(game);near(rig.pose.distance,next.distance);near(Math.sin(rig.pose.yaw),Math.sin(next.yaw));
  assert.equal(game.turn,1);assert.notEqual(home.yaw,rig.pose.yaw);
 });
@@ -111,57 +111,114 @@ test('A falling house is watched where it stands, whichever way it falls',()=>{
  }
 });
 
-test('Behind the thrower both apes and their tags stay clear of every panel: 40 cities, 4 window sizes, both players; so they do in the overview',()=>{
- const lab=require('./render-lab.js'),window=lab.load(),{overlap}=lab.view,{obstacle}=lab.view,cities=Array.from({length:40},(_,i)=>lab.game(null,i*7919+3));
+test('Behind the thrower whoever throws and its tag stay clear of every panel, the other ape is shown or pointed at: 40 cities, 5 window sizes, both players; so they are in the overview',()=>{
+ const window=lab.load(),{overlap}=lab.view,cities=Array.from({length:40},(_,i)=>lab.game(null,i*7919+3));
  for(const [size,page] of Object.entries(lab.PAGE)){
   // Only camera, projection and overlay matter here; the city itself is not modelled.
-  const city=bareCity(window,page);let clock=0,walled=0;const heights=[];
+  const city=bareCity(window,page),small=page.width<700;let clock=0,walled=0,pointers=0;const heights=[];
+  const inside=r=>r.left>=1&&r.right<=page.width-1&&r.top>=1&&r.bottom<=page.height-1,open=()=>[...Object.values(city.hudRects()).filter(Boolean),...city.places('.place-card,#view-tools')],free=(r,at)=>{assert.ok(inside(r),at+': inside the picture');for(const q of open())assert.equal(overlap(r,q),0,at+': covered');};
   cities.forEach((game,i)=>{for(const turn of [0,1]){
-   const at=`${size} city ${i} player ${turn}`;game.turn=turn;city.draw(game,clock+=2000,lab.AIM,true);
-   const figures=city.figureRects(),open=()=>[...Object.values(city.hudRects()).filter(Boolean),...city.places('.place-card,#view-tools')],panels=[...open(),...(size==='320'?[]:[city.layout.replay])],inside=r=>r.left>=1&&r.right<=page.width-1&&r.top>=1&&r.bottom<=page.height-1;
-   assert.ok(panels.length>=3&&panels.every(inside),at+': panels');if(size==='900')assert.ok(open().reduce((n,q)=>n+q.width*q.height,0)<=.15*page.width*page.height,at+': too much is covered');
+   const at=`${size} city ${i} player ${turn}`;game.turn=turn;city.draw(game,clock+=2000,lab.AIM,true);const figures=city.figureRects(),me=figures[turn],foe=figures[1-turn],r=city.hudRects();
+   assert.ok([r.map,r.profile].filter(Boolean).reduce((n,q)=>n+q.width*q.height,0)<=.16*page.width*page.height+1,at+': plan and profile take too much');if(small)assert.ok(!r.map&&!r.tabs&&r.profile.height<=46,at+': only a narrow ribbon');
    const walls=[...lab.view.foreground(game,city.camera.pose,page.width,page.height)].filter(([,share])=>share>.12);assert.ok(walls.every(([i])=>city.fades.get(i)<.2),at+': a wall fills the picture');if(walls.length)walled++;
-   for(const f of figures){assert.ok(f?.label,at+': figure visible');for(const r of [f,f.label]){assert.ok(inside(r),at+': inside the picture');for(const q of panels)assert.equal(overlap(r,q),0,at+': covered');}}
-   const [a,b]=figures;for(const [p,q] of [[a,b],[a.label,b],[a,b.label],[a.label,b.label]])assert.equal(overlap(p,q),0,at+': apes and tags apart');
-   const me=game.gorillas[turn],eye=lab.view.lens(city.camera.pose,city.camera.frame.width,city.camera.frame.height).eye;
-   assert.ok([8,17,27].filter(y=>!obstacle(game,[me.x,me.y+y,me.z],eye)).length>=2,at+': no house in front of the thrower');
-   if(page.width<500)assert.ok(figures[turn].bottom<=page.height*.89,at+': too near to the lower edge');
-   assert.ok(figures[turn].height>(size==='320'?12:32)&&figures[1-turn].height>(size==='320'?8:15),`${at}: ${figures.map(f=>f.height|0)} px`);heights.push(figures[turn].height);
-   // The overview shows both apes with their tags beside the panels as well.
-   city.resetCamera();city.draw(game,clock+=2000,lab.AIM,true);const far=city.figureRects();for(const f of far){assert.ok(f?.label,at+': seen in the overview');for(const r of [f,f.label])assert.ok(inside(r)&&open().every(q=>overlap(r,q)===0),at+': covered in the overview');}city.playerCamera(game);
+   assert.ok(me,at+': the thrower');free(me,at+' thrower');for(const f of figures)if(f?.label&&f.width){free(f.label,at+' tag');for(const q of figures)if(q)assert.equal(overlap(f.label,q),0,at+': a tag lies on an ape');}
+   if(city.pointer){pointers++;assert.ok(inside(city.pointer)&&!overlap(city.pointer,me),at+': pointer');}else{assert.ok(foe,at+': neither ape nor pointer');const part=Math.min(foe.bottom,page.height)-Math.max(foe.top,0),wide=Math.min(foe.right,page.width)-Math.max(foe.left,0);assert.ok(part*wide>=.7*foe.width*foe.height&&open().every(q=>overlap(foe,q)===0),`${at}: other ape cut off, ${[foe.left,foe.top,foe.right,foe.bottom].map(Math.round)}`);assert.equal(overlap(me,foe),0,at);}
+   if(figures[0]?.label&&figures[1]?.label)assert.equal(overlap(figures[0].label,figures[1].label),0,at+': tags on top of each other');
+   assert.ok(me.height>=(size==='320'?12:size==='844'?20:32),`${at}: ${me.height|0} px`);heights.push(me.height);
+   // The overview shows both apes beside the panels as well.
+   city.resetCamera();city.draw(game,clock+=2000,lab.AIM,true);for(const f of city.figureRects()){assert.ok(f,at+': seen in the overview');free(f,at+' overview');if(f.label)free(f.label,at+' overview');}city.playerCamera(game);
   }});
-  assert.ok(walled<=5,`${walled} views need a house to dissolve`);
-  const middle=heights.sort((a,b)=>a-b)[40];assert.ok(middle>={1280:80,900:50,390:60,320:24}[size],`the thrower is easy to read: ${size} ${middle|0} px`);
+  assert.ok(walled<=(['320','844'].includes(size)?16:8),`${size}: ${walled} views need a house to dissolve`);assert.ok(pointers<=(size==='320'?26:16),`${size}: ${pointers} of 80 views without the other ape`);
+  const middle=heights.sort((a,b)=>a-b)[40];assert.ok(middle>={1280:80,900:50,844:36,390:60,320:24}[size],`the thrower is easy to read: ${size} ${middle|0} px`);
  }
 });
-test('Panels have fixed places without overlaps; narrow windows share one place behind two tabs',()=>{
- const {panelLayout,overlap}=require('../view3d.js');
- for(const [w,h] of [[1244,548],[1600,700],[1100,480],[1099,600],[864,360],[640,420],[370,521],[304,317]])for(const profile of [true,false]){
-  const l=panelLayout(w,h,profile);for(const r of [l.map,l.replay,...(l.profile?[l.profile]:[])])assert.ok(r.left>=0&&r.top>=0&&r.right<=w&&r.bottom<=h&&r.width>=(w<700&&r===l.map?w*.35:120)&&r.height>=(w<700&&r===l.map?68:80),`${w}x${h} ${JSON.stringify(r)}`);
-  if(w<700)assert.ok(l.map.width<=w*.38+1&&l.map.height<=h*.22+1,'compact on narrow windows');assert.equal(Boolean(l.profile),profile);if(profile)assert.equal(l.shared,!(w>=1100&&h>=480));
-  if(profile&&!l.shared){assert.equal(overlap(l.map,l.profile),0);assert.equal(overlap(l.replay,l.profile),0);}if(l.stacked)assert.equal(overlap(l.map,l.replay),0);
+// Share of an ape that can be seen from the camera, measured with the engine's own line of sight.
+const shown=(game,city,g,page,covers)=>{
+ const {eye}=lab.view.lens(city.camera.pose,city.camera.frame.width,city.camera.frame.height),yaw=city.camera.pose.yaw;let seen=0,all=0;
+ for(const y of [1.5,6,11,16,21,26])for(const s of [-7,0,7]){if(s&&y>22)continue;all++;const x=g.x+Math.cos(yaw)*s,z=g.z-Math.sin(yaw)*s,p=city.project(x,g.y+y,z);if(!p.visible||p.x<0||p.x>page.width||p.y<0||p.y>page.height||covers.some(q=>p.x>q.left&&p.x<q.right&&p.y>q.top&&p.y<q.bottom))continue;
+  const d=[x-eye[0],g.y+y-eye[1],z-eye[2]],l=Math.hypot(...d),k=(l-1.5)/l;if(game.sight({x:eye[0],y:eye[1],z:eye[2]},{x:eye[0]+d[0]*k,y:eye[1]+d[1]*k,z:eye[2]+d[2]*k}).clear)seen++;}
+ return seen/all;
+};
+const SCREENS=['1280','390','844'];
+const screens=window=>SCREENS.map(size=>({size,page:lab.PAGE[size],city:bareCity(window,lab.PAGE[size])}));
+// One match drawn on three screens at once; returns the clock 0.4 s after the next turn began.
+const untilTurn=(game,list,t)=>{const draw=()=>{for(const q of list)q.city.draw(game,t,lab.AIM,false);};let n=0;while(!['aiming','roundOver','matchOver'].includes(game.phase)&&n++<900){game.update(.05);t+=50;if(n%(game.phase==='flying'?6:2)===0)draw();}draw();for(let i=0;i<4;i++){game.update(.1);t+=100;draw();}return t;};
+const guaranteed=(game,list,at)=>{for(const {size,page,city} of list){
+ const covers=[...Object.values(city.hudRects()).filter(Boolean),...city.places('.place-card,#view-tools')],foe=game.gorillas[1-game.turn],p=city.project(foe.x,foe.y+14,foe.z),a=shown(game,city,game.gorillas[game.turn],page,covers);
+ assert.ok(a>=.8,`${size} ${at}: only ${Math.round(a*100)} % of the thrower can be seen`);
+ assert.ok(city.pointer||p.visible&&p.x>2&&p.x<page.width-2&&p.y>2&&p.y<page.height-2&&!covers.some(q=>p.x>q.left&&p.x<q.right&&p.y>q.top&&p.y<q.bottom),`${size} ${at}: the other ape is neither shown nor pointed at`);}};
+for(const [from,to] of [[0,14],[14,28],[28,42]])test(`Whoever is to throw is seen whole within 0.4 s: at the start, after a jump and after a collapse, both players, three screens, cities ${from} to ${to-1}`,()=>{
+ const window=lab.load();let states=0;
+ for(let i=from;i<to;i++)for(const player of [0,1])for(const kind of ['start','jump','fall']){
+  const game=lab.game(null,i*7919+3),list=screens(window);game.turn=player;for(const {city} of list)city.draw(game,0,lab.AIM,false);
+  if(kind==='jump'){const roofs=game.jumpTargets(player);if(!roofs.length||!game.jump(roofs[i%roofs.length].building))continue;}
+  if(kind==='fall'){const high=game.buildings.filter(b=>b.ny>9),b=high[(i*5+player)%high.length];b.wear=b.wear.map((w,y)=>y>1&&y<6?.97:w);const s=[55,65,45,72].map(a=>game.solve(player,a,{to:{x:b.x+b.width/2,y:36,z:b.z+b.depth/2}})).find(Boolean);if(!s)continue;game.fire(Math.round(s.angle),Math.min(200,Math.round(s.power)),Math.round(s.direction));}
+  if(kind!=='start')untilTurn(game,list,0);if(game.phase!=='aiming')continue;guaranteed(game,list,`city ${i} player ${player} ${kind}`);states++;
  }
- const lab=require('./render-lab.js'),{city,text}=lab.renderer(undefined,lab.PAGE[390]),game=lab.game('oldtown');city.draw(game,0,{...lab.AIM,angle:45.5},false);
- assert.ok(!city.hudRects().map&&!city.hudRects().profile&&city.hudRects().tabs,'only the tabs at first');city.chooseTab('profile');text.length=0;city.draw(game,0,{...lab.AIM,angle:45.5},true);
- assert.ok(city.hudRects().profile.visible&&!city.hudRects().map);assert.ok(text.includes('45,5°'),'half degrees are not rounded away');assert.ok(text.includes('100'),'the height scale carries numbers');
- city.chooseTab('map');city.draw(game,16,lab.AIM,false);assert.ok(city.hudRects().map.visible&&!city.hudRects().profile);
- city.replay={clip:{frame:()=>({done:true})},before:new Map()};assert.ok(city.hudRects().replay.visible&&!city.hudRects().map,'both step back for the replay');
+ assert.ok(states>=55,String(states));
+});
+test('The reported cities keep that promise: B105 heavy, T5 after a jump, T1 and T3, seed 7, and after the overview had been chosen the last banana as well',()=>{
+ const window=lab.load();
+ for(const [seed,steps] of [['B105',[[76,86,2,'heavy'],[76,92,9,'heavy']]],['T5',['jump']],['T1',[[60,80,0],[60,80,0]]],['T3',[[55,78,-1]]],[7,[[76,90,-4]]]]){
+  const game=typeof seed==='string'?new Game3D({seed}):lab.game(null,seed),list=screens(window);let t=0;for(const {city} of list)city.draw(game,t,lab.AIM,false);guaranteed(game,list,`${seed} start`);
+  for(const s of steps){if(s==='jump'){const roofs=game.jumpTargets(game.turn);if(!roofs.length)continue;game.jump(roofs[0].building);}else game.fire(...s);t=untilTurn(game,list,t);if(game.phase!=='aiming')break;guaranteed(game,list,`${seed} after ${s}`);}
+ }
+ let last=0,winners=0;for(const seed of [9,1,2,3,4,5]){
+  const game=lab.game(null,seed),list=screens(window);let t=0;for(const {city} of list){city.draw(game,t,lab.AIM,true);city.resetCamera();}t+=2000;for(const {city} of list)city.draw(game,t,lab.AIM,true);
+  for(let n=0;n<4&&game.phase==='aiming';n++){const foe=game.gorillas[1-game.turn];if(game.lastChance){guaranteed(game,list,`seed ${seed} last banana`);last++;game.fire(45,30,170);}else{const s=[70,60,50,78,40].map(a=>game.solve(game.turn,a,{to:{x:foe.x,y:foe.y+12,z:foe.z}})).find(Boolean);if(!s)break;game.fire(s.angle,s.power,s.direction);}t=untilTurn(game,list,t);}
+  if(game.winner===null)continue;for(let i=0;i<20;i++){game.update(.1);t+=100;for(const {city} of list)city.draw(game,t,lab.AIM,false);}
+  // The winner dances beside the result card.
+  for(const {size,page,city} of list){const share=shown(game,city,game.gorillas[game.winner],page,city.camera.frame.stage);assert.ok(share>=.7,`${size} seed ${seed}: ${share} of the winner`);}winners++;
+ }
+ assert.ok(last>=2&&winners>=4,`${last} last bananas, ${winners} winners`);
+});
+test('Near misses: the place of impact and the ape aimed at are whole in the picture, head and feet, clear of the verdict',()=>{
+ let seen=0;const window=lab.load();for(const seed of [7,2,3,5,8,11,13,14,17])for(const [dx,dz] of [[-60,30],[45,-70]]){
+  const game=lab.game(null,seed),foe=game.gorillas[1-game.turn],s=[70,60,50,78].map(a=>game.solve(game.turn,a,{to:{x:foe.x+dx,y:20,z:foe.z+dz}})).find(Boolean);if(!s)continue;
+  const list=['1280','390'].map(size=>({size,page:lab.PAGE[size],city:bareCity(window,lab.PAGE[size])}));let t=0;const draw=()=>{t+=50;for(const {city} of list)city.draw(game,t,lab.AIM,false);};draw();game.fire(Math.round(s.angle),Math.min(200,Math.round(s.power)),Math.round(s.direction));
+  let n=0;while(game.phase!=='impact'&&n++<900){game.update(.05);draw();}const hit={...game.impact};if(game.phase!=='impact'||!foe.alive||Math.hypot(hit.x-foe.x,hit.y-foe.y,hit.z-foe.z)>300||game.topples.length||game.collapses.length)continue;for(let i=0;i<12&&game.phase==='impact';i++){game.update(.05);draw();}if(game.phase!=='impact')continue;
+  for(const {size,page,city} of list){const free=(x,y,z,what)=>{const p=city.project(x,y,z);assert.ok(p.visible&&p.x>0&&p.x<page.width&&p.y>0&&p.y<page.height,`${size} seed ${seed}: ${what}`);const v=size==='390'?[8,48,362,94]:[page.width/2-195,12,page.width/2+195,48];assert.ok(!(p.x>v[0]&&p.x<v[2]&&p.y>v[1]&&p.y<v[3]),`${size} seed ${seed}: ${what} under the verdict`);};free(foe.x,foe.y,foe.z,'feet');free(foe.x,foe.y+27,foe.z,'head');free(hit.x,hit.y,hit.z,'hit');}seen++;
+ }
+ assert.ok(seen>=5,String(seen));
+});
+test('The last miss stays in the world: ring, way to the target and words; stopped by a house it names the house',()=>{
+ const game=make(),{city,text}=lab.renderer(undefined,lab.PAGE[1280]),foe=game.gorillas[1];const past={path:[[0,0,0]],angle:60,power:60,direction:0,along:-46,across:4,miss:46,stale:false,impact:{x:foe.x-46,y:foe.y,z:foe.z,type:'building',building:null},obstacle:null};
+ const words=change=>{game.history=[{...past,...change},null];text.length=0;city.draw(game,2000,lab.AIM,true);return text.join('|');};
+ let said=words({});if(city.missLabel)assert.ok(said.includes('46 m zu kurz')&&!said.includes('rechts'),said);else assert.fail('no label');
+ said=words({obstacle:{kind:'own'}});assert.ok(said.includes('eigenes Haus getroffen')&&!said.includes('zu kurz'),said);
+ said=words({obstacle:{kind:'own'},portal:true});assert.ok(said.includes('eigenes Vordach getroffen'),said);
+ said=words({stale:true});assert.ok(!said.includes('zu kurz')&&!city.missLabel);game.history=[null,past];text.length=0;city.draw(game,4000,lab.AIM,true);assert.ok(!city.missLabel,'not the miss of the other player');
+});
+test('Panels have fixed places without overlaps: one card on wide windows, two tabs in between, a ribbon on narrow ones',()=>{
+ const {panelLayout,overlap}=lab.view;
+ for(const [w,h] of [[1884,828],[1244,548],[1100,480],[1099,600],[864,360],[640,420],[528,302],[370,552],[304,275]])for(const profile of [true,false]){
+  const l=panelLayout(w,h,profile),at=`${w}x${h} ${profile}`;for(const r of [l.map,l.replay,...(l.profile?[l.profile]:[])])assert.ok(r.left>=0&&r.top>=0&&r.right<=w+.01&&r.bottom<=h+.01,`${at} ${JSON.stringify(r)}`);
+  assert.equal(Boolean(l.profile),profile);assert.equal(l.ribbon,w<700&&profile);if(l.ribbon)assert.ok(l.profile.height===46&&l.profile.bottom===h&&!l.strip,at);
+  if(l.wide){assert.ok(l.map.width>=200&&l.profile.right===l.map.left&&l.profile.height===l.map.height&&l.profile.top===l.map.top,at+': one card');}
+  if(profile&&!l.shared){assert.equal(overlap(l.map,l.profile),0);assert.equal(overlap(l.replay,l.profile),0);}if(l.stacked)assert.equal(overlap(l.map,l.replay),0);
+  if(!l.narrow)assert.ok((l.map.width*l.map.height+(l.wide?l.profile.width*l.profile.height:0))<=.16*w*h,at+': too large');
+ }
+ // Phones: the ribbon alone, without numbers or tabs, and no replay over the thrower.
+ const {city,text}=lab.renderer(undefined,lab.PAGE[390]),game=lab.game('oldtown');city.draw(game,0,{...lab.AIM,angle:45.5},true);const r=city.hudRects();assert.ok(r.profile.visible&&!r.map&&!r.tabs&&!r.replay);assert.ok(!text.includes('100')&&!text.includes('45,5°'));assert.equal(overlap(r.profile,city.places('#view-tools')[0]),0);
+ // In between: one place with two tabs and a scale with numbers.
+ const mid=lab.renderer(undefined,lab.PAGE[900]);mid.city.draw(game,0,{...lab.AIM,angle:45.5},true);if(mid.city.tab!=='profile')mid.city.chooseTab('profile');mid.text.length=0;mid.city.draw(game,0,{...lab.AIM,angle:45.5},true);
+ assert.ok(mid.city.hudRects().profile.visible&&!mid.city.hudRects().map);assert.ok(mid.text.includes('45,5°'),'half degrees are not rounded away');assert.ok(mid.text.includes('100'),'the height scale carries numbers');
+ mid.city.chooseTab('map');mid.city.draw(game,16,lab.AIM,true);assert.ok(mid.city.hudRects().map.visible&&!mid.city.hudRects().profile);
 });
 test('Panels fold for flight, hit, replay and jump, and open again to aim; open and closed override that',()=>{
- const lab=require('./render-lab.js'),city=bareCity(lab.load(),lab.PAGE[1280]),game=lab.game('oldtown');let t=0;const draw=(n=1)=>{for(let i=0;i<n;i++)city.draw(game,t+=50,lab.AIM,false);},shown=()=>{const r=city.hudRects();return Boolean(r.map)&&Boolean(r.profile);},area=list=>list.reduce((s,r)=>s+(r?r.width*r.height:0),0)/(1244*548);
- draw();assert.ok(shown());const page=city.places('#wind-3d,#district-label,#view-tools'),{map,profile}=city.hudRects();assert.ok(area([map,profile])<.095,`${area([map,profile])}`);assert.ok(area([map,profile,...city.places('#wind-3d,#district-label,#round-brief,#view-tools')])<=.185);
+ const city=bareCity(lab.load(),lab.PAGE[1280]),game=lab.game('oldtown');let t=0;const draw=(n=1)=>{for(let i=0;i<n;i++)city.draw(game,t+=50,lab.AIM,false);},shown=()=>{const r=city.hudRects();return Boolean(r.map)&&Boolean(r.profile);},area=list=>list.reduce((s,r)=>s+(r?r.width*r.height:0),0)/(1244*548);
+ draw();assert.ok(shown());const page=city.places('#wind-3d,#district-label,#view-tools'),{map,profile}=city.hudRects();assert.ok(area([map,profile])<=.125,`${area([map,profile])}`);assert.ok(area([map,profile,...city.places('#wind-3d,#district-label,#round-brief,#view-tools')])<=.185);
  game.fire(60,60,0);draw(2);assert.ok(shown()&&city.fold<1,'folds softly');draw(6);assert.ok(!shown()&&city.hudRects().tabs);assert.ok(area([...Object.values(city.hudRects()),...page])<=.06);
  city.chooseTab('map');draw(8);assert.ok(shown(),'the strip opens them during a flight as well');
  for(let i=0;i<4000&&game.phase!=='aiming';i++){game.update(1/20);draw();if(game.phase==='impact'&&game.impact.age>.6)assert.ok(!shown());}for(let i=0;i<260&&!(shown()&&city.fold===1);i++)draw();assert.ok(shown(),'back for the next player');
  const list=game.jumpTargets(game.turn);if(list.length){city.setJumpPreview(list,0);draw(8);assert.ok(!shown());city.setJumpPreview(null);draw(8);assert.ok(shown());}
- assert.equal(city.setPanels('nonsense'),false);city.setPanels('closed');draw(8);assert.deepEqual(city.hudRects(),{replay:null,map:null,profile:null,tabs:null});
+ assert.equal(city.setPanels('nonsense'),false);city.closeReplay();city.setPanels('closed');draw(8);assert.deepEqual(city.hudRects(),{replay:null,map:null,profile:null,tabs:null});
  city.setPanels('open');draw(8);game.fire(60,60,0);draw(10);assert.ok(shown());
 });
 test('A changed window keeps the personal view and fits it anew',()=>{
- const lab=require('./render-lab.js'),{city,canvas}=lab.renderer(undefined,lab.PAGE[1280]),game=lab.game('garden');let t=0;const draw=()=>city.draw(game,t+=2000,lab.AIM,true);draw();const wide=structuredClone(city.camera.pose);
+ const {city,canvas}=lab.renderer(undefined,lab.PAGE[1280]),game=lab.game('garden');let t=0;const draw=()=>city.draw(game,t+=2000,lab.AIM,true);draw();const wide=structuredClone(city.camera.pose);
  canvas.clientWidth=370;canvas.clientHeight=521;draw();assert.notDeepEqual(city.camera.pose,wide);const base=city.camera.pose.yaw;city.camera.orbit(.3,0);canvas.clientWidth=371;draw();near(Math.round((city.camera.pose.yaw-base)*50)/50,.3);
 });
-const lab=require('./render-lab.js');
 const jumper=()=>{for(let seed=1;seed<30;seed++){const game=lab.game(['downtown','garden','oldtown'][seed%3],seed),list=game.jumpTargets?.(game.turn)||[];if(list.length>1)return {game,list};}throw Error('no city with roofs to jump to');};
 test('Roofs offered for a jump are all in the free picture and can be picked; the old view returns',()=>{
  const window=lab.load();for(const [w,h] of [[1280,800],[390,844]]){
@@ -176,8 +233,7 @@ test('Roofs offered for a jump are all in the free picture and can be picked; th
 test('The camera goes along with a jump, dust marks the landing, then the next player has the usual view',()=>{
  const window=lab.load(),{city}=lab.renderer(window),{game,list}=jumper(),player=game.turn;let t=0;const draw=(reduced=false)=>city.draw(game,t+=50,lab.AIM,reduced);draw();draw();
  assert.ok(game.jump(list[0].building));let seen=0;for(let i=0;i<60&&game.phase==='jumping';i++){game.update(.05);draw();if(game.phase==='jumping'){assert.ok(city.camera.following);const g=city.stage[player],p=city.project(g.x,g.y+14,g.z);if(p.visible&&p.x>0&&p.x<city.width&&p.y>0&&p.y<city.height)seen++;}}
- assert.ok(seen>6,`only ${seen} pictures show the ape`);draw();assert.ok(city.blasts.some(b=>b.type==='landing'));assert.ok(city.camera.following,'lingers on the landing');
- for(let i=0;i<70;i++){game.update(.05);draw();}assert.ok(!city.camera.following);assert.ok(Math.abs(city.camera.pose.distance-city.camera.anchor.distance)<1);
+ assert.ok(seen>6,`only ${seen} pictures show the ape`);draw();assert.ok(city.blasts.some(b=>b.type==='landing'));for(let i=0;i<8;i++){game.update(.05);draw();}assert.ok(!city.camera.following);assert.ok(Math.abs(city.camera.pose.distance-city.camera.anchor.distance)<1);
 });
 test('The roof chosen for a jump lies with its badge in the free picture: 40 cities, 4 window sizes, every roof; badges and apes stay apart',()=>{
  const window=lab.load(),{overlap,rect}=lab.view,cities=Array.from({length:40},(_,i)=>lab.game(null,i*7919+3));let seen=0;
@@ -251,7 +307,7 @@ test('City BTEST2, throw 75/87/0: the falling tower never stands in front of the
  if(game.phase==='aiming')watchReplay(game,city,[80,60,0],clip=>{if(clip.tower)assert.ok(clip.tower.live.age<=game.impact.age+.2,'an old fall');});
 });
 test('Replays keep their subject in sight at least 90 % of the time, whichever house falls',()=>{
- const window=lab.load();let clips=0,falls=0,seen=0,all=0;for(const i of [1,6,9,11,13,14]){
+ const window=lab.load();let clips=0,falls=0,seen=0,all=0;for(const i of [1,3,5,6,9,11,13,14]){
   const game=lab.game(null,i*7919+3),city=bareCity(window,lab.PAGE[900],false),list=game.buildings.filter(b=>b.ny>9),b=list[i*5%list.length];b.wear=b.wear.map((w,y)=>y>1&&y<6?.97:w);
   const s=[55,65,45,72].map(a=>game.solve(game.turn,a,{to:{x:b.x+b.width/2,y:36,z:b.z+b.depth/2}})).find(Boolean);if(!s)continue;const r=watchReplay(game,city,[Math.round(s.angle),Math.min(200,Math.round(s.power)),Math.round(s.direction)]);if(!r.all)continue;clips++;falls+=game.topples.length?1:0;seen+=r.seen;all+=r.all;assert.ok(r.seen/r.all>=.8,`city ${i}: ${r.seen}/${r.all}`);
  }

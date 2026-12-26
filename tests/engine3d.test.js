@@ -29,8 +29,10 @@ test('100 spatial cities vary their districts, starting roofs and plots without 
       for(const p of g.plots)assert.ok(x1<=p.x||x0>=p.x+72||z1<=p.z||z0>=p.z+72,'street on a plot: '+g.layout);}
     const used=new Set();
     for(const [i,o] of g.buildings.entries()){
-      const plot=g.plots.find(p=>o.x>=p.x&&o.z>=p.z&&o.x+o.width<=p.x+72&&o.z+o.depth<=p.z+72);
-      assert.ok(plot&&['building','landmark'].includes(plot.kind));assert.ok(!used.has(plot));used.add(plot);
+      // A house has a plot of its own, only a superblock takes exactly two.
+      const block=g.plan.superblocks.find(b=>b.building===i),plots=g.plots.filter(p=>o.x<p.x+72&&o.z<p.z+72&&o.x+o.width>p.x&&o.z+o.depth>p.z);
+      assert.equal(plots.length,block?2:1);assert.ok(o.x>=Math.min(...plots.map(p=>p.x))&&o.z>=Math.min(...plots.map(p=>p.z))&&o.x+o.width<=Math.max(...plots.map(p=>p.x))+72&&o.z+o.depth<=Math.max(...plots.map(p=>p.z))+72);
+      for(const plot of plots){assert.ok(['building','landmark'].includes(plot.kind));assert.ok(!used.has(plot));used.add(plot);}
       assert.ok(o.ny<=32);styles.add(o.style);assert.ok(o.removed0.every(c=>o.removed.has(c))&&o.removed0.length===o.removed.size);
       g.settle(i);
     }

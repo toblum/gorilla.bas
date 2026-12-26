@@ -199,16 +199,15 @@
   const LENS=Math.tan(Math.PI/8),stretch=aspect=>Math.max(1,1.45/aspect);
   const rect=(x,y,width,height)=>({x,y,width,height,left:x,top:y,right:x+width,bottom:y+height});
   const overlap=(a,b)=>Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
-  /* Fixed places on the right: replay above, city map below. The height profile stands next to the map on wide
-     windows, otherwise both share one place. Below 700 px both stay small (at most 38 % by 22 % of the picture) and
-     only a strip of tabs shows until one is chosen; in between the shared place stays under 6 % of the picture.
-     'strip' is what remains of folded panels. */
+  /* Fixed places at the lower edge, the replay above them on the right. Wide windows show one card: section on the left,
+     plan on the right. In between both share one place behind two tabs. Phones (below 700 px, or very low pictures) get
+     neither: only the section as a slim ribbon along the lower edge. 'strip' is what remains of folded panels. */
+  const RIBBON=46;
   function panelLayout(w,h,profile=true) {
-    const phone=w<500,narrow=w<700,margin=phone?8:14,wide=w>=1100&&h>=480&&profile,shared=profile&&!wide,bar=shared||narrow?26:17,low=phone?50:margin;
-    const mw=Math.round(narrow?Math.min(230,w*.38):shared?190:168),mh=Math.floor(narrow?Math.min(150,h*.22)-bar:shared?clamp(w*h*.058/mw,92,150)-bar:Math.min(124,h*.40)),map=rect(w-mw-margin,h-mh-bar-low,mw,mh+bar);
-    const rw=Math.min(330,w*.3,(map.top-22-30)/.62),stacked=!phone&&rw>=150,pw=Math.min(320,map.left-14-320),tall=Math.round(Math.min(105,h*.2)),sw=wide||!profile?Math.min(mw,profile?132:80):mw,sh=wide?24:26;
-    const small=Math.min(190,w*.5),replay=stacked?rect(w-rw-margin,12,rw,rw*.62+30):rect(w-small-margin,h-low-small*.62-30,small,small*.62+30);
-    return {map,profile:!profile?null:shared?map:rect(map.left-12-pw,map.bottom-tall-15,pw,tall+15),replay,strip:rect(map.right-sw,map.bottom-sh,sw,sh),shared,stacked,narrow,wide,bar};
+    const phone=w<500,narrow=w<700||h<300,wide=!narrow&&w>=1100&&h>=400&&profile,shared=profile&&!wide,margin=phone?8:14,bar=wide?17:26;
+    const mw=wide?212:190,mh=(wide?Math.round(clamp(h*.29,130,164)):Math.floor(clamp(w*h*.058/mw,92,150)))-bar,ribbon=narrow&&profile,map=ribbon?rect(0,h-RIBBON,w,RIBBON):rect(w-mw-margin,h-mh-bar-margin,mw,mh+bar);
+    const rw=Math.min(330,w*.3,(map.top-22-30)/.62),stacked=!narrow&&rw>=150,pw=Math.round(clamp(w*.25,280,340)),small=Math.min(190,w*.5),low=ribbon?RIBBON+8:margin,replay=stacked?rect(w-rw-margin,12,rw,rw*.62+30):rect(w-small-margin,h-low-Math.min(small*.62,h*.4)-30,small,Math.min(small*.62,h*.4)+30);
+    return {map,profile:!profile?null:shared?map:rect(map.left-pw,map.top,pw,map.height),replay,strip:narrow?null:rect(map.right-(wide?132:profile?mw:80),map.bottom-26,wide?132:profile?mw:80,26),shared,stacked,narrow,wide,ribbon,bar:ribbon?0:bar};
   }
   // Pixels of a world point for a pose, exactly as the renderer's own matrix gives them.
   function lens(pose,w,h) {
@@ -251,7 +250,7 @@
     return out;
   }
   // An ape with its name tag as a rectangle on screen.
-  function figure(view,g,small){const p=view.at(g.x,g.y,g.z),top=view.at(g.x,g.y+34,g.z).y,sign=view.at(g.x,g.y+64,g.z).y-26,half=Math.max(small?58:92,p.scale*15);return {depth:p.depth,size:p.y-top,left:p.x-half,right:p.x+half,top:Math.min(sign,top-30),bottom:p.y+p.scale*4};}
+  function figure(view,g,small){if(g.mark){const p=view.at(g.x,g.y,g.z),q=p.scale*g.mark;return {depth:p.depth,size:q,left:p.x-q,right:p.x+q,top:p.y-q,bottom:p.y+q};}const p=view.at(g.x,g.y,g.z),top=view.at(g.x,g.y+34,g.z).y,sign=view.at(g.x,g.y+64,g.z).y-26,half=Math.max(small?58:92,p.scale*15);return {depth:p.depth,size:p.y-top,left:p.x-half,right:p.x+half,top:Math.min(sign,top-30),bottom:p.y+p.scale*4};}
   // Shifts of the picture content, nearest to the middle first.
   function shiftsFor(w,h){const list=[];for(let x=-w*.42;x<=w*.42;x+=w/36)for(let y=-h*.42;y<=h*.42;y+=h/30)list.push({x,y,cost:Math.abs(x)/w*1.6+Math.abs(y)/h*1.1});return list.sort((p,q)=>p.cost-q.cost);}
   // The smallest shift that brings both figures into the picture and clear of all panels; null if there is none.
@@ -278,6 +277,53 @@
     let pose=lookAside(start,a,b,w,h,small,spot),clear=false;
     for(let i=0;i<4;i++){const view=lens(pose,w,h),A=figure(view,a,small),B=figure(view,b,small);if(freeSpot(A,B,w,h,blocked,[{x:0,y:0,cost:0}],Infinity,foot)){clear=true;break;}const next=freeSpot(A,B,w,h,blocked,shifts,Infinity,foot);if(!next)break;pose=lookAside(pose,a,b,w,h,small,next);}
     return {pose,clear};
+  }
+  /* How much of an ape can be seen in a view: 0…1 over points of its outline. A point counts when it lies in the picture,
+     clear of all panels, and no house, falling wall or airship stands in between. The renderer lifts an eye that would
+     be inside a house, so such a view counts as blind. */
+  const OUTLINE=[[-6,3.5],[6,3.5],[-7,9],[0,9],[7,9],[-9,15],[0,15],[9,15],[-9,21],[0,21],[9,21],[-4,27],[4,27],[0,31]];
+  function seenShare(game,pose,g,frame,enough=0) {
+    const {width:w,height:h,blocked=[]}=frame,view=lens(pose,w,h),{eye}=view;if(lensLift(game,eye))return 0;
+    const cx=Math.cos(pose.yaw),cz=-Math.sin(pose.yaw),ships=(game.props||[]).filter(p=>p.type==='airship'&&p.alive);let seen=0,left=OUTLINE.length;
+    for(const [a,y] of OUTLINE){
+      left--;const p=[g.x+cx*a,g.y+y,g.z+cz*a],at=view.at(...p);let free=at.depth>8&&at.x>=2&&at.x<=w-2&&at.y>=2&&at.y<=h-2&&!blocked.some(r=>at.x>r.left-2&&at.x<r.right+2&&at.y>r.top-2&&at.y<r.bottom+2);
+      // Mansard roofs and parapets rise a little above the solid storeys.
+      if(free&&(obstacle(game,p,eye,3)||obstacle(game,[p[0],p[1],p[2]],[eye[0],eye[1]-7,eye[2]],Math.min(24,at.depth*.3))))free=false;
+      if(free)for(const s of ships){const d=p.map((n,i)=>n-eye[i]),v=[s.x-eye[0],s.y-eye[1],s.z-eye[2]],l=Math.hypot(...d),along=(v[0]*d[0]+v[1]*d[1]+v[2]*d[2])/l;if(along>0&&along<l&&Math.hypot(...v.map((n,i)=>n-d[i]/l*along))<(s.r||16)+3)free=false;}
+      if(free)seen++;if(seen+left<enough*OUTLINE.length)return 0;
+    }
+    return seen/OUTLINE.length;
+  }
+  const GOOD=.86;
+  /* Last resort of the throwing view: from whichever side the active ape can be seen whole, near or far. The other ape
+     is welcome in the picture but not needed; a pointer at the edge stands in for it. */
+  function findThrower(game,frame,player=game.turn,near=150) {
+    const {width:w,height:h,blocked=[]}=frame,a=game.gorillas[player],b=game.gorillas[1-player],small=w<500,k=stretch(w/h),line=Math.atan2(a.x-b.x,a.z-b.z),shifts=shiftsFor(w,h),foot=Math.max(10,h*(small?.1:.05)),list=[];let best=null;
+    for(const distance of [150,200,110,270,360,85,500])for(const pitch of [.3,.5,.75,1,.18,1.25])for(let i=0;i<16;i++){const turn=(i%2?-1:1)*Math.ceil(i/2)*Math.PI/8;list.push({turn,pitch,distance,cost:Math.abs(turn)*.55+Math.abs(pitch-.4)*.9+Math.abs(distance-near)*.003});}
+    list.sort((p,q)=>p.cost-q.cost);
+    for(const v of list){
+      if(best&&v.cost>=best.cost)break;const start={yaw:line+v.turn,pitch:v.pitch,distance:v.distance/k,target:[a.x,a.y+16,a.z]},eye=eyeOf({...start,distance:v.distance});if(obstacle(game,[a.x,a.y+16,a.z],eye,4))continue;
+      const A=figure(lens(start,w,h),a,small),spot=freeSpot(A,A,w,h,blocked,shifts,Infinity,foot);if(!spot)continue;const {pose}=settle(start,a,a,w,h,small,spot,blocked,shifts,foot),share=seenShare(game,pose,a,frame,GOOD);if(share<GOOD)continue;
+      const cost=v.cost+(seenShare(game,pose,b,frame,.4)?0:.5);if(!best||cost<best.cost)best={cost,pose};
+    }
+    return best?.pose||null;
+  }
+  /* Both the place of a hit and the ape aimed at, whole and clear of the panels. Too far apart for that, the hit counts
+     and the ape is either whole or not in the picture at all, never cut in half. */
+  function hitPose(game,hit,frame,heading,wish) {
+    const {width:w,height:h}=frame,blocked=frame.hit||frame.blocked||[],foe=game.gorillas.reduce((a,g)=>!a||Math.hypot(g.x-hit.x,g.y-hit.y,g.z-hit.z)<Math.hypot(a.x-hit.x,a.y-hit.y,a.z-hit.z)?g:a,null),gap=Math.hypot(foe.x-hit.x,foe.y-hit.y,foe.z-hit.z),small=w<500,k=stretch(w/h),shifts=shiftsFor(w,h),size=Math.max(14,(hit.radius||14)*1.1),mark={x:hit.x,y:hit.y,z:hit.z,mark:size};let best=null;
+    const both=gap<330,mid=both?[(foe.x+hit.x)/2,(foe.y+14+hit.y)/2,(foe.z+hit.z)/2]:wish.target,near=both?clamp(150+gap*1.05,190,470):wish.distance*k,list=[];
+    for(const zoom of [1,1.3,.85,1.65])for(const pitch of [.44,.6,.8,1.02,1.25,.32])for(const turn of [0,.3,-.3,.6,-.6,.95,-.95,1.35,-1.35,1.8,-1.8,2.35,-2.35,3.1])list.push({zoom,pitch,turn,cost:Math.abs(zoom-1)*1.1+Math.abs(pitch-.44)*1.1+Math.abs(turn)*.5});
+    list.sort((p,q)=>p.cost-q.cost);
+    for(const v of list){
+      if(best&&v.cost>=best.cost)break;const start={yaw:heading+v.turn,pitch:v.pitch,distance:near*v.zoom/k,target:mid},view=lens(start,w,h),H=figure(view,mark,small),F=both?figure(view,foe,small):H;let cost=v.cost+(obstacle(game,[hit.x,hit.y+3,hit.z],view.eye,8)?6:0)+(lensLift(game,view.eye)?5:0);if(best&&cost>=best.cost)continue;
+      if(both)for(const y of [8,24])if(obstacle(game,[foe.x,foe.y+y,foe.z],view.eye,4))cost+=1.1;if(best&&cost>=best.cost)continue;
+      const spot=freeSpot(H,F,w,h,blocked,shifts,best?best.cost-cost:Infinity,8);cost+=spot?spot.cost*.7:9;if(best&&cost>=best.cost)continue;
+      const {pose,clear}=settle(start,mark,both?foe:mark,w,h,small,spot||{x:0,y:0},blocked,shifts,8);if(spot&&!clear)cost+=5;
+      if(!both){const q=figure(lens(pose,w,h),foe,true);if(q.depth>0&&q.right>0&&q.left<w&&q.bottom>0&&q.top<h&&(q.left<0||q.right>w||q.top<0||q.bottom>h))cost+=2;}
+      if(!best||cost<best.cost)best={cost,pose};
+    }
+    return best.pose;
   }
   /* The view behind the thrower with both apes and their tags in the open part of the picture: near enough to
      read the figures, turned so that no panel, wind field or button lies over them. */
@@ -307,7 +353,8 @@
       // The look cannot be tilted without limit: only the finished view tells whether everything is clear.
       const {pose,clear}=settle(v.start,a,b,w,h,small,spot||{x:0,y:0},blocked,shifts,foot);if(spot&&!clear)cost+=12;if(!best||cost<best.cost)best={cost,pose};
     }
-    return best?best.pose:wish;
+    // The guarantee: whoever throws is seen whole. The usual view gives way if it cannot promise that.
+    return best&&seenShare(game,best.pose,a,{width:w,height:h,blocked},GOOD)>=GOOD?best.pose:findThrower(game,{width:w,height:h,blocked})||best?.pose||wish;
   }
   // The whole city from above, moved aside as little as needed to keep both apes and their tags clear of the panels.
   const WIDE={yaw:.42,pitch:.6,distance:1080,target:[0,55,30]};
@@ -316,7 +363,9 @@
     for(const zoom of [1,.86,1.16,1.34,.74])for(const pitch of [.6,.75,.92,1.1])for(const turn of [0,.25,-.25,.5,-.5,.8,-.8,1.2,-1.2,1.57,-1.57,2.1,-2.1,2.6]){
       const start={yaw:WIDE.yaw+turn,pitch,distance:WIDE.distance*zoom,target:[...WIDE.target]},view=lens(start,w,h),A=figure(view,a,small),B=figure(view,b,small),cost=Math.abs(zoom-1)*1.4+(pitch-.6)*.9+Math.abs(turn)*.45+(overlap(A,B)?2.5:0);
       if(best&&cost>=best.cost)continue;const spot=freeSpot(A,B,w,h,blocked,shifts,best?best.cost-cost:Infinity,small?h*.06:12),sum=cost+(spot?spot.cost:20);if(best&&sum>=best.cost)continue;
-      const {pose,clear}=settle(start,a,b,w,h,small,spot||{x:0,y:0},blocked,shifts,small?h*.06:12),all=sum+(spot&&!clear?12:0);if(!best||all<best.cost)best={cost:all,pose};
+      const {pose,clear}=settle(start,a,b,w,h,small,spot||{x:0,y:0},blocked,shifts,small?h*.06:12),all=sum+(spot&&!clear?12:0);if(best&&all>=best.cost)continue;
+      // Seen from above no house may stand in front of whoever is to throw.
+      const me=game.turn===1?b:a,total=all+(seenShare(game,pose,me,frame,.8)<.8?6:0)+(seenShare(game,pose,me===a?b:a,frame,.4)?0:.7);if(!best||total<best.cost)best={cost:total,pose};
     }
     return best.pose;
   }
@@ -389,6 +438,8 @@
     const far=q=>{if(q.rider===beaten)return -2;if(on(q))return -1;const p=breakLine(game,q),t=clamp((g.x-p.x)*q.dir.x+(g.z-p.z)*q.dir.z,0,q.height);return Math.hypot(p.x+q.dir.x*t-g.x,p.z+q.dir.z*t-g.z);};
     return falls.reduce((a,q)=>far(q)<far(a)?q:a);
   }
+  // Milliseconds from the last picture of a hit to the view of the next thrower.
+  const HANDOVER=340;
   class CameraRig {
     constructor(){
       this.pose={yaw:.42,pitch:.6,distance:1080,target:[0,55,30]};this.views=[null,null];this.player=null;this.round=null;this.game=null;this.time=0;
@@ -410,7 +461,9 @@
     destination(game){
       const pose=this.defaultPose(game),base=this.anchor=copy(pose),saved=this.views[this.player];if(!saved)return pose;
       const c=Math.cos(base.yaw),s=Math.sin(base.yaw),[x,y,z]=saved.offset;
-      return {yaw:base.yaw+saved.yaw,pitch:clamp(base.pitch+saved.pitch,.12,1.35),distance:clamp(base.distance*saved.zoom,150,1600),target:[base.target[0]+x*c+z*s,base.target[1]+y,base.target[2]-x*s+z*c]};
+      const own={yaw:base.yaw+saved.yaw,pitch:clamp(base.pitch+saved.pitch,.12,1.35),distance:clamp(base.distance*saved.zoom,150,1600),target:[base.target[0]+x*c+z*s,base.target[1]+y,base.target[2]-x*s+z*c]};
+      // A personal view is only kept while it still shows whoever throws; houses fall and apes jump.
+      return this.frame&&seenShare(game,own,game.gorillas[game.turn],this.frame,.8)<.8?pose:own;
     }
     remember(pose=this.pose){
       if(this.player===null||!this.anchor||(this.scout&&pose===this.pose))return;
@@ -418,8 +471,8 @@
       const base=this.anchor,c=Math.cos(base.yaw),s=Math.sin(base.yaw),[x,y,z]=pose.target.map((n,i)=>n-base.target[i]);
       this.views[this.player]={yaw:angleDelta(base.yaw,pose.yaw),pitch:pose.pitch-base.pitch,zoom:pose.distance/base.distance,offset:[x*c-z*s,y,x*s+z*c]};
     }
-    moveTo(pose,instant=false){
-      this.transition=instant?null:{from:copy(this.pose),to:copy(pose),start:this.time};
+    moveTo(pose,instant=false,duration=1400){
+      this.transition=instant?null:{from:copy(this.pose),to:copy(pose),start:this.time,duration};
       if(instant)this.pose=copy(pose);
     }
     home(){return this.chase?.home||this.scout?.home||this.transition?.to||this.pose;}
@@ -431,16 +484,8 @@
       if(this.scout&&this.scout.places===places||this.game!==game||this.round!==game.round||this.player!==game.turn||game.phase!=='aiming')return;
       const home=copy(this.home());this.release();this.scout={home,places};this.moveTo(surveyPose(game,this.frame,home.yaw,places));
     }
-    // The impact phase is short; the camera stays long enough to see what the hit has done.
-    lingers(game){
-      if(!this.chase||this.chase.landed===undefined)return false;
-      if(this.chase.leap)return this.time<this.chase.landed+950;
-      const falling=(game.topples||[]).reduce((t,q)=>Math.max(t,(q.duration||0)-q.age+1.9),0),loose=(game.collapses||[]).reduce((t,q)=>Math.max(t,(q.cells?.length>25?2.9:1.6)-q.age),0);
-      if(falling>0||loose>0)this.chase.until=Math.max(this.chase.until||0,Math.min(this.time+Math.max(falling,loose)*1000,this.chase.landed+14000));
-      return this.time<Math.max(this.chase.landed+1600,this.chase.until||0);
-    }
     // Leaves the chase; the regular view is restored smoothly.
-    release(){if(!this.chase)return;const home=this.chase.home;this.chase=null;this.moveTo(home);}
+    release(duration){if(!this.chase)return;const home=this.chase.home;this.chase=null;this.moveTo(home,false,duration);}
     kick(amount){this.shake=Math.min(1.6,Math.max(this.shake,amount));}
     jolt(){
       const s=this.shake*this.shake,t=this.time/1000;
@@ -463,6 +508,11 @@
       // Step back from the wall that was struck, towards where the banana came from.
       const f=subject.from,d=f?Math.hypot(f[0]-subject.x,f[1]-subject.y,f[2]-subject.z)||1:1,k=f?Math.min(9,d)/d:0;
       const target=[subject.x+(f?(f[0]-subject.x)*k:0),subject.y+subject.lift+(f?(f[1]-subject.y)*k:0),subject.z+(f?(f[2]-subject.z)*k:0)];
+      const own={yaw:wish,pitch:subject.pitch,distance:subject.distance,target};if(subject.key==='hero'&&this.frame){
+        // The winner dances beside the result card, never behind it or behind a house.
+        const pose=findThrower(game,{...this.frame,blocked:this.frame.stage||[]},game.winner,230)||findThrower(game,{...this.frame,blocked:[]},game.winner,230);if(pose)return {key:'hero',at:[subject.x,subject.y,subject.z],pose};
+      }
+      if(subject.key==='hit'&&this.frame)return {key:'hit',at:[subject.x,subject.y,subject.z],pose:hitPose(game,subject,this.frame,wish,own)};
       return {key:subject.key,at:[subject.x,subject.y,subject.z],pose:clearPose(game,{yaw:wish,pitch:subject.pitch,distance:subject.distance,target},subject.extra||[])};
     }
     // Beside and a little behind the jumping ape, chosen once so that no house stands in between.
@@ -503,7 +553,7 @@
         const checked=this.time-(chase.checked||0)<260;
         if(!known||known.key!==subject.key||moved>16||!checked&&obstacle(game,known.pose.target,eyeOf(known.pose)))chase.plan=this.plan(game,subject);
         if(!checked)chase.checked=this.time;
-        const {pose:q}=chase.plan,drift=.10*Math.sin((this.time-chase.landed)/2600);
+        const {pose:q}=chase.plan,drift=.03*Math.sin((this.time-chase.landed)/2600);
         chase.heading=yaw=q.yaw+(obstacle(game,q.target,eyeOf({...q,yaw:q.yaw+drift}))?0:drift);pitch=q.pitch;distance=q.distance;focus=q.target;
       }
       const ease=1-Math.exp(-elapsed*rate);
@@ -526,17 +576,19 @@
       } else if(fresh||this.round!==game.round||(game.phase==='aiming'&&this.player!==game.turn)){
         if(!fresh)this.remember(this.home());
         else if(this.game)this.views=[null,null];
-        // The next player's turn begins while the camera still lingers on the damage.
-        const linger=!fresh&&this.round===game.round&&!reduced&&this.lingers(game)?this.chase:null;
         this.chase=null;
         this.game=game;this.round=game.round;this.player=game.turn;
-        const destination=this.destination(game);
-        if(linger){linger.home=destination;this.chase=linger;}
-        else this.moveTo(destination,fresh||reduced);
+        // Input is free from now on: the camera is there within a moment, whatever it has been watching.
+        this.moveTo(this.destination(game),fresh||reduced,game.phase==='aiming'?HANDOVER:1400);
       }
+      // The same ape may be on again, dazed or on another roof: its picture is checked anew.
+      if(game.phase==='aiming'&&this.phase!==undefined&&this.phase!=='aiming'&&this.frame&&!this.scout&&!this.transition&&seenShare(game,this.home(),game.gorillas[game.turn],this.frame,.8)<.8){const pose=this.destination(game);if(this.chase)this.chase.home=pose;else this.moveTo(pose,reduced,HANDOVER);}
+      // Without a chase the winner is looked up once the round is decided.
+      if(!this.chase&&this.mode==='follow'&&this.frame&&this.phase!==game.phase&&game.phase!=='aiming'&&game.phase!=='impact'&&game.winner!==null){const {pose}=CameraRig.prototype.plan.call({frame:this.frame,chase:{heading:this.pose.yaw}},game,{key:'hero',...game.gorillas[game.winner],lift:14,distance:210,pitch:.3});this.moveTo(pose,reduced);}
+      this.phase=game.phase;
       if(this.chase&&game.phase==='flying'&&this.chase.shot!==game.shot){const home=this.chase.home;this.chase=null;this.pose=copy(this.pose);this.transition={from:copy(this.pose),to:home,start:time};}
       if(this.chase&&game.phase!=='flying'&&game.phase!=='jumping')this.chase.landed??=time;
-      if(reduced||(game.phase==='aiming'&&!this.lingers(game)))this.release();
+      if(reduced||game.phase==='aiming')this.release(HANDOVER);
       else if(!this.chase&&this.mode==='follow'&&game.phase==='flying'&&game.shot&&this.skipped!==game.shot){
         this.chase={shot:game.shot,home:copy(this.home()),yaw:0,pitch:0,zoom:1,raise:0,heading:Math.atan2(-game.shot.vx,-game.shot.vz)};
         if(Math.hypot(game.shot.vx,game.shot.vz)<6)this.chase.heading=this.pose.yaw;
@@ -547,7 +599,9 @@
       if(game.phase!=='aiming')this.wanted=null;else if(this.wanted&&!this.scout)this.survey(game,this.wanted);
       if(this.chase)this.follow(game,elapsed);
       else if(this.transition){
-        const {from,to,start}=this.transition,t=reduced?1:clamp((time-start)/1400,0,1),s=t*t*t*(t*(t*6-15)+10);
+        // The clock of the picture runs slower on slow devices; the way back to the thrower keeps to real time.
+        if(this.transition.duration===HANDOVER&&this.lag>0)this.transition.start-=this.lag;
+        const {from,to,start,duration=1400}=this.transition,t=reduced?1:clamp((time-start)/duration,0,1),s=t*t*t*(t*(t*6-15)+10);
         this.pose={yaw:from.yaw+angleDelta(from.yaw,to.yaw)*s,pitch:from.pitch+(to.pitch-from.pitch)*s,distance:from.distance+(to.distance-from.distance)*s,target:from.target.map((n,i)=>n+(to.target[i]-n)*s)};
         if(t===1)this.transition=null;
       }
@@ -849,6 +903,6 @@
       return this.actors;
     }
   }
-  const api={daylight,explosionLight,streetLayout,coastline,weathers,hash,smoothstep,obstacle,eyeOf,clearPose,stretch,rect,overlap,panelLayout,lens,lensLift,frameDuel,overviewPose,surveyPose,foreground,towerView,decisiveFall,forecast,strain,breakLine,fallingMass,clipSight,fallHidden,towerPoints,circuits,CameraRig,ImpactReplay,AmbientLife};
+  const api={daylight,explosionLight,streetLayout,coastline,weathers,hash,smoothstep,obstacle,eyeOf,clearPose,stretch,rect,overlap,panelLayout,lens,lensLift,frameDuel,overviewPose,surveyPose,foreground,towerView,decisiveFall,forecast,strain,breakLine,fallingMass,clipSight,seenShare,findThrower,hitPose,fallHidden,towerPoints,circuits,CameraRig,ImpactReplay,AmbientLife};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.GorillaView3D=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

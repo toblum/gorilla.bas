@@ -2,6 +2,7 @@
 /* Pure wording and arithmetic for the 3D mode, testable without a browser. */
 (function (root) {
   'use strict';
+  const CLOSE = 15;
   const meters = value => Math.round(Math.abs(value));
   const DISTRICTS = { downtown: 'Innenstadt', harbor: 'Hafenviertel', oldtown: 'Altstadt', garden: 'Gartenstadt', industrial: 'Industriegebiet' };
   const WEATHER = { clear: 'klar', cloudy: 'bewölkt', rain: 'Regen', fog: 'Nebel' };
@@ -21,7 +22,7 @@
   function blockText(entry) {
     const kind = entry?.obstacle?.kind;
     if (!entry?.impact || entry.impact.type === 'gorilla') return '';
-    if (kind === 'own') return entry.portal ? 'am eigenen Vordach hängen geblieben' : 'am eigenen Haus hängen geblieben';
+    if (kind === 'own') return entry.portal ? 'eigenes Vordach getroffen' : 'eigenes Haus getroffen';
     if (kind === 'target') return '';
     return entry.along < -45 && ['building', 'prop'].includes(entry.impact.type) && (kind === 'other' || entry.blocked) ? 'ein Haus stand im Weg' : '';
   }
@@ -35,7 +36,7 @@
     if (!Number.isFinite(entry.along) || !Number.isFinite(entry.across)) return '';
     const parts = [];
     if (meters(entry.along) >= 3) parts.push(`${meters(entry.along)} m zu ${entry.along > 0 ? 'weit' : 'kurz'}`);
-    if (meters(entry.across) >= 3) parts.push(`${meters(entry.across)} m nach ${entry.across > 0 ? 'rechts' : 'links'}`);
+    if (meters(entry.across) >= 3) parts.push(`${meters(entry.across)} m ${entry.across > 0 ? 'rechts' : 'links'}`);
     // A bouncing banana is judged by its first contact, the only part of the flight that was aimed.
     if (entry.type === 'bouncer' && entry.bounce) return parts.length ? `erster Aufprall ${parts.join(' · ')}` : 'erster Aufprall genau am Ziel';
     return parts.length ? parts.join(' · ') : 'haarscharf daneben';
@@ -49,6 +50,8 @@
     const text = missText(entry);
     return text && entry.impact && entry.miss < 30 && !blockText(entry) ? `Knapp! ${capital(text)}` : capital(text);
   }
+  // When the controls already tell the distance, the field only adds the thrill.
+  const closeCall = entry => missText(entry) && entry.impact && !blockText(entry) && entry.miss <= CLOSE ? 'KNAPP!' : '';
   // Compact form for the reminder next to the controls.
   function shortMiss(entry) {
     if (blockText(entry)) return blockText(entry);
@@ -56,6 +59,19 @@
     if (entry?.impact && Math.abs(entry.along) >= 3) parts.push(`${meters(entry.along)} m zu ${entry.along > 0 ? 'weit' : 'kurz'}`);
     if (entry?.impact && Math.abs(entry.across) >= 3) parts.push(`${meters(entry.across)} m ${entry.across > 0 ? 'rechts' : 'links'}`);
     return parts.length ? `${entry.type === 'bouncer' && entry.bounce ? 'erster Aufprall ' : ''}${parts.join(', ')}` : missText(entry) || 'daneben';
+  }
+  /* The last miss as a sight: the opponent sits in the middle, the dot is where the throw came down. Up is too far, as
+     seen by the thrower. Near misses use most of the space, so 10 m and 30 m can still be told apart. */
+  function sightDot(entry) {
+    if (!entry?.impact || entry.finished || entry.stale || blockText(entry) || !Number.isFinite(entry.along) || !Number.isFinite(entry.across)) return null;
+    const miss = Math.hypot(entry.along, entry.across); if (miss < 1) return { x: 0, y: 0 };
+    const reach = Math.min(1, Math.sqrt(miss / 160)); return { x: Math.round(entry.across / miss * reach * 100) / 100, y: Math.round(-entry.along / miss * reach * 100) / 100 };
+  }
+  // Slow motion is for the moments worth a second look: a hit, a falling house, a very close call.
+  function worthReplay(events, entry, impact = entry?.impact) {
+    if (impact?.type === 'gorilla' || entry?.finished) return true;
+    if (sinceThrow(events).some(e => e.type === 'topple' && e.big !== false || e.type === 'collapse' && isBigCollapse(e))) return true;
+    return Boolean(entry?.impact) && !blockText(entry) && entry.miss <= CLOSE;
   }
   function impactText(entry) {
     const type = entry?.impact?.type, blocked = blockText(entry);
@@ -108,7 +124,7 @@
   function windAdvice(across, distance, aid) {
     if (!Number.isFinite(across) || Math.abs(across) < 15 || !(distance > 0)) return '';
     const [way, back] = across > 0 ? ['rechts', 'links'] : ['links', 'rechts'], degrees = Math.round(Math.atan2(Math.abs(across), distance) * 180 / Math.PI);
-    return aid && degrees ? `Wind trägt ~${Math.round(Math.abs(across) / 5) * 5} m nach ${way}: etwa ${degrees}° nach ${back} halten.` : `Wind trägt nach ${way}.`;
+    return aid && degrees ? `Wind ~${Math.round(Math.abs(across) / 5) * 5} m nach ${way}: ${degrees}° nach ${back}.` : `Wind trägt nach ${way}.`;
   }
   // Without the aiming aid: how the changed wind alone would move the same throw. Metres, never a correction.
   function shiftText(shift) {
@@ -133,10 +149,10 @@
     return { free, building: wall?.building ?? sure?.building ?? null };
   }
   // The advice of a task in one sentence, for narrow screens.
-  function shortTask(task) {
+  function shortTask(task, bare = false) {
     const hint = String(task?.hint ?? '').replace(/, aber\b.*$/, '.'), sentences = hint.match(/[^.!?]+[.!?]+/g) || [hint];
     // Under two roofs the advice stands in the first sentence, after the colon.
-    return task ? `${task.name}: ${task.id === 'canopy' && task.own && task.target ? 'Flach hinaus und flach hinein.' : sentences.at(-1).trim()}` : '';
+    return task ? `${bare ? '' : `${task.name}: `}${task.id === 'canopy' && task.own && task.target ? 'Flach hinaus und flach hinein.' : sentences.at(-1).trim()}` : '';
   }
   // The engine recommends a means only when it has proved better.
   function tipText(tip) {
@@ -254,6 +270,16 @@
   // City codes: the engine builds the same cities from the same text; today's date is everybody's daily city.
   const cleanCode = text => String(text ?? '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12);
   const dailyCode = (date = new Date()) => [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(part => String(part).padStart(2, '0')).join('-');
+  /* Single-player tasks. Progress is a plain object { taskId: stars }; the city of the day keeps the fewest throws. */
+  const starText = count => '★'.repeat(count) + '☆'.repeat(3 - count);
+  function cleanProgress(saved, ids) {
+    return Object.fromEntries(ids.filter(id => Number.isInteger(saved?.[id]) && saved[id] > 0).map(id => [id, Math.min(3, saved[id])]));
+  }
+  const progressText = (progress, total) => `${Object.keys(progress).length} von ${total} · ${Object.values(progress).reduce((sum, count) => sum + count, 0)} ★`;
+  // Yesterday's record says nothing about today's city.
+  const dailyBest = (saved, code) => saved?.code === code && Number.isInteger(saved.best) && saved.best > 0 ? saved.best : null;
+  const throwCount = count => `${count} ${count === 1 ? 'Wurf' : 'Würfe'}`;
+  const STOCK = { heavy: 'Schwer', split: 'Split', bouncer: 'Flummi', jump: 'Sprung' };
   // Field notes: one short line per event kind; higher priority wins when several happen at once.
   function eventNote(event, count = 1) {
     switch (event.type) {
@@ -282,7 +308,7 @@
   }
   // Seconds the computer thinks, dials and holds. Its pause overlaps a running replay.
   const cpuPace = (level, fast, still) => { const pace = fast ? [.2, .4, .1] : level === 'easy' ? [.5, .9, .3] : [.25, .6, .2]; return still ? [pace[0], 0, pace[2]] : pace; };
-  const api = { cpuPace, DISTRICTS, WEATHER, BANANAS, BANANA_INFO, AWARDS, isBigCollapse, half, number, shotLabel, missText, missNote, missDistance, shortMiss, impactText, blockText, correctionText, windAdvice, shiftText, advisedThrow, wayAhead, placeText, shortTask, tipText, fallText, hindered, sinceThrow, unsettled, jumpText, orderJumps, overlapArea, placeNote, windParts, windText, windRotation, emptyStats, validStats, throwFacts, recordThrow, roundAwards, grantAwards, statRows, finisherText, decidingThrow, cleanCode, dailyCode, eventNote };
+  const api = { cpuPace, DISTRICTS, WEATHER, BANANAS, BANANA_INFO, AWARDS, isBigCollapse, half, number, shotLabel, capital, missText, missNote, closeCall, missDistance, shortMiss, sightDot, worthReplay, impactText, blockText, correctionText, windAdvice, shiftText, advisedThrow, wayAhead, placeText, shortTask, tipText, fallText, hindered, sinceThrow, unsettled, jumpText, orderJumps, overlapArea, placeNote, windParts, windText, windRotation, emptyStats, validStats, throwFacts, recordThrow, roundAwards, grantAwards, statRows, finisherText, decidingThrow, cleanCode, dailyCode, starText, cleanProgress, progressText, dailyBest, throwCount, STOCK, eventNote };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GorillaReport = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 if (typeof window !== 'undefined' && window.document) (() => {
@@ -308,15 +334,17 @@ if (typeof window !== 'undefined' && window.document) (() => {
   const report = window.GorillaReport;
   const coarsePointer = matchMedia('(pointer: coarse)').matches;
   // View preferences outlive a single match; follow is off when the system asks for less motion.
-  const prefs = { trace: true, follow: !reducedMotion, profile: true, panel: false, replay: true, fast: false, cards: 'auto' };
+  const prefs = { trace: true, follow: !reducedMotion, profile: true, panel: false, replay: true, fast: false, fine: false, cards: 'auto' };
   const CARDS = { auto: 'auto', open: 'ein', closed: 'aus' };
   const FIELDS = ['angle', 'direction', 'power'];
   let bananaType = 'normal', cpuPlan = null, stats = report.emptyStats(), lastEventId = 0, eventGame = null, ambienceTimer = 0;
   // Which city was asked for: a fresh one, today's shared one or one from a friend's code.
   let city3d = { kind: 'random', code: '' };
   // On the smallest phones the last values are only shown where they already stand: in the number fields.
-  const narrow = matchMedia('(max-width: 820px)'), tiny = matchMedia('(max-width: 360px)');
-  let weakHouses = 0;
+  const narrow = matchMedia('(max-width: 820px), (max-height: 480px)'), tiny = matchMedia('(max-width: 360px)');
+  // A phone, upright or lying down: the field keeps the wind, one message and one button, everything else moves to the controls.
+  const phone = matchMedia('(max-width: 480px), (max-height: 480px)');
+  let weakHouses = 0, mission = null, missionEnd = null, refill = null;
   let briefAge = Infinity;
   let toasts = [], toastAge = 0, toastDuration = 0, missNoteAge = Infinity, missEntry = null, eventCounts = {}, sirenRound = '';
   // jumpChoice: the roofs on offer while a player picks one. touched: somebody has started to aim this turn.
@@ -335,7 +363,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
       sound.enabled = saved.sound !== false;
       savedCamera = saved.camera;
       if (report.validStats(saved.stats)) stats = saved.stats;
-      if (saved.prefs) { prefs.trace = saved.prefs.trace !== false; prefs.follow = saved.prefs.follow === true; prefs.profile = saved.prefs.profile !== false; prefs.panel = saved.prefs.panel === true; prefs.fast = saved.prefs.fast === true; if (Object.hasOwn(CARDS, saved.prefs.cards)) prefs.cards = saved.prefs.cards; prefs.replay = saved.prefs.replay ?? game.options.replay !== false; }
+      if (saved.prefs) { prefs.trace = saved.prefs.trace !== false; prefs.follow = saved.prefs.follow === true; prefs.profile = saved.prefs.profile !== false; prefs.panel = saved.prefs.panel === true; prefs.fast = saved.prefs.fast === true; prefs.fine = saved.prefs.fine === true; if (Object.hasOwn(CARDS, saved.prefs.cards)) prefs.cards = saved.prefs.cards; prefs.replay = saved.prefs.replay ?? game.options.replay !== false; }
       if (['random', 'daily', 'code'].includes(saved.city3d?.kind)) city3d = { kind: saved.city3d.kind, code: report.cleanCode(saved.city3d.code) };
       if (Object.hasOwn(report.BANANAS, saved.banana)) bananaType = saved.banana;
       // A reload must not hand the computer a second look at its throw.
@@ -354,7 +382,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     $('setting-intro').checked = !introSeen();
     $('setting-cpu').value = game.options.cpu || '';
     $('setting-city').value = city3d.kind; $('setting-code').value = city3d.kind === 'code' ? city3d.code : '';
-    $(`mode-${mode}`).checked = true; updateModeDescription();
+    $(`mode-${mode}`).checked = true; updateModeDescription(); syncSolo();
   }
   function updateCityOption() {
     const own = $('setting-city').value === 'code' && $('mode-3d').checked;
@@ -367,7 +395,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
   function introSeen() { try { return localStorage.getItem(introKey) === '1'; } catch { return false; } }
   function isCpuTurn() { return mode === '3d' && game.phase === 'aiming' && game.turn === 1 && Boolean(game.options.cpu); }
   // Inputs belong to a person who is actually on turn.
-  function canAim() { return mode !== 'classic' && game.phase === 'aiming' && !isCpuTurn() && !jumpChoice && !$('settings').open; }
+  function canAim() { return mode !== 'classic' && !missionEnd && !$('missions').open && game.phase === 'aiming' && !isCpuTurn() && !jumpChoice && !$('settings').open; }
   function updateModeDescription() {
     const original = $('mode-classic').checked;
     const previewMode = original ? 'classic' : $('mode-3d').checked ? '3d' : '2d';
@@ -413,12 +441,25 @@ if (typeof window !== 'undefined' && window.document) (() => {
     $('game').setAttribute('aria-label', 'Zwei Gorillas auf Hochhäusern. Winkel und Stärke bestimmen den Wurf.');
   }
   for (const id of ['mode-2d', 'mode-3d', 'mode-classic']) $(id).addEventListener('change', updateModeDescription);
-  $('camera-overview').addEventListener('click', () => renderer3d?.resetCamera());
-  $('camera-player').addEventListener('click', () => renderer3d?.playerCamera(game));
+  $('camera-overview').addEventListener('click', () => { renderer3d?.resetCamera(); foldView(); });
+  $('camera-player').addEventListener('click', () => { renderer3d?.playerCamera(game); foldView(); });
+  // On a phone the open panel covers the city, so a choice closes it.
+  function foldView() { if (phone.matches) { prefs.panel = false; setViewPanel(false); } }
   $('camera-in').addEventListener('click', () => renderer3d?.zoom(.85));
   $('camera-out').addEventListener('click', () => renderer3d?.zoom(1.15));
+  // Decided anew for every throw. A phone has no room for a second picture.
+  function syncReplay() {
+    const wanted = prefs.replay && !prefs.fast && !phone.matches, over = ['impact', 'aiming'].includes(game.phase);
+    game.options.replay = wanted && (!over || report.worthReplay(game.events, throwOf(thrower()), game.impact));
+  }
+  function thrower() { return game.events?.findLast?.(e => e.type === 'throw')?.player ?? game.turn; }
+  function syncFine() {
+    $('fine-toggle').setAttribute('aria-pressed', String(prefs.fine)); arena.parentElement.classList.toggle('fine', prefs.fine); scaleKey = '';
+    for (const button of document.querySelectorAll('.step')) button.textContent = `${button.dataset.step < 0 ? '−' : '+'}${prefs.fine ? '½' : ''}`;
+  }
+  $('fine-toggle').addEventListener('click', event => { event.preventDefault(); prefs.fine = !prefs.fine; syncFine(); saveSession(); });
   function syncPrefs() {
-    game.options.replay = prefs.replay && !prefs.fast; game.options.trace = prefs.trace; game.options.profile = prefs.profile; renderer3d?.setFollow?.(prefs.follow);
+    syncReplay(); syncFine(); game.options.trace = prefs.trace; game.options.profile = prefs.profile; renderer3d?.setFollow?.(prefs.follow);
     $('trace-toggle').setAttribute('aria-pressed', String(prefs.trace));
     $('follow-toggle').setAttribute('aria-pressed', String(prefs.follow));
     $('profile-toggle').setAttribute('aria-pressed', String(prefs.profile));
@@ -430,8 +471,9 @@ if (typeof window !== 'undefined' && window.document) (() => {
   $('cards-toggle').addEventListener('click', () => {
     const states = Object.keys(CARDS); prefs.cards = states[(states.indexOf(prefs.cards) + 1) % states.length]; syncPrefs(); notePlace = null; saveSession();
   });
-  function setViewPanel(open) { $('view-panel').hidden = !open; $('view-toggle').setAttribute('aria-expanded', String(open)); }
+  function setViewPanel(open) { $('view-panel').hidden = !open; $('view-tools').classList.toggle('open', open); $('view-toggle').setAttribute('aria-expanded', String(open)); }
   $('view-toggle').addEventListener('click', () => { prefs.panel = $('view-panel').hidden; setViewPanel(prefs.panel); saveSession(); });
+  if (phone.matches) prefs.panel = false;
   setViewPanel(prefs.panel);
   function syncDaylight() {
     const minutes=Math.round((game.dayHour??window.Gorillas3D.sunPosition(game).hour)*60);
@@ -448,16 +490,16 @@ if (typeof window !== 'undefined' && window.document) (() => {
   function closeFinale() { sound.stop(); $('finale').close(); finale = null; savedFinaleAge = 0; }
   function returnToWelcome() {
     closeFinale();
-    started = false; cpuPlan = null; stats = report.emptyStats(); clearNotes(); game.reset(); drawnTerrain = -1; previousPhase = game.phase;
+    mission = missionEnd = null; syncMissionBar(); started = false; cpuPlan = null; stats = report.emptyStats(); clearNotes(); game.reset(); drawnTerrain = -1; previousPhase = game.phase;
     populateSettings(); $('settings-close').hidden = true; $('settings').showModal(); syncUI(); saveSession();
   }
   function startFinale() {
-    if (finale || !started || renderBlocked) return;
+    if (finale || !started || renderBlocked || mission) return;
     const spatial = mode === '3d';
     $('finale-title').textContent = `${game.options.names[game.winner]} hebt ab!`;
     $('finale-score').textContent = `MATCH GEWONNEN · ${game.scores[0]} : ${game.scores[1]}`;
     $('finale').classList.toggle('finale-3d', spatial);
-    $('finale-report').hidden = $('finale-rematch').hidden = !spatial;
+    $('finale-report').hidden = $('finale-rematch').hidden = $('finale-same').hidden = !spatial;
     if (spatial) {
       $('finale-last').textContent = `Letzter Punkt: ${report.finisherText(finisher(), game.options.names[1 - game.winner])}`;
       fillStats('finale-stats', true);
@@ -641,7 +683,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     $('wind-arrow').setAttribute('d', game.wind === 0 ? '' : `M70 8H${tip}M${head} 5L${tip} 8L${head} 11`);
     $('gravity-label').hidden = spatial;
     $('gravity-label').textContent = `g ${game.options.gravity.toLocaleString('de-DE')} m/s²`;
-    for (const id of ['angle', 'power', 'throw']) $(id).disabled = !aiming || cpuTurn;
+    for (const id of ['angle', 'power', 'throw']) $(id).disabled = !aiming || cpuTurn || Boolean(missionEnd);
     $('direction').disabled = !aiming || !spatial || cpuTurn;
     for (const button of document.querySelectorAll('.step')) button.disabled = $(button.dataset.for).disabled;
     $('result').hidden = !ended || celebrating || game.phase === 'matchOver' || tie && drawAge < DRAW_PAUSE;
@@ -651,13 +693,10 @@ if (typeof window !== 'undefined' && window.document) (() => {
     $('turn-label').textContent = tie ? 'UNENTSCHIEDEN' : ended ? (game.phase === 'matchOver' ? 'MATCH ENTSCHIEDEN' : 'RUNDE ENTSCHIEDEN') : `${game.options.names[game.turn].toLocaleUpperCase('de-DE')} ${cpuTurn ? last === game.turn ? 'HAT DIE LETZTE BANANE' : 'DENKT NACH' : aiming ? last === game.turn ? '· LETZTE BANANE' : 'IST DRAN' : game.phase === 'jumping' ? 'SPRINGT' : 'WIRFT'}`;
     if (aiming) {
       touched = false;
-      // In 3D the own values only count in the same city and from the same roof; otherwise the engine offers a start.
-      const last = !spatial || game.history?.[game.turn] && !game.history[game.turn].stale ? game.lastShots[game.turn] : openingShot() ?? (game.history?.[game.turn] ? game.lastShots[game.turn] : null);
-      // New matches and untouched turns use a neutral horizontal direction.
-      $('angle').value = last?.angle ?? 45; $('power').value = last?.power ?? 65; $('direction').value = last?.direction ?? 0;
+      const last = dialSeat(game.turn);
       if (!spatial) $('last-shot').textContent = last ? `Dein letzter Wurf: ${last.angle}° / ${mode === '3d' ? `Richtung ${last.direction}° / ` : ''}Stärke ${last.power}` : 'Dein erster Wurf wartet.';
       $('message').textContent = game.lastEvent === 'building' ? 'Nur Beton erwischt. Der nächste Versuch zählt.' : game.lastEvent === 'miss' ? 'Vorbei! Jetzt bist du am Zug.' : 'Die Stadt gehört euch. Legt los!';
-      if (spatial) describeTurn(last);
+      if (spatial) describeTurn();
       if (focus && !cpuTurn && !(spatial && coarsePointer) && !$('settings').open) { $('angle').focus({ preventScroll: true }); $('angle').select(); }
     } else if (tie) {
       const names = game.options.names;
@@ -680,24 +719,63 @@ if (typeof window !== 'undefined' && window.document) (() => {
       }
       $('match-stats').hidden = $('result-awards').hidden = !spatial;
       $('result-description').textContent = `${spatial ? `${report.finisherText(decided, game.options.names[1 - game.winner])} ` : selfHit ? 'Oh nein, ein Selbsttreffer! ' : ''}${matchOver ? `Endstand ${game.scores[0]} : ${game.scores[1]}. Zeit für eine Revanche?` : spatial ? '' : 'Neue Skyline, neuer Wind. Auf in die nächste Runde.'}`;
-      $('continue').textContent = matchOver ? 'Revanche spielen →' : 'Nächste Runde →';
+      $('continue').textContent = matchOver ? 'Revanche spielen →' : 'Nächste Runde →'; if (spatial) offerStock(matchOver ? null : 1 - game.winner);
       $('message').textContent = celebrating ? spatial ? `${name} jubelt! ${report.finisherText(decided, game.options.names[1 - game.winner])}` : `${name} feiert seinen Treffer!` : $('result-title').textContent;
       for (const id of ['winner-portrait', 'winner-portrait-3d']) $(id).setAttribute('aria-label', `${name} jubelt mit erhobenen Armen`);
       if (!celebrating && game.phase !== 'matchOver' && !$('settings').open) $('continue').focus({ preventScroll: true });
       if (game.phase === 'matchOver' && (mode !== '3d' || !renderer3d?.replay)) startFinale();
+    } else if (spatial && seat() !== game.turn) {
+      // A plain miss: while the smoke clears, the next player already reads the own controls.
+      if (!ahead) { ahead = true; if (!isCpu(seat())) dialSeat(seat()); } describeTurn();
     } else if (spatial) {
-      $('message').textContent = flightText();
+      showSight(null); $('message').textContent = flightText();
       const shot = game.lastShots[game.turn];
       if (shot) tellShot(`Dieser Wurf: ${report.shotLabel(shot)}`);
     } else {
       $('message').textContent = game.phase === 'impact' ? (game.winner !== null ? 'Treffer! Das gibt einen Punkt.' : 'Die Fassade hat jetzt ein Fenster mehr.') : game.shot?.charged ? 'Sonnenladung! Diese Banane hat jetzt mehr Wumms.' : 'Banane unterwegs …';
     }
-    if (spatial) { syncAmmo(); syncSkip(); fitCopy(); fitTitle(); }
+    if (game.phase !== 'impact') ahead = false;
+    if (mission) syncMission();
+    if (spatial) { if (ended || tie) showSight(null); $('shot-form').classList.toggle('ahead', ahead); syncMarks(); syncAmmo(); syncSkip(); fitCopy(); fitTitle(); }
     uiDirty = false;
   }
 
-  function openingShot() {
-    try { const shot = game.opening?.(game.turn); return shot && ['angle', 'power', 'direction'].every(key => Number.isFinite(shot[key])) ? shot : null; } catch { return null; }
+  // Whose controls are on show. After a plain miss that is already the next player.
+  let ahead = false;
+  const solo = () => Boolean(mission);
+  const isCpu = player => player === 1 && Boolean(game.options.cpu);
+  function seat() {
+    const missed = mode === '3d' && game.phase === 'impact' && game.winner === null && !game.decided && !game.draw && !game.lastChance && game.impact?.type !== 'gorilla' && !report.unsettled(game.events);
+    return missed && !solo() ? 1 - game.turn : game.turn;
+  }
+  // In 3D the own values only count in the same city and from the same roof; otherwise the engine offers a start.
+  function dialSeat(player) {
+    const own = game.history?.[player], last = mode !== '3d' || own && !own.stale ? game.lastShots[player] : openingShot(player) ?? (own ? game.lastShots[player] : null);
+    // New matches and untouched turns use a neutral horizontal direction.
+    $('angle').value = last?.angle ?? 45; $('power').value = last?.power ?? 65; $('direction').value = last?.direction ?? 0; return last;
+  }
+  // The value of the last throw stays readable next to each control while the player changes it.
+  function syncMarks() {
+    const player = seat(), own = game.history?.[player], last = own && !own.stale && !isCpu(player) && ['aiming', 'impact'].includes(game.phase) ? game.lastShots[player] : null;
+    for (const mark of document.querySelectorAll('.was')) mark.lastElementChild.textContent = last ? report.number(last[mark.dataset.was]) : '';
+    $('shot-form').classList.toggle('marked', Boolean(last));
+  }
+  /* The loser of a round gets one piece for the rest of the match: by default the scarcest, or whatever is tapped here. */
+  function offerStock(beaten) {
+    const row = $('result-stock'), open = beaten !== null && !mission && typeof game.choose === 'function'; row.hidden = !open; if (!open) return;
+    const free = !isCpu(beaten); row.classList.toggle('closed', !free);
+    $('stock-label').textContent = free ? `Nachschub für ${game.options.names[beaten]}: 1 Stück` : `${game.options.names[beaten]} bekommt 1 Stück Nachschub.`;
+    const stock = game.stock?.(beaten) ?? {}, scarce = Object.keys(report.STOCK).reduce((a, b) => (stock[b] ?? 0) < (stock[a] ?? 0) ? b : a);
+    for (const button of row.querySelectorAll('[data-stock]')) { const type = button.dataset.stock; button.setAttribute('aria-pressed', String(type === (refill ?? scarce))); button.lastElementChild.textContent = `${stock[type] ?? 0}×`; }
+  }
+  $('result-stock').addEventListener('click', event => { const button = event.target.closest('[data-stock]'); if (!button || game.winner === null) return; refill = button.dataset.stock; sound.play('select'); offerStock(1 - game.winner); });
+  // The last miss as a sight next to the copy.
+  function showSight(entry) {
+    const dot = report.sightDot(entry); deck.classList.toggle('sighted', Boolean(dot)); $('sight').toggleAttribute('hidden', !dot); if (!dot) return;
+    $('sight-dot').setAttribute('cx', dot.x * 17); $('sight-dot').setAttribute('cy', dot.y * 17); $('sight-line').setAttribute('d', `M0 0L${dot.x * 17} ${dot.y * 17}`);
+  }
+  function openingShot(player = game.turn) {
+    try { const shot = game.opening?.(player); return shot && ['angle', 'power', 'direction'].every(key => Number.isFinite(shot[key])) ? shot : null; } catch { return null; }
   }
 
   /* 3D: feedback, banana choice, computer opponent and direct aiming. */
@@ -707,6 +785,81 @@ if (typeof window !== 'undefined' && window.document) (() => {
     let size = parseFloat(getComputedStyle(title).fontSize); while (title.scrollWidth > title.clientWidth + 1 && size > 16) title.style.fontSize = `${--size}px`;
     title.classList.toggle('break', title.scrollWidth > title.clientWidth + 1);
   }
+  /* Single-player tasks and the city of the day: one human, a target that never throws back, a result with stars. */
+  const missionsKey = 'gorillas-missions-v1', dailyKey = 'gorillas-daily-v1', missions = () => window.Missions3D?.list ?? [];
+  function readStore(key) { try { return JSON.parse(localStorage.getItem(key)) ?? {}; } catch { return {}; } }
+  function writeStore(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Then only this visit counts. */ } }
+  const progress = () => report.cleanProgress(readStore(missionsKey), missions().map(m => m.id));
+  // Today's city has its own sky and hour; the task format only adds the counting.
+  function dailyMission(code = report.dailyCode()) {
+    const city = new window.Gorillas3D.Game3D({ seed: code });
+    return { id: 'daily', code, title: 'Stadt des Tages', goal: 'Triff mit möglichst wenigen Würfen.', hint: '', options: { seed: code }, hour: city.dayHour, weather: city.weather, limit: 99,
+      check: log => { const e = log.at(-1) ?? {}; return e.own ? 'failed' : e.hit ? 'done' : 'open'; }, stars: ({ throws }) => throws <= 2 ? 3 : throws <= 4 ? 2 : 1 };
+  }
+  function findMission(id, saved) { return !id ? null : id === 'daily' ? dailyMission(saved.seed) : missions().find(m => m.id === id) ?? null; }
+  function startMission(chosen) {
+    if (!chosen || !window.Missions3D || !ensure3D()) { if (rendererError) $('missions').close(); return; }
+    renderBlocked = false; mode = '3d'; applyMode(); if ($('missions').open) $('missions').close(); if ($('settings').open) $('settings').close();
+    // Whoever starts with a task gets the three cards here.
+    introStep = chosen.id === 'first' && !introSeen() ? 0 : null;
+    startMatch({ ...game.options, aimAssist: $('setting-aim-assist').checked }, { task: chosen });
+  }
+  function syncMissionBar() {
+    arena.parentElement.classList.toggle('on-mission', Boolean(mission)); $('mission-bar').hidden = !mission; if (!mission) return;
+    const run = window.Missions3D.track(game, mission), number = missions().indexOf(mission) + 1, best = mission.id === 'daily' ? report.dailyBest(readStore(dailyKey), mission.code) : null, next = Math.min(run?.limit ?? mission.limit, (run?.throws ?? 0) + (run?.status === 'open' ? 1 : 0));
+    $('mission-title').textContent = number ? `${number} · ${mission.title}` : mission.title; $('mission-goal').textContent = mission.goal;
+    $('mission-count').textContent = mission.id === 'daily' ? `Wurf ${next}` : `Wurf ${next} von ${mission.limit}`; $('mission-best').textContent = mission.id === 'daily' ? best ? `Bestwert ${best}` : '' : run?.left === 1 && run.status === 'open' ? 'letzter Wurf' : '';
+  }
+  // Called with every update of the interface; the verdict is read once, the card waits for the cheers or a short breath.
+  let missionAge = 0;
+  function syncMission() {
+    const run = window.Missions3D.track(game, mission); syncMissionBar();
+    if (!missionEnd && run && run.status !== 'open' && !['flying', 'jumping', 'impact'].includes(game.phase)) {
+      missionEnd = run; missionAge = 0;
+      if (run.status === 'done' && mission.id === 'daily') { const best = report.dailyBest(readStore(dailyKey), mission.code); missionEnd.record = !best || run.throws < best; if (missionEnd.record) writeStore(dailyKey, { code: mission.code, best: run.throws }); }
+      else if (run.status === 'done') { const saved = progress(), before = saved[mission.id] ?? 0; missionEnd.record = run.stars > before; if (missionEnd.record) writeStore(missionsKey, { ...saved, [mission.id]: run.stars }); }
+      for (const id of ['angle', 'power', 'direction', 'throw']) $(id).disabled = true; for (const button of document.querySelectorAll('.step')) button.disabled = true;
+    }
+    if (!missionEnd) { $('result').hidden = true; return; }
+    showMissionCard();
+  }
+  function showMissionCard() {
+    const done = missionEnd.status === 'done', daily = mission.id === 'daily', ready = !['celebrating'].includes(game.phase) && missionAge > (done ? .3 : 1.1), opening = ready && $('result').hidden;
+    $('result').hidden = !ready; if (!ready) return; clearNotes();
+    const next = missions()[missions().indexOf(mission) + 1], best = daily ? report.dailyBest(readStore(dailyKey), mission.code) : null;
+    $('result-card').classList.toggle('tie', !done); $('result-eyebrow').textContent = daily ? `STADT DES TAGES · ${mission.code}` : `AUFTRAG ${missions().indexOf(mission) + 1} · ${mission.title.toLocaleUpperCase('de-DE')}`;
+    $('result-title').textContent = done ? 'Geschafft!' : 'Nicht geschafft'; $('result-stars').hidden = !done; $('result-stars').textContent = done ? report.starText(missionEnd.stars) : ''; $('result-stars').setAttribute('aria-label', `${missionEnd.stars} von 3 Sternen`);
+    $('result-description').textContent = done ? `${report.throwCount(missionEnd.throws)}.${daily ? missionEnd.record ? ' Neuer Bestwert für heute!' : ` Bestwert heute: ${best}.` : missionEnd.record && missionEnd.stars === 3 ? ' Besser geht es nicht.' : missionEnd.stars < 3 ? ' Mit weniger Würfen gibt es mehr Sterne.' : ''}` : `${missionEnd.text}${mission.hint ? ` Tipp: ${mission.hint}` : ''}`;
+    $('match-stats').hidden = $('result-awards').hidden = $('result-stock').hidden = true; $('message').textContent = done ? 'Geschafft!' : missionEnd.text;
+    $('continue').textContent = done && next ? 'Nächster Auftrag →' : done && !daily ? 'Alle Aufträge' : 'Nochmal'; $('result-again').hidden = !(done && !daily); $('result-list').hidden = false;
+    if (opening) { fitTitle(); if (!$('settings').open) $('continue').focus({ preventScroll: true }); if (!done) sound.play('miss'); }
+  }
+  function updateMission(dt) { if (missionEnd && (missionAge += dt) && $('result').hidden) showMissionCard(); }
+  function nextMission() {
+    const done = missionEnd?.status === 'done', next = missions()[missions().indexOf(mission) + 1];
+    if (done && mission.id !== 'daily') { if (next) startMission(next); else openMissions(); } else startMission(mission);
+  }
+  $('result-again').addEventListener('click', () => { sound.stop(); startMission(mission); });
+  $('result-list').addEventListener('click', () => { sound.stop(); openMissions(); });
+  function syncSolo() {
+    const best = report.dailyBest(readStore(dailyKey), report.dailyCode()), list = missions(); $('solo').hidden = !list.length;
+    $('missions-state').textContent = report.progressText(progress(), list.length); $('daily-state').textContent = best ? `Bestwert: ${report.throwCount(best)}` : 'Heute für alle gleich';
+  }
+  function openMissions() {
+    const saved = progress(), first = missions().find(m => !saved[m.id]);
+    $('missions-progress').textContent = report.progressText(saved, missions().length);
+    $('missions-list').replaceChildren(...missions().map((m, index) => {
+      const item = document.createElement('li'), card = document.createElement('button'), part = (tag, text) => { const node = document.createElement(tag); node.textContent = text; card.append(node); return node; };
+      card.type = 'button'; card.dataset.mission = m.id; card.classList.toggle('done', Boolean(saved[m.id])); card.classList.toggle('next', m === first);
+      part('i', index + 1); part('b', m.title); part('span', m.goal); part('small', `${report.starText(saved[m.id] ?? 0)} · ${report.throwCount(m.limit)}`).setAttribute('aria-label', `${saved[m.id] ?? 0} von 3 Sternen, ${report.throwCount(m.limit)}`);
+      item.append(card); return item;
+    }));
+    if (!$('missions').open) $('missions').showModal(); const start = $('missions-list').querySelector('.next') ?? $('missions-list').querySelector('button'); start?.focus({ preventScroll: true }); start?.scrollIntoView({ block: 'nearest' });
+  }
+  $('missions-open').addEventListener('click', openMissions); $('missions-close').addEventListener('click', () => $('missions').close());
+  $('missions').addEventListener('close', () => { if (!started && !$('settings').open) $('settings').showModal(); syncSolo(); });
+  $('missions-list').addEventListener('click', event => { const card = event.target.closest('[data-mission]'); if (card) startMission(findMission(card.dataset.mission)); });
+  $('daily-start').addEventListener('click', () => startMission(dailyMission()));
   function finisher() {
     const known = game.finisher ?? {}, thrower = 1 - game.turn, [a, b] = game.gorillas;
     return { reason: known.reason ?? game.winReason ?? 'hit', kind: known.kind, type: known.type ?? game.history?.[thrower]?.type ?? 'normal', distance: Number.isFinite(known.distance) ? known.distance : Math.hypot(a.x - b.x, a.z - b.z) };
@@ -726,9 +879,9 @@ if (typeof window !== 'undefined' && window.document) (() => {
     const falling = report.sinceThrow(game.events).filter(e => e.type === 'topple' && e.big !== false).map(e => e.topple);
     if (game.topples?.some(t => !t.landed && falling.includes(t.id))) return 'Der Turm kippt …';
     if (game.decided) return 'Das hat gesessen!';
-    const entry = throwOf(game.turn), open = report.unsettled(game.events);
-    if (report.blockText(entry)) return report.impactText(entry);
-    return [report.impactText({ ...entry, impact: game.impact ?? entry?.impact }) || 'Einschlag!', !open && report.missText(entry)].filter(Boolean).join(' ');
+    const entry = throwOf(game.turn);
+    // The distance has its own place, so it is not repeated here.
+    return report.impactText({ ...entry, impact: game.impact ?? entry?.impact }) || 'Einschlag!';
   }
   // The last throw of a player; hitting the own canopy is told apart from hitting the own house.
   function throwOf(player) {
@@ -742,23 +895,33 @@ if (typeof window !== 'undefined' && window.document) (() => {
   }
   // The wind advice before the first throw belongs to the chosen angle.
   $('angle').addEventListener('change', () => { if (mode === '3d' && started && game.phase === 'aiming' && !jumpChoice && !isCpuTurn() && !throwOf(game.turn)) { describeTurn(); fitCopy(); } });
+  /* Two short lines. With an own throw to go by: what it missed and how to correct it. Before the first throw: the task
+     and the distance. What the opponent did is news for the field, not for the controls. */
   function describeTurn() {
-    const own = throwOf(game.turn), previous = throwOf(1 - game.turn), names = game.options.names, cpu = isCpuTurn(), foe = 1 - game.turn;
-    const opponent = game.gorillas[foe], self = game.gorillas[game.turn], distance = Math.hypot(opponent.x - self.x, opponent.z - self.z);
+    const me = seat(), foe = 1 - me, own = throwOf(me), names = game.options.names, cpu = isCpu(me), aid = game.options.aimAssist, preview = me !== game.turn;
+    const opponent = game.gorillas[foe], self = game.gorillas[me], distance = Math.hypot(opponent.x - self.x, opponent.z - self.z);
+    if (preview) $('turn-label').textContent = `${names[me].toLocaleUpperCase('de-DE')} IST GLEICH DRAN`;
     // After a jump the remembered values are void for both sides; who jumped decides the wording.
-    const moved = own?.stale && jumperOf() === foe, landed = own?.stale && !moved, before = previous?.impact?.type === 'gorilla' ? 'Treffer' : report.missText(previous) || 'daneben';
-    if (jumpChoice) { $('message').textContent = 'Sprung statt Wurf: einmal je Runde, danach ist der Gegner dran.'; tellShot(`Danach passen die alten Werte von ${names[foe]} nicht mehr.`); return; }
-    const aid = game.options.aimAssist, wind = own || cpu ? '' : report.windAdvice(typicalDrift(), distance, aid), first = `Ziel in ${Math.round(distance)} m. ${wind || '0° zeigt genau hin.'}`;
-    if (game.lastChance) $('message').textContent = cpu ? `Treffer! ${names[1]} hat noch eine letzte Banane …` : narrow.matches ? `Letzte Banane fürs Unentschieden. ${String(game.lastChance.note || '').replace(/,.*$/, '.')}` : `Letzte Banane: Triffst du auch, steht es unentschieden. ${game.lastChance.note || ''}`;
-    else if (cpu) $('message').textContent = `${previous && !moved ? `Dein Wurf: ${before}. ` : ''}${names[1]} rechnet …`;
-    else if (bananaType !== 'normal') $('message').textContent = report.BANANA_INFO[bananaType];
-    else if (moved) $('message').textContent = `${names[foe]} ist gesprungen und steht jetzt ${Math.round(distance)} m entfernt.`;
-    else if (!own && task()) $('message').textContent = report.shortTask(task());
-    else $('message').textContent = previous ? `${names[foe]}: ${before}. Jetzt du!` : first;
-    tellShot(cpu ? 'Gleich bist du wieder dran.' : moved ? `Zuletzt ${report.shotLabel(own)}. Alte Werte passen nicht mehr.` : landed ? `Neues Dach: Ziel jetzt in ${Math.round(distance)} m. Neu anpeilen.` : own ? `Zuletzt${tiny.matches ? '' : ` ${report.shotLabel(own)}`}${own.type && own.type !== 'normal' ? ` (${report.BANANAS[own.type]})` : ''}:${lastResult(own, aid ? correctionHint(own, distance) : windShiftHint())}` : task() ? narrow.matches ? wind || first : first : 'Werte einstellen oder den Gorilla ziehen, dann werfen.');
+    const moved = own?.stale && jumperOf() === foe, landed = own?.stale && !moved, say = (first, second, entry = null) => { $('message').textContent = first; showSight(entry); tellShot(second); };
+    if (jumpChoice) return say('Wohin springen?', 'Kostet den Wurf. Alte Werte passen dann nicht mehr.');
+    if (cpu) {
+      const mine = throwOf(foe); if (game.lastChance) return say(`Treffer! ${names[me]} hat noch eine letzte Banane …`, '');
+      return say(mine && !mine.stale && game.jumped !== foe ? `Dein Wurf: ${report.shortMiss(mine)}.` : `${names[me]} rechnet …`, mine ? `${names[me]} rechnet …` : 'Gleich bist du wieder dran.', mine);
+    }
+    if (game.lastChance) return say('Letzte Banane: Triff für ein Unentschieden!', String(game.lastChance.note || ''));
+    const info = bananaType !== 'normal' && !preview ? report.BANANA_INFO[bananaType] : '';
+    if (moved) return say(`${names[foe]} steht jetzt woanders: ${Math.round(distance)} m.`, info || 'Neu anpeilen, alte Werte passen nicht mehr.');
+    if (landed) return say(`Neues Dach: Ziel in ${Math.round(distance)} m.`, info || 'Neu anpeilen, alte Werte passen nicht mehr.');
+    if (own) {
+      // While the smoke clears the wind of the coming turn is not known yet.
+      const tip = preview ? '' : aid ? correctionHint(own, distance) : windShiftHint();
+      return say(`${report.capital(report.shortMiss(own))}.`, tip || info, own);
+    }
+    if (mission && missionEnd) return say(missionEnd.text, '');
+    // Two short lines: the name tag tells the distance, the "?" explains the rest.
+    const wind = preview ? '' : report.windAdvice(typicalDrift(), distance, aid), what = task(me), hint = mission?.hint;
+    say(hint || (what ? report.shortTask(what, phone.matches) : 'Werte einstellen oder den Gorilla ziehen.'), info || wind || (preview || hint?.length > 40 ? '' : '0° zeigt genau zum Gegner.'));
   }
-  // A tip that names the obstacle, or says it has gone, needs no second sentence about it.
-  function lastResult(entry, tip) { return `${tip && report.blockText(entry) ? '' : ` ${report.shortMiss(entry)}.`} ${tip}`; }
   // The wind's sideways push on an ordinary throw that would reach the target.
   function typicalDrift() {
     if (typeof game.windDrift !== 'function') return NaN;
@@ -802,13 +965,13 @@ if (typeof window !== 'undefined' && window.document) (() => {
   let scaleKey = '', scaleAge = 0;
   function updateScale(dt) {
     if ((scaleAge += dt) < .2) return;
-    const angle = $('angle').valueAsNumber, own = game.gorillas[game.turn], key = [angle, game.turn, game.round, own.x, own.y, own.z, game.wind, game.windZ, bananaType, canAim()].join('|');
+    const angle = $('angle').valueAsNumber, own = game.gorillas[game.turn], key = [angle, game.turn, game.round, own.x, own.y, own.z, game.wind, game.windZ, bananaType, canAim(), prefs.fine].join('|');
     if (key === scaleKey) return;
     scaleKey = key; scaleAge = 0; let step = NaN;
     if (canAim() && Number.isFinite(angle)) try {
       const [near, far] = [-20, 20].map(along => game.solve(game.turn, angle, { along, type: bananaType })); step = 40 / (far.power - near.power);
     } catch { /* No such throw reaches the target: then no scale. */ }
-    $('power-scale').textContent = step > 0 && step < 200 ? `1 ≈ ${Math.round(step)} m` : '';
+    $('power-scale').textContent = step > 0 && step < 200 ? prefs.fine ? `½ ≈ ${Math.max(1, Math.round(step / 2))} m` : `1 ≈ ${Math.round(step)} m` : '';
   }
   function houseAt(point) {
     return point && game.buildings.find(b => point.x > b.x - 2 && point.x < b.x + b.width + 2 && point.z > b.z - 2 && point.z < b.z + b.depth + 2);
@@ -819,23 +982,29 @@ if (typeof window !== 'undefined' && window.document) (() => {
     for (const size of ['dense', 'denser']) if (copy.scrollHeight > copy.clientHeight + 1) copy.classList.add(size);
   }
   window.addEventListener('resize', () => { if (mode === '3d') { fitCopy(); fitTitle(); notePlace = null; } });
+  // On a phone the "?" moves from the field to the copy it explains.
+  function placeHelp() { const chip = $('district-label'), home = phone.matches ? deck : document.querySelector('.place-card'); if (chip.parentElement !== home) home.append(chip); chip.classList.toggle('in-deck', phone.matches); }
+  phone.addEventListener('change', () => { placeHelp(); if (mode === '3d') { showBriefing(false); foldView(); syncReplay(); } });
   for (const width of [narrow, tiny]) width.addEventListener('change', () => { if (mode !== '3d') return; if (game.phase !== 'aiming') uiDirty = true; else { describeTurn(); showBriefing(false); fitCopy(); } });
 
   /* Round briefing: rule of the district and the task on the line of fire. Waits behind the "?"; the turn text names the task. */
-  function task(player = isCpuTurn() || game.options.cpu ? 0 : game.turn) { return game.scenario?.[player] ?? null; }
+  function task(player = game.options.cpu ? 0 : seat()) { return game.scenario?.[player] ?? null; }
   function syncBriefing() {
     const rule = game.district?.rule, own = task(), line = (id, item, text) => {
       $(id).hidden = !item; if (!item) return;
       const name = document.createElement('b'); name.textContent = `${item.name}:`; $(id).replaceChildren(name, ` ${text}`);
     };
+    // A phone shows only the number of the wind above the field; its direction in words stands here.
+    const windy = phone.matches && game.gorillas; $('brief-wind').hidden = !windy; if (windy) $('brief-wind').textContent = `${game.district?.name || report.DISTRICTS[game.district?.id] || 'Stadt'} · Wind ${$('wind-detail').textContent}${$('wind-then').hidden ? '' : `, ${$('wind-then').textContent}`}`;
     line('brief-task', own, own?.hint); line('brief-rule', rule, rule?.text);
     const weather = game.weatherRule, tip = report.tipText(own?.tip); $('brief-weather').textContent = weather || ''; $('brief-weather').hidden = !weather; $('brief-tip').textContent = tip; $('brief-tip').hidden = !tip;
+    $('brief-stock').hidden = Boolean(mission);
     $('brief-code').hidden = !game.seed; if (!$('brief-code').dataset.copied) $('brief-code').textContent = `Stadt-Code ${game.seed}`;
   }
   function showBriefing(open) {
     briefAge = open ? 0 : Infinity;
     syncBriefing(); $('round-brief').hidden = !open; $('district-label').setAttribute('aria-expanded', String(open));
-    if (open) { sheetBriefing(narrow.matches); placeBriefing(); }
+    if (open) { sheetBriefing(narrow.matches || phone.matches); placeBriefing(); }
   }
   // Where the city is too small the hint lies over the number fields instead; the throw button stays free.
   function sheetBriefing(on) {
@@ -860,7 +1029,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     if (game.phase !== 'aiming' || notesVisible()) { showBriefing(false); return; }
     if ((briefAge += dt) > .25) { briefAge = 0; placeBriefing(); }
   }
-  $('district-label').addEventListener('click', () => { const open = $('round-brief').hidden; if (open) clearNotes(); showBriefing(open); });
+  $('district-label').addEventListener('click', event => { event.preventDefault(); const open = $('round-brief').hidden; if (open) clearNotes(); showBriefing(open); });
   $('round-brief').addEventListener('click', event => { if (!event.target.closest('button')) showBriefing(false); });
   $('brief-code').addEventListener('click', async () => {
     const button = $('brief-code');
@@ -896,7 +1065,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     if (key !== roofsKey) { roofsKey = key; roofs = game.jumpTargets(game.turn).length > 0; }
     return roofs;
   }
-  function canJump() { return mode === '3d' && started && game.phase === 'aiming' && !isCpuTurn() && !game.lastChance && !$('settings').open && typeof game.jumpTargets === 'function' && game.jumps?.[game.turn] > 0; }
+  function canJump() { return mode === '3d' && !missionEnd && started && game.phase === 'aiming' && !isCpuTurn() && !game.lastChance && !$('settings').open && typeof game.jumpTargets === 'function' && game.jumps?.[game.turn] > 0; }
   function openJump() {
     if (jumpChoice) { closeJump(); return; }
     if (!canJump()) return;
@@ -950,7 +1119,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
   });
   // Capture phase: J, arrows and Escape belong to the jump before the camera or the number fields see them.
   document.addEventListener('keydown', event => {
-    if (mode !== '3d' || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || $('settings').open || finale) return;
+    if (mode !== '3d' || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || $('settings').open || $('missions').open || finale) return;
     if (event.key === 'j' && !event.repeat && (jumpChoice || canJump())) { event.preventDefault(); event.stopPropagation(); openJump(); return; }
     if (!jumpChoice) return;
     const step = { ArrowLeft: -1, ArrowUp: -1, KeyQ: -1, ArrowRight: 1, ArrowDown: 1, KeyE: 1 }[event.code] ?? { ArrowLeft: -1, ArrowRight: 1 }[event.key];
@@ -966,7 +1135,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
   const DRAW_PAUSE = 1.9;
   function isDraw() { return game.phase === 'roundOver' && game.winner === null; }
   function skippable() {
-    if (mode !== '3d' || !started || $('settings').open || finale || jumpChoice) return false;
+    if (mode !== '3d' || !started || $('settings').open || $('missions').open || finale || jumpChoice) return false;
     if (isCpuTurn() || game.phase === 'celebrating' || isDraw() && drawAge < DRAW_PAUSE) return true;
     // On the own turn the first press only clears the slow motion, unless a value has already been changed.
     return Boolean(renderer3d?.replay) && (game.phase === 'matchOver' || game.phase === 'aiming' && !touched);
@@ -983,7 +1152,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
   function syncSkip() {
     const on = skippable();
     if (skipShown === on) { if (on) $('throw').disabled = false; return; }
-    skipShown = on; $('throw').classList.toggle('skip', on); $('throw').disabled = !on && (game.phase !== 'aiming' || isCpuTurn());
+    skipShown = on; $('throw').classList.toggle('skip', on); $('throw').disabled = !on && (game.phase !== 'aiming' || isCpuTurn() || Boolean(missionEnd));
     $('throw-label').textContent = on ? 'Weiter' : 'Banane werfen';
   }
   function fillStats(id, full = false) {
@@ -993,7 +1162,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     table.tHead.replaceChildren(row([cell('td', ''), ...game.options.names.map(name => cell('th', name, 'col'))]));
     table.tBodies[0].replaceChildren(...report.statRows(game.stats, stats, full).map(([label, ...values]) => row([cell('th', label, 'row'), ...values.map(value => cell('td', value))])));
   }
-  function ammoLeft(type) { return type === 'normal' ? Infinity : game.ammo?.[game.turn]?.[type] ?? 0; }
+  function ammoLeft(type, player = seat()) { return type === 'normal' ? Infinity : game.ammo?.[player]?.[type] ?? 0; }
   function selectBanana(type, audible = true) {
     if (ammoLeft(type) <= 0) return;
     if (audible && type !== bananaType) sound.play('select');
@@ -1001,14 +1170,14 @@ if (typeof window !== 'undefined' && window.document) (() => {
   }
   function syncAmmo() {
     if (ammoLeft(bananaType) <= 0) bananaType = 'normal';
-    const locked = game.phase !== 'aiming' || isCpuTurn(), advised = game.scenario?.[game.turn]?.tip;
+    const locked = game.phase !== 'aiming' || isCpuTurn(), advised = game.scenario?.[seat()]?.tip;
     for (const button of $('ammo').querySelectorAll('[data-type]')) {
       const type = button.dataset.type, left = ammoLeft(type);
       button.disabled = locked || left <= 0;
       button.setAttribute('aria-pressed', String(type === bananaType)); button.classList.toggle('advised', !locked && left > 0 && advised?.banana === type);
-      button.lastElementChild.textContent = left === Infinity ? '∞' : `${left}×`;
+      button.lastElementChild.textContent = left === Infinity ? '∞' : `${left}×`; button.classList.toggle('fresh', game.refilled?.[seat()] === type && !game.turns?.[seat()]);
     }
-    $('jump-field').hidden = typeof game.jumpTargets !== 'function'; const leap = canJump() && hasRoofs(); $('jump').disabled = !leap; $('jump').title = canJump() && !leap ? 'Kein tragfähiges Dach in Reichweite' : ''; $('jump').classList.toggle('advised', Boolean(advised?.jump) && leap); $('jump').lastElementChild.textContent = `${game.jumps?.[game.turn] ?? 0}×`;
+    $('jump-field').hidden = typeof game.jumpTargets !== 'function'; const leap = canJump() && hasRoofs(); $('jump').disabled = !leap; $('jump').title = canJump() && !leap ? 'Kein tragfähiges Dach in Reichweite' : ''; $('jump').classList.toggle('advised', Boolean(advised?.jump) && leap); $('jump').lastElementChild.textContent = `${game.jumps?.[seat()] ?? 0}×`;
   }
   $('ammo').addEventListener('click', event => {
     const button = event.target.closest('[data-type]');
@@ -1054,6 +1223,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
   function hideMissNote() { missNoteAge = Infinity; $('miss-note').hidden = true; }
   function notesVisible() { return toastDuration > 0 || missNoteAge < Infinity; }
   function pushToast(text, priority, { duration = prefs.fast ? 1.2 : 1.7, grand = false } = {}) {
+    if (priority < 5 && missNoteAge < Infinity) return;
     const running = toastDuration > 0 ? toasts[0] : null, note = { text, priority, duration: grand ? 2.6 : duration, grand };
     if (running && priority > running.priority) { toasts = [note]; toastDuration = 0; return; }
     toasts.push(note);
@@ -1068,20 +1238,24 @@ if (typeof window !== 'undefined' && window.document) (() => {
     }
     if (!toastDuration && toasts.length) {
       toastAge = 0; toastDuration = toasts[0].duration; toast.textContent = toasts[0].text; toast.classList.add('visible'); toast.classList.toggle('grand', toasts[0].grand);
-      // Whoever comes second goes below, so nothing on screen moves.
-      toast.style.order = missNoteAge < Infinity ? 2 : 0;
+      hideMissNote(); // One place, one message.
     }
     missNoteAge += dt;
     if (missNoteAge < Infinity && missNoteAge > 3.4) hideMissNote();
     placeNotes(dt);
   }
-  function showSmallNote(text) { $('miss-note').textContent = text; $('miss-note').hidden = false; $('miss-note').style.order = 1; missNoteAge = 0; placeNotes(0); }
+  // The field has room for one message. A small one waits for nobody: it replaces chatter and yields to real news.
+  function showSmallNote(text) {
+    if (toasts.some(note => note.priority >= 5)) return;
+    toasts = []; toastDuration = 0; $('event-toast').textContent = ''; $('event-toast').classList.remove('visible', 'grand');
+    $('miss-note').textContent = text; $('miss-note').hidden = false; missNoteAge = 0; placeNotes(0);
+  }
   function showMissNote() {
-    const player = game.phase === 'impact' ? game.turn : 1 - game.turn, raw = game.history?.[player], entry = throwOf(player), text = report.missNote(entry);
+    const player = game.phase === 'impact' ? game.turn : 1 - game.turn, raw = game.history?.[player], entry = throwOf(player), said = isCpu(1 - player) || solo(), text = said ? report.closeCall(entry) : report.missNote(entry);
     // A falling house can still turn a miss into a win: then the note waits for the end.
     if (game.phase === 'impact' && report.unsettled(game.events)) return;
     if (!text || game.decided || game.winner !== null || game.lastChance || isDraw() || entry.impact?.type === 'gorilla' || raw === missEntry) return;
-    missEntry = raw; showSmallNote(text);
+    missEntry = raw; showSmallNote(said ? text : `${game.options.names[player]}: ${text}`);
   }
   // Everything on the field a message must stay clear of, as [left, top, right, bottom].
   const boxOf = value => !value ? null : Array.isArray(value) ? value : 'left' in value ? [value.left, value.top, value.right ?? value.left + value.width, value.bottom ?? value.top + value.height] : [value.x, value.y, value.x + (value.w ?? value.width), value.y + (value.h ?? value.height)];
@@ -1117,14 +1291,13 @@ if (typeof window !== 'undefined' && window.document) (() => {
       const box = notes.getBoundingClientRect(), own = [notePlace.x, notePlace.y, notePlace.x + box.width, notePlace.y + box.height];
       if (own[2] <= field.width - 6 && own[3] <= field.height - 6 && !taken.some(other => (other[4] ?? 1) >= 1 && report.overlapArea(own, other) > 0)) { notePlace.key = key; notePlace.age = 0; return; }
     }
-    let place = null; notes.classList.remove('solo', 'mute');
-    // A narrow gap gets a narrower note. In a very small city the miss, which the turn text repeats, gives way first.
-    const both = toastDuration > 0 && missNoteAge < Infinity;
-    for (const [limit, solo] of [['', false], ['230px', false], ['170px', false], ...(both ? [['', true], ['170px', true]] : [])]) {
-      notes.style.maxWidth = limit; notes.classList.toggle('solo', solo); const box = notes.getBoundingClientRect(), next = report.placeNote(box, field, taken, { x: field.width / 2, y: 14 });
-      if (!place || next.covered < place.covered - 1) place = { ...next, limit, solo }; if (next.covered < 40) break;
+    let place = null; notes.classList.remove('mute');
+    // A narrow gap gets a narrower note.
+    for (const limit of ['', '230px', '170px']) {
+      notes.style.maxWidth = limit; const box = notes.getBoundingClientRect(), next = report.placeNote(box, field, taken, { x: field.width / 2, y: 14 });
+      if (!place || next.covered < place.covered - 1) place = { ...next, limit }; if (next.covered < 40) break;
     }
-    notes.classList.toggle('solo', place.solo); notes.classList.toggle('mute', (!toastDuration || toasts[0].priority < 5) && place.covered >= 40);
+    notes.classList.toggle('mute', (!toastDuration || toasts[0].priority < 5) && place.covered >= 40);
     notes.style.maxWidth = place.limit; notes.style.left = `${place.x}px`; notes.style.top = `${place.y}px`; notePlace = { x: place.x, y: place.y, key, age: 0 };
   }
   // Stereo position and loudness follow what the camera sees.
@@ -1230,7 +1403,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
       stopHold();
       let repeats = 0;
       const repeat = () => {
-        if (!canAim() || !nudge(id, step * (event.altKey ? .5 : event.shiftKey ? 5 : 1))) { stopHold(); return; }
+        if (!canAim() || !nudge(id, step * (event.shiftKey ? 5 : event.altKey || prefs.fine && repeats < 12 ? .5 : 1))) { stopHold(); return; }
         repeats++;
         holdTimer = setTimeout(repeat, repeats === 1 ? 340 : repeats < 12 ? 75 : 32);
       };
@@ -1239,7 +1412,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(type, stopHold);
     // Screen readers and switch controls click without a pointer.
-    button.addEventListener('click', event => { if (event.detail === 0 && canAim()) { nudge(id, step); saveSession(); } });
+    button.addEventListener('click', event => { if (event.detail === 0 && canAim()) { nudge(id, prefs.fine ? step / 2 : step); saveSession(); } });
   }
   // Drag sideways across a number to scrub it; a plain click still edits it.
   for (const id of FIELDS) {
@@ -1302,7 +1475,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
   for (const id of FIELDS) $(id).addEventListener('change', () => { if (mode === '3d' && $(id).value !== '') $(id).value = report.half($(id).valueAsNumber); });
   /* A clicked control hands the keyboard back to the city, where Space, arrows, Q/E, B and 1–4 all work. */
   function returnFocus() {
-    if (mode !== '3d' || !started || $('settings').open || finale) return;
+    if (mode !== '3d' || !started || $('settings').open || $('missions').open || finale) return;
     if (coarsePointer) document.activeElement?.blur?.(); else $('game3d').focus({ preventScroll: true });
   }
   document.addEventListener('click', event => {
@@ -1342,7 +1515,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     } else {
       const [id, direction] = change, input = $(id); touched = true;
       const value = Number.isFinite(input.valueAsNumber) ? input.valueAsNumber : 0;
-      input.value = Math.max(Number(input.min), Math.min(Number(input.max), value + direction * (event.altKey ? .5 : event.shiftKey ? 5 : 1)));
+      input.value = Math.max(Number(input.min), Math.min(Number(input.max), value + direction * (event.shiftKey ? 5 : event.altKey || spatial && prefs.fine ? .5 : 1)));
       // From the city the shortcuts stay shortcuts: 1–4 must not end up in a number field.
       if (!spatial || field) { input.focus({ preventScroll: true }); input.select(); }
     }
@@ -1353,7 +1526,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
       if (input.disabled || game.phase !== 'aiming' || $('settings').open || event.ctrlKey || event.metaKey || !event.deltaY) return;
       event.preventDefault();
       touched = true;
-      const step = event.altKey && mode === '3d' ? .5 : event.shiftKey ? 5 : 1;
+      const step = event.shiftKey ? 5 : mode === '3d' && (event.altKey || prefs.fine) ? .5 : 1;
       const direction = event.deltaY < 0 ? 1 : -1;
       const value = Number.isFinite(input.valueAsNumber) ? input.valueAsNumber : 0;
       input.value = Math.max(Number(input.min), Math.min(Number(input.max), value + direction * step));
@@ -1378,14 +1551,17 @@ if (typeof window !== 'undefined' && window.document) (() => {
       input.focus({ preventScroll: true }); input.select();
     }, { passive: false });
   }
-  $('finale-rematch').addEventListener('click', () => { closeFinale(); startMatch(game.options); });
+  $('finale-rematch').addEventListener('click', () => { closeFinale(); if (city3d.kind !== 'random') city3d = { kind: 'random', code: '' }; startMatch(game.options); });
+  $('finale-same').addEventListener('click', () => { const code = game.seed; closeFinale(); startMatch(game.options, { code }); });
   $('setting-city').addEventListener('change', updateCityOption);
   $('setting-code').addEventListener('input', () => { $('setting-code').value = report.cleanCode($('setting-code').value); });
   $('finale-skip').addEventListener('click', () => finale?.skip());
   $('finale').addEventListener('cancel', event => { event.preventDefault(); finale?.skip(); });
   $('continue').addEventListener('click', () => {
     sound.stop();
-    if (game.continue()) { if (mode === '3d') { weakHouses = countWeak(); firstBlow = null; renderer3d?.closeReplay(); } drawnTerrain = -1; clearNotes(); if (mode === '3d') syncPrefs(); syncUI(true); if (mode === '3d' && game.roundValue === 2) { const note = report.eventNote({ type: 'double' }); pushToast(note.text, note.priority, note); sound.play('double'); } }
+    if (mission) { nextMission(); return; }
+    const beaten = game.winner === null ? null : 1 - game.winner;
+    if (game.continue()) { if (mode === '3d' && refill && beaten !== null) game.choose?.(refill, beaten); refill = null; if (mode === '3d') { weakHouses = countWeak(); firstBlow = null; renderer3d?.closeReplay(); } drawnTerrain = -1; clearNotes(); if (mode === '3d') syncPrefs(); syncUI(true); if (mode === '3d' && game.roundValue === 2) { const note = report.eventNote({ type: 'double' }); pushToast(note.text, note.priority, note); sound.play('double'); } }
   });
   $('settings-open').addEventListener('click', () => {
     closeJump();
@@ -1412,13 +1588,16 @@ if (typeof window !== 'undefined' && window.document) (() => {
     startMatch({ names: [$('setting-name-0').value, $('setting-name-1').value], target: Number($('setting-target').value), gravity: Number($('setting-gravity').value), aimAssist: $('setting-aim-assist').checked, replay: $('setting-replay').checked, cpu: mode === '3d' ? $('setting-cpu').value || null : null });
   });
   // Also the rematch: same players and rules, score back to 0 : 0.
-  function startMatch(options) {
+  function startMatch(options, { code = '', task: chosen = null } = {}) {
     const spatial = mode === '3d';
     renderer3d?.closeReplay(); fallKey = ''; setFall(null); jumpChoice = null; $('jump-bar').hidden = true; $('shot-form').hidden = false; drawAge = 0; firstBlow = null;
     if (spatial) {
-      game = new window.Gorillas3D.Game3D({ ...options, seed: { daily: report.dailyCode(), code: city3d.code }[city3d.kind] || null });
+      mission = chosen; missionEnd = null; refill = null;
+      if (mission) { const options3d = game.options; game = window.Missions3D.create(mission); game.options.aimAssist = !mission.unaided && Boolean(options.aimAssist); if (mission.id === 'daily') game.options.names = [options3d.names[0], 'Ziel']; }
+      else game = new window.Gorillas3D.Game3D({ ...options, seed: code || { daily: report.dailyCode(), code: city3d.code }[city3d.kind] || null });
       syncPrefs();
-    } else { game = new Game(); game.reset(options); }
+    } else { mission = missionEnd = null; game = new Game(); game.reset(options); }
+    syncMissionBar();
     stats = report.emptyStats(); cpuPlan = null; bananaType = 'normal'; showBriefing(false); clearNotes(); skipEvents(); missEntry = null;
     // Reset the camera before saving, including a reload before the first animation frame.
     if (spatial) renderer3d.camera.update(game, renderer3d.clock, reducedMotion);
@@ -1471,7 +1650,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
           // A draw first says so in large letters, then opens its card.
           if (isDraw()) { if (drawAge < DRAW_PAUSE && (drawAge += dt) >= DRAW_PAUSE) uiDirty = true; } else drawAge = 0;
           if (prefs.fast && game.phase === 'celebrating' && game.celebrationAge > .9) game.update(10);
-          updateNotes(dt); updateFallHint(dt); updateScale(dt); syncQuiet(); syncIntro(); updateBriefing(dt); syncAmbience(dt); syncSkip();
+          updateNotes(dt); updateFallHint(dt); updateScale(dt); syncQuiet(); syncIntro(); updateBriefing(dt); updateMission(dt); syncAmbience(dt); syncSkip();
         } else game.update(dt);
         updateAmbientLights(dt);
         if (mode !== '3d' && !wasCharged && game.shot?.charged && game.phase === 'flying') {
@@ -1482,7 +1661,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     }
     if (previousPhase !== game.phase || uiDirty) {
       if (previousPhase !== game.phase) {
-        if (mode === '3d') observePhase(previousPhase);
+        if (mode === '3d') { observePhase(previousPhase); syncReplay(); }
         if (game.phase === 'impact') { if (mode !== '3d' || game.impact.type === 'gorilla' || !game.events) sound.play(game.impact.type === 'gorilla' ? 'gorilla' : 'building', 0, soundAt(game.impact)); }
         else if (game.phase === 'celebrating') sound.play(game.scores[game.winner] >= game.options.target ? 'champion' : 'cheer');
         else if (game.phase === 'aiming' && previousPhase === 'flying' && game.lastEvent === 'miss') sound.play('miss');
@@ -1506,11 +1685,12 @@ if (typeof window !== 'undefined' && window.document) (() => {
   window.addEventListener('pagehide', saveSession);
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveSession(); });
   for (const id of ['angle', 'power', 'direction']) $(id).addEventListener('input', () => { touched = true; saveSession(); });
+  placeHelp(); if (mode === '3d' && window.Missions3D) mission = findMission(game.mission?.id, game);
   if (mode === '3d' && !ensure3D()) renderBlocked = true;
   applyMode();
   skipEvents(); missEntry = game.history?.[1 - game.turn] ?? null;
   if (mode === '3d') syncPrefs();
-  syncUI();
+  syncMissionBar(); syncUI();
   if (savedInputs && game.phase === 'aiming') { $('angle').value = savedInputs[0]; $('power').value = savedInputs[1]; $('direction').value = savedInputs[2] ?? 0; }
   previousPhase = game.phase;
   $('sound-toggle').setAttribute('aria-pressed', String(sound.enabled)); $('sound-label').textContent = sound.enabled ? 'Ton an' : 'Ton aus';

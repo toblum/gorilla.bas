@@ -26,6 +26,7 @@ start-dialog.css
 welcome.js
 engine.js
 engine3d.js
+missions3d.js
 view3d.js
 sky3d.js
 effects3d.js
@@ -52,6 +53,20 @@ Die öffentliche Adresse ist [gorillas.sparebytes.dev](https://gorillas.sparebyt
 Jeder Push auf `main` löst über die vorhandene GitHub-App einen Build in Coolify aus. Nixpacks führt `npm test && npm run build` aus; anschließend liefert Nginx ausschließlich das Verzeichnis `/dist` über HTTPS aus. Für Pull Requests von Repository-Inhabern, Mitgliedern und Collaborators erstellt Coolify automatisch eine isolierte Vorschau unter `https://<PR-NUMMER>.gorillas.sparebytes.dev`; Fork-PRs fremder Personen werden nicht automatisch ausgeführt.
 
 Der Build benötigt Node.js 22 oder neuer und kopiert nur die einundzwanzig Spieldateien. Die Version aus `package.json` und die kurze Commit-ID erscheinen im Footer; `/version.json` enthält beide Werte maschinenlesbar. Dafür muss in Coolify unter **Advanced → Source commit availability** die Option **Available during build** gesetzt sein. Lokal lässt sich die Ausgabe mit `npm run build` erzeugen. Ohne Build bleibt der direkte Dateistart möglich.
+
+## Neu in Version 1.10: Aufträge und eine einzige Meldung
+
+Dieser Abschnitt beschreibt den 3D-Modus und geht älteren Abschnitten vor. 2D und Classic spielen sich unverändert.
+
+- **Aufträge:** zwölf kurze Aufgaben für eine Person, im Startdialog unter **Aufträge**. Jede hat eine feste Stadt, eine eigene Siegbedingung und eine begrenzte Zahl von Würfen. Je weniger Würfe, desto mehr Sterne (höchstens drei). Der Fortschritt bleibt in diesem Browser gespeichert.
+- **Stadt des Tages:** allein ein Ziel mit möglichst wenigen Würfen treffen. Am selben Datum bekommen alle dieselbe Stadt; der Bestwert des Tages bleibt in diesem Browser. Unter **Stadt** im Startdialog gibt es die Tagesstadt weiterhin auch für ganze Matches.
+- **Revanche:** Nach dem Match geht es in derselben oder in einer neuen Stadt weiter.
+- **Vorrat fürs ganze Match:** Sonderbananen und Sprünge füllen sich nicht mehr jede Runde auf. Wer eine Runde verliert, bekommt ein Stück dazu und wählt es auf der Ergebniskarte. Ohne Wahl ist es das knappste.
+- **Eine Meldung zur Zeit:** Im Spielfeld steht höchstens eine Nachricht. Was dein eigener Wurf verfehlt hat, steht im Bedienfeld.
+- **Zielkreuz:** Neben der Fehlweite zeigt ein Punkt, wo die Banane gelandet ist. Die Mitte ist der Gegner, oben heißt zu weit. Unter jedem Regler steht der Wert des letzten Wurfs.
+- **½ fein** stellt alle drei Regler auf halbe Schritte um; längeres Drücken läuft weiter. Die Anzeige neben der Stärke rechnet mit („½ ≈ 8 m“).
+- **Replay nur, wenn es sich lohnt:** bei Treffern, Einstürzen und Fehlwürfen bis 15 m, auf dem Handy nie. Nach einem gewöhnlichen Fehlwurf geht es nach gut einer halben Sekunde weiter, und die Werte des nächsten Spielers stehen schon da.
+- **Handy:** Über der Stadt liegen nur Wind, eine Meldung, der Knopf **Ansicht** und das Profil. Das **?** sitzt im Bedienfeld und erklärt Aufgabe, Viertel, Wind und Vorrat. Im Querformat liegt das Bedienfeld neben der Stadt.
 
 ## Neu in Version 1.9: Freier Blick und verlässliche Tipps
 
@@ -119,7 +134,7 @@ Dieser Abschnitt beschreibt den 3D-Modus. 2D und Classic spielen sich unverände
 - **Dächer und Höfe:** Gastanks explodieren in Ketten, Wassertanks reißen Etagen auf, Kräne kippen um. Kisten und das Luftschiff bringen Spezialbananen. Kran und Luftschiff rücken nach jedem Wurf um einen festen Schritt weiter.
 - **Drei Bananen:** Normal (unbegrenzt), **Schwer** (großer Krater, halber Windeinfluss) und **Split** (teilt sich am höchsten Punkt in drei). Von beiden Spezialbananen gibt es pro Runde eine. **B** wechselt die Sorte, **1–3** wählt sie außerhalb der Zahlenfelder.
 - **Richtung 0° zeigt genau zum Gegner.** Plus ist rechts, minus links, aus Sicht des Werfers.
-- **Klare Rückmeldung:** Nach einem Fehlwurf steht im Spielfeld und in der Bedienleiste zum Beispiel „38 m zu kurz · 12 m nach links“ (Meter = Einheiten der Spielwelt). Mit Zielhilfe kommt ein Korrekturtipp dazu. **Flugspur** zeigt die letzte eigene Flugbahn, **Verfolger** lässt die Kamera der Banane folgen; beides ist abschaltbar.
+- **Klare Rückmeldung:** Nach einem Fehlwurf steht im Spielfeld und in der Bedienleiste zum Beispiel „38 m zu kurz · 12 m links“ (Meter = Einheiten der Spielwelt). Mit Zielhilfe kommt ein Korrekturtipp dazu. **Flugspur** zeigt die letzte eigene Flugbahn, **Verfolger** lässt die Kamera der Banane folgen; beides ist abschaltbar.
 - **Wind** erscheint als Pfeil relativ zur Kamera, dazu als Rücken- oder Gegenwind und Seitenwind entlang der Linie zum Gegner.
 - **Direktes Zielen:** **+ / −** gedrückt halten, auf einer Zahl seitlich ziehen oder den eigenen Gorilla greifen und ziehen (seitlich Richtung, hoch und runter Winkel). Tastatur und Zahleneingabe bleiben.
 - **Computergegner** in drei Stärken, wählbar im Startdialog. Er übernimmt Spieler 2, denkt kurz nach und stellt seine Werte sichtbar ein; Eingaben sind so lange gesperrt. Ein Neuladen setzt seinen Zug fort.

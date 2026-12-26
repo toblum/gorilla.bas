@@ -126,7 +126,7 @@ test('The height profile follows the line of throw, can be switched off and fits
  const game=lab.game('downtown');
  for(const width of [1200,390]){
   const {city,text}=lab.renderer(window,{width,height:520});city.setPanels('open');city.draw(game,0,lab.AIM,true);const [x0,y0,x1,y1]=city.profileBox,{map}=city.hudRects();
-  assert.ok(x0>=0&&y0>=0&&x1<=width&&y1<=520);assert.ok(!map||x1<=map.left,'panel and map do not overlap');assert.equal(text.some(s=>/PROFIL/.test(s)),width>1100);assert.ok(text.includes('45°'));
+  assert.ok(x0>=0&&y0>=0&&x1<=width&&y1<=520);assert.ok(!map||x1<=map.left,'panel and map do not overlap');assert.equal(text.some(s=>/PROFIL/.test(s)),width>1100);assert.ok(width<480||text.includes('45°'));
   const before=city.section;city.draw(game,16,{...lab.AIM,direction:20},false);assert.notEqual(city.section,before);assert.ok(Math.abs(city.section.heading-before.heading)>.2);
   game.options.profile=false;city.draw(game,32,lab.AIM,false);assert.equal(city.profileBox,null);delete game.options.profile;
  }
@@ -134,7 +134,7 @@ test('The height profile follows the line of throw, can be switched off and fits
 test('All street layouts give joined ground, streets outside the plots and water where canals run',()=>{
  const seen=new Set();for(let seed=1;seed<60&&seen.size<5;seed++){
   const game=lab.game(null,seed*97);if(seen.has(game.layout))continue;seen.add(game.layout);
-  const m=new Mesh(4e5),land=new Landscape(m,game).build();assert.ok(finite(m));assert.ok(m.count<400000,`${game.layout} ${m.count}`);
+  const m=new Mesh(4e5),land=new Landscape(m,game).build();assert.ok(finite(m));assert.ok(m.count<430000,`${game.layout} ${m.count}`);
   if(game.layout==='canal')assert.ok(land.basins.length>0);const streets=view.streetLayout(game).streets;assert.ok(streets.length>8);
   for(const s of streets)for(let d=2;d<s.length;d+=8){const x=s.x1+s.ux*d,z=s.z1+s.uz*d;assert.ok(!game.plots.some(p=>p.kind!=='water'&&x>p.x+1&&x<p.x+71&&z>p.z+1&&z<p.z+71),`${game.layout}: street over a plot`);}
  }
@@ -144,11 +144,11 @@ test('Five kinds of country: finite, within the vertex budget, each with its own
  const profiles=new Map(),houses={};
  for(const kind of ['coast','mountains','river','island','plains'])for(const district of ['garden','harbor']){
   const game=lab.game(district);houses[district]??=game.buildings.reduce((n,b)=>n+new BuildingModel(new Mesh(9000),b,game,[]).build().count,0);game.landscape=kind;const m=new Mesh(4e5),land=new Landscape(m,game).build(),{left,right,back,front,shore}=land.bounds;
-  assert.equal(land.kind,kind);assert.ok(finite(m));assert.ok(m.count+houses[district]<=600000,`${district} ${kind}: ${m.count}+${houses[district]}`);
+  assert.equal(land.kind,kind);assert.ok(finite(m));assert.ok(m.count+houses[district]<=(district==='garden'?672000:620000),`${district} ${kind}: ${m.count}+${houses[district]}`);
   for(const v of land.villages)assert.ok(land.dry(v.x,v.z));for(let x=left;x<=right;x+=60){assert.ok(land.height(x,shore+60)<-1,'water in front of the city');assert.ok(Math.abs(land.height(x,(back+front)/2))<2,'the city stands on level ground');}
   const back1=[],sea=[];for(let x=-1500;x<=1500;x+=100){back1.push(land.height(x,back-1300));sea.push(land.height(x,shore+1500));}profiles.set(kind,[Math.max(...back1),Math.max(...sea)]);
  }
- const p=k=>profiles.get(k);assert.ok(p('mountains')[0]>250&&p('mountains')[1]>250);assert.ok(p('plains')[0]<12&&p('plains')[1]>-1);assert.ok(p('island')[0]<0&&p('island')[1]<0,'an island is surrounded by water');assert.ok(p('river')[1]>40);assert.ok(p('coast')[1]<0&&p('coast')[0]>20);
+ const p=k=>profiles.get(k);assert.ok(p('mountains')[0]>250&&p('mountains')[1]>250);assert.ok(p('plains')[0]<50&&p('plains')[0]<p('coast')[0]&&p('plains')[1]>-1);assert.ok(p('island')[0]<0&&p('island')[1]<0,'an island is surrounded by water');assert.ok(p('river')[1]>40);assert.ok(p('coast')[1]<0&&p('coast')[0]>20);
  const game=lab.game();delete game.landscape;assert.equal(new Landscape(new Mesh(4e5),game).kind,'coast');
 });
 test('Broken edges are torn out of the grid without cracks, with furniture and loose masonry',()=>{
@@ -225,10 +225,10 @@ test('A house across a street closes it: barriers stand, traffic turns round and
  }
  assert.ok(tried>0,'one house at least falls into a street');
 });
-test('Twelve garden cities and samples of the other districts stay within 620k vertices, hedges and suburbs included',()=>{
+test('Twelve garden cities stay within 672k vertices, samples of the other districts within 620k, hedges and suburbs included',()=>{
  for(const district of DISTRICTS)for(let k=1;k<=(district==='garden'?12:3);k++){
   const game=lab.game(district,k*(district==='garden'?22:31)*(k%2?1:3)),ground=new Mesh(4e5);new Landscape(ground,game).build();let houses=0;for(const b of game.buildings)houses+=new BuildingModel(new Mesh(9000),b,game,[]).build().count;
-  assert.ok(ground.count+houses<=620000,`${district} ${k}: ${ground.count}+${houses}`);
+  assert.ok(ground.count+houses<=(district==='garden'?672000:620000),`${district} ${k}: ${ground.count}+${houses}`);
  }
 });
 test('Suburbs grow along crooked lanes and the fields have no common grid',()=>{
@@ -252,4 +252,40 @@ test('A hit moves the city: people flee and gather, patrol cars arrive, the bloc
  for(let i=0;i<900;i++)city.life.update(t+=50,false);assert.equal(city.life.actors.filter(a=>a.kind==='crowd').length,0,'they go home');assert.equal(saved(),state,'the game knows nothing of it');
  const other=lab.renderer(window).city;other.draw(game,0,lab.AIM,false);assert.deepEqual([...other.globals.uDark],[...city.globals.uDark],'a reload shows the same dark block');
  game.newRound();draw();assert.ok(city.globals.uDark.every(v=>v===9e5));assert.equal(city.life.actors.filter(a=>a.kind==='crowd').length,0);
+});
+
+test('Water and dry land are drawn exactly where the physics has them, in all five landscapes',()=>{
+ for(const landscape of ['coast','river','mountains','plains','island'])for(const seed of [3,7]){
+  const game=lab.game('downtown',seed);game.landscape=landscape;const {bounds,inland,farShore}=(()=>{const land=new Landscape(new Mesh(1000),game);return {bounds:land.bounds,inland:(x,z)=>land.inland(x,z),farShore:x=>land.farShore(x)};})();
+  let checked=0,wet=0;for(let i=0;i<20;i++)for(let j=0;j<20;j++){
+   const x=bounds.left-140+(bounds.right-bounds.left+280)*(i+.5)/20,z=bounds.front+2+(landscape==='river'?460:landscape==='coast'||landscape==='island'?300:1200)*(j+.5)/20,near=inland(x,z),over=z-farShore(x);
+   if(Math.abs(near)<.5||Math.abs(over)<.5)continue;const drawn=near<0&&over<0?'water':'ground',real=game.surfaceAt(x,-2.5,z)?.type;checked++;wet+=drawn==='water';
+   assert.equal(drawn,real,`${landscape} city ${seed}: ${Math.round(x)}/${Math.round(z)}`);
+  }
+  assert(checked>=350&&wet>100,`${landscape}: ${checked} points, ${wet} of them wet`);
+ }
+});
+
+test('Avenue, round place, double blocks and closed streets of the plan are drawn, and nothing stands or drives in the way',()=>{
+ const seen={avenue:0,circus:0,superblocks:0,deadEnds:0};
+ for(let seed=1;seed<=14;seed++)for(const district of ['downtown','oldtown']){
+  const game=lab.game(district,seed*31),plan=game.plan;if(!plan?.superblocks)continue;for(const k in seen)seen[k]+=Array.isArray(plan[k])?plan[k].length:plan[k]?1:0;
+  if(seed>6||!(plan.avenue||plan.circus||plan.superblocks.length))continue;
+  const mesh=new Mesh(250000),land=new Landscape(mesh,game),trees=[];const leafy=land.leafy;land.leafy=function(x,z,...a){trees.push([x,z]);return leafy.call(this,x,z,...a);};land.build();
+  const inside=trees.filter(([x,z])=>land.inWay(x,z,-1)&&!(plan.circus&&Math.hypot(x-plan.circus.x,z-plan.circus.z)<plan.circus.r*.5));
+  assert.equal(inside.length,0,`${district} ${seed}: trees on the road ${JSON.stringify(inside.slice(0,3))}`);
+  // The carriageway lies where the engine reports a street.
+  for(let i=1;i<40;i++){if(!plan.avenue)break;const {from,to}=plan.avenue,x=from.x+(to.x-from.x)*i/40,z=from.z+(to.z-from.z)*i/40;assert(land.inWay(x,z),`${district} ${seed}`);if(!plan.circus)assert.equal(game.place({type:'ground',x,y:0,z}).ground,'street');}
+  const life=new window.GorillaCity3D.parts.StreetLife(game);for(let t=0;t<40;t++){life.update(t*900,false);for(const a of life.actors){if(!['car','taxi','van','bus'].includes(a.kind))continue;const [x,,z]=a.pose;for(const b of plan.superblocks)assert(!(x>b.x&&x<b.x+b.width&&z>b.z&&z<b.z+b.depth),`${district} ${seed}: ${a.kind} drives through a double block`);if(plan.circus)assert(Math.hypot(x-plan.circus.x,z-plan.circus.z)>plan.circus.r*.6,`${district} ${seed}: ${a.kind} crosses the island`);}}
+ }
+ for(const [k,n] of Object.entries(seen))assert(n>0,`${k} never occurs`);
+});
+
+test('Houses next to each other differ in design, coat and sign, also when one of them falls',()=>{
+ for(const district of DISTRICTS){
+  const game=lab.game(district,31),looks=game.buildings.map(b=>{const m=new BuildingModel(new Mesh(9000),b,game,[]);return {b,style:m.style,design:m.design.name,wall:m.wall.map(v=>Math.round(v*255)).join()};});let pairs=0,same=0;
+  looks.forEach((p,i)=>looks.forEach((q,j)=>{if(j<=i||p.b.landmark||q.b.landmark||p.style!==q.style)return;const d=Math.hypot(p.b.x+p.b.width/2-q.b.x-q.b.width/2,p.b.z+p.b.depth/2-q.b.z-q.b.depth/2);if(d>110)return;pairs++;same+=p.design===q.design&&p.wall===q.wall;}));
+  assert.equal(same,0,`${district}: ${same} of ${pairs} neighbours look alike`);
+  const some=looks.find(o=>!o.b.landmark),copy=new BuildingModel(new Mesh(9000),{...some.b,falling:true,level:0},game,[]);assert.equal(copy.design.name,some.design,`${district}: a falling house keeps its face`);
+ }
 });

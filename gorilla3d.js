@@ -9,7 +9,7 @@
   const hash = n => { const h=Math.sin(n*127.1+37.7)*43758.5453; return h-Math.floor(h); };
   // Coat, shaded coat, silver saddle, leather, lit leather, lips and nails.
   const coats=[
-    {fur:'#f58048',deep:'#a34f2d',silver:'#f3dcc0',skin:'#5e4038',light:'#a3745f',dark:'#2b1d1b'},
+    {fur:'#e8743c',deep:'#8a3f22',silver:'#e8bd97',skin:'#5e4038',light:'#a3745f',dark:'#2b1d1b'},
     {fur:'#a9d6b1',deep:'#4f7a66',silver:'#f0f6e8',skin:'#42524c',light:'#7d9589',dark:'#1d2726'}
   ].map(c=>Object.fromEntries(Object.entries(c).map(([k,v])=>[k,rgb(v)])));
 
@@ -141,18 +141,24 @@
     }
   }
   // Lips, nostrils and the folds under the eyes as thin lines lying on the skin.
+  let MOUTH=5.5; // where the lips meet, measured while the ape is built
   function features(add,front) {
-    const stroke=(line,width,ink)=>{
-      const rows=line.map(([x,y],i)=>{const a=line[Math.max(0,i-1)],b=line[Math.min(line.length-1,i+1)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,w=width*Math.sin(Math.PI*(.08+.84*i/(line.length-1)));return [-1,1].map(s=>{const X=x-(b[1]-a[1])/l*w*s,Y=y+(b[0]-a[0])/l*w*s;return add.point([X,Y-24,front(X,Y)+.05+.1],[X*.12,.1,.99],[[2,1]],c=>ink(coats[c]),0,.9);});});
+    const stroke=(line,width,ink,bone=2)=>{
+      const rows=line.map(([x,y],i)=>{const a=line[Math.max(0,i-1)],b=line[Math.min(line.length-1,i+1)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,w=width*Math.sin(Math.PI*(.08+.84*i/(line.length-1)));return [-1,1].map(s=>{const X=x-(b[1]-a[1])/l*w*s,Y=y+(b[0]-a[0])/l*w*s;return add.point([X,Y-24,front(X,Y)+.05+.1],[X*.12,.1,.99],[[bone,1]],c=>ink(coats[c]),0,.9);});});
       for(let i=1;i<rows.length;i++){add.face(rows[i-1][0],rows[i][0],rows[i][1]);add.face(rows[i-1][0],rows[i][1],rows[i-1][1]);}
     };
     const curve=(n,f)=>Array.from({length:n},(_,i)=>f(i/(n-1)*2-1)),dark=c=>c.dark;
     stroke(curve(11,t=>[t*2.05,21.0+t*t*.42]),.15,dark);stroke(curve(9,t=>[t*1.3,20.42+t*t*.16]),.1,c=>mix(c.skin,c.dark,.45));
     for(const s of [-1,1]){
       stroke(curve(6,t=>[s*(.72+t*.4),23.36+t*.12-t*t*.16]),.24,dark);
-      stroke(curve(7,t=>[s*(1.75+t*.95),24.05-(1-t*t)*.22]),.08,c=>mix(c.skin,c.dark,.6));
+      stroke(curve(7,t=>[s*(1.75+t*.95),24.05-(1-t*t)*.22]),.17,c=>mix(c.skin,c.dark,.8),11);
       stroke(curve(6,t=>[s*(1.55+t*.45),22.7-t*.62]),.08,c=>mix(c.skin,c.dark,.5));
     }
+    // The open mouth: dark throat, tongue and two rows of teeth. Closed it is as thin as the line between the lips.
+    const base=front(0,21)+.1;MOUTH=base;const spot=(x,y,lift,color)=>add.point([x,y,front(x,21+y*.8)+.1-base+lift],[x*.12,.1,.99],[[10,1]],()=>color,0,.9);
+    const oval=(cx,cy,rx,ry,lift,color)=>{const mid=spot(cx,cy,lift+.05,color),rim=Array.from({length:14},(_,i)=>spot(cx+rx*Math.cos(i*Math.PI/7),cy+ry*Math.sin(i*Math.PI/7),lift,color));rim.forEach((a,i)=>add.face(mid,a,rim[(i+1)%14]));};
+    oval(0,-.35,1.62,1.12,.17,[.17,.05,.05]);oval(0,-.95,.95,.42,.24,[.72,.30,.27]);
+    for(const [y,w,h] of [[.42,1.12,.17],[-1.12,.62,.10]])for(let i=0;i<4;i++){const a=(i/2-1)*w,b=((i+1)/2-1)*w,q=[spot(a,y-h,.27,[.94,.90,.78]),spot(b,y-h,.27,[.94,.90,.78]),spot(b,y+h,.27,[.94,.90,.78]),spot(a,y+h,.27,[.94,.90,.78])];add.face(q[0],q[1],q[2]);add.face(q[0],q[2],q[3]);}
   }
   // Loosely curled fingers and a thumb: bent tapering tubes that grow out of the palm.
   function fingers(add) {
@@ -237,7 +243,10 @@
       bones.push([0,[side*(4.6+.9*squat+.5*woozy),6*knee+step*1.2+(jump?lift:Math.sin(pitch)*4.7),-.6],pitch,0,knee]);
     }
     const blink=(pulse(t,2.4,.24,4.7)+pulse(t,2.77,.18,9.4))*motion;
-    bones.push([2,[0,1.1,4.1],0,0,(1-blink*.96)*(1-woozy*(.42+.18*Math.sin(t*2.3)*motion))]);
+    bones.push([2,[0,1.1,4.1],0,0,(1-blink*.96)*(1-woozy*(.42+.18*Math.sin(t*2.3)*motion))*(1-.38*release-.25*c*motion+.28*fall+.12*air)]);
+    // Faces: teeth bared in the throw, a shout of joy after a hit, fright in the fall; at rest the mouth is shut.
+    const open=clamp(release*.95+c*(.62+.26*Math.sin(t*6)*motion)+fall+air*.45+woozy*.22),brow=.42*fall+.22*c+.2*air-.34*release-.12*woozy+.16*look;
+    bones.push([2,[0,-3,MOUTH],0,0,.04+.96*open],[2,[0,brow,0],0,0]);
     return bones;
   }
   function transforms(bones) {
