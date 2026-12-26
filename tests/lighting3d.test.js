@@ -23,7 +23,7 @@ test('The rendered sun position charges shots in all five daylight conditions af
  const source=make();
  for(let i=0;i<5;i++){
   if(i)source.newRound();source.setDayHour([15,6,12,18.5,9][i]);
-  const game=make();assert.ok(game.restore(source.snapshot()));
+  const game=make();assert.ok(game.restore(source.snapshot()));game.turn=0;
   const sun=view.daylight(game).sun;
   assert.deepEqual(sun,engine.sunPosition(game));
   game.wind=game.windZ=0;game.gorillas[0]={x:sun.x,y:sun.y-65,z:sun.z,alive:true};
@@ -39,7 +39,7 @@ test('Sea-facing sunset stands behind the shore in every district',()=>{
  }
 });
 test('Facade windows disappear with destroyed cells, exposed rooms and soot take their place, damaged houses go dark',()=>{
- const {Mesh,BuildingModel,MAT,STRIDE}=lab.load().GorillaCity3D.parts,game=lab.game('downtown'),b=game.buildings.find(q=>q.style==='office'&&q.ny>8);
+ const {Mesh,BuildingModel,MAT,STRIDE}=lab.load().GorillaCity3D.parts,game=lab.game('downtown'),b=game.buildings.find(q=>q.style==='office'&&q.ny>8&&!q.removed.size&&q.player===undefined);
  const collect=()=>{
   const m=new BuildingModel(new Mesh(),b,game,[]).build(),r={facade:0,interior:0,soot:0,power:new Set(),count:m.count};
   for(let i=0;i<m.count;i+=3){
@@ -157,16 +157,17 @@ test('Explosion illumination is local, decays to zero and is disabled for reduce
 });
 test('Explosion lights nearby surfaces by day and the flying banana has its own light',()=>{
  const {city,log}=lab.renderer(),game=make();game.setDayHour(12);city.draw(game,0,lab.AIM,false);
- city.setExplosionLight({x:4,y:30,z:6,radius:18,age:0},false);assert.ok(log.uniforms.uFlash[3]>0,'daylight flash should illuminate the city');
- city.setBananaLight({x:10,y:50,z:12});assert.deepEqual(log.uniforms.uBananaLight.slice(0,3),[10,50,12]);
- const plain=log.uniforms.uBananaLight[3];city.setBananaLight({x:10,y:50,z:12,charged:true});assert.ok(log.uniforms.uBananaLight[3]>plain);
- city.setBananaLight(null);assert.equal(log.uniforms.uBananaLight[3],0);
- city.setExplosionLight({x:4,y:30,z:6,radius:18,age:0},true);assert.equal(log.uniforms.uFlash[3],0);
+ city.set({uFlash:[1,2,3,.5]});city.use('solid');assert.deepEqual(log.uniforms.uFlash,[1,2,3,.5],'shared values reach the program in use');
+ city.setExplosionLight({x:4,y:30,z:6,radius:18,age:0},false);assert.ok(city.globals.uFlash[3]>0,'daylight flash should illuminate the city');
+ city.setBananaLight({x:10,y:50,z:12});assert.deepEqual(city.globals.uBananaLight.slice(0,3),[10,50,12]);
+ const plain=city.globals.uBananaLight[3];city.setBananaLight({x:10,y:50,z:12,charged:true});assert.ok(city.globals.uBananaLight[3]>plain);
+ city.setBananaLight(null);assert.equal(city.globals.uBananaLight[3],0);
+ city.setExplosionLight({x:4,y:30,z:6,radius:18,age:0},true);assert.equal(city.globals.uFlash[3],0);
 });
 test('Replay lights the flying banana until impact and shows the houses as they were',()=>{
  const {city,log}=lab.renderer(),game=make();let t=0;const draw=()=>city.draw(game,t+=16,lab.AIM,false);draw();
  game.fire(20,60,0);while(game.phase==='flying'){game.update(.016);draw();}
- const seen=[];const original=city.setBananaLight.bind(city);city.setBananaLight=s=>{original(s);seen.push(log.uniforms.uBananaLight[3]);};
+ const seen=[];const original=city.setBananaLight.bind(city);city.setBananaLight=s=>{original(s);seen.push(city.globals.uBananaLight[3]);};
  draw();assert.ok(city.replay);assert.ok(seen.at(-1)>0);if(game.revision)assert.ok(city.replay.before.size>0);
  const clip=city.replay.clip;while((city.clock-city.replay.start)/1000<clip.approach+.05)draw();assert.equal(seen.at(-1),0);
  for(let i=0;i<400&&city.replay;i++)draw();assert.equal(city.replay,null);assert.equal(city.replayPanel.hidden,true);

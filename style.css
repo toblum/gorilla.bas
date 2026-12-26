@@ -240,17 +240,17 @@ footer{font-size:13px;letter-spacing:0;color:#2f3532}
 .mode-3d .arena.aiming #game3d{cursor:crosshair}
 .mode-3d .control-deck{flex:none;flex-wrap:nowrap;padding:12px 20px;gap:20px;position:sticky;bottom:0;z-index:4}
 /* A fixed height keeps the city from resizing with every message. */
-.mode-3d .turn-copy{height:106px;overflow:hidden;align-self:center;display:flex;flex-direction:column;justify-content:center}
-.mode-3d .turn-copy>:not(.eyebrow){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;flex:none}
+.mode-3d .turn-copy{height:106px;overflow:hidden;align-self:center;display:flex;flex-direction:column;justify-content:safe center}
+.mode-3d .turn-copy>*{flex:none}
 .mode-3d .turn-copy p{font-size:15px;line-height:1.35;margin:4px 0;max-width:none}
 .mode-3d .last-shot{font-size:12px;line-height:1.4}
 .mode-3d .shot-form{gap:12px;align-items:flex-end;flex:none}
 .mode-3d .shot-field>span,.ammo-label{font-size:11px;letter-spacing:.8px;display:block;margin-bottom:6px;white-space:nowrap}
-.mode-3d .number-wrap{width:148px;height:48px;padding:0;gap:0}
+.mode-3d .number-wrap{width:132px;height:48px;padding:0;gap:0}
 .mode-3d .number-wrap input{font-size:22px;padding:4px 0;text-align:right;cursor:ew-resize;touch-action:pan-y}
 .mode-3d .number-wrap input:focus{cursor:text}
 .mode-3d .number-wrap>span{width:17px;flex:none;text-align:left;font-size:15px;padding-left:2px}
-.step{flex:none;align-self:stretch;width:40px;border:0;background:#dfe2d2;color:var(--ink);font-size:22px;font-weight:bold;line-height:1;padding:0;touch-action:none;user-select:none;-webkit-user-select:none}
+.step{flex:none;align-self:stretch;width:34px;border:0;background:#dfe2d2;color:var(--ink);font-size:22px;font-weight:bold;line-height:1;padding:0;touch-action:none;user-select:none;-webkit-user-select:none}
 .step:first-child{border-right:1px solid #b7b9ad}
 .step:last-child{border-left:1px solid #b7b9ad}
 .step:hover:not(:disabled){background:#f7d7ac}
@@ -258,13 +258,13 @@ footer{font-size:13px;letter-spacing:0;color:#2f3532}
 .ammo>div{display:flex;height:48px;border:1px solid #b7b9ad}
 .ammo-label .key{min-width:18px;height:16px;padding:0 4px;font-size:11px;box-shadow:none;margin-left:3px}
 .mode-3d .ammo-label{line-height:14px;height:14px;margin-bottom:5px}
-.ammo button{border:0;border-right:1px solid #b7b9ad;background:var(--paper);color:var(--ink);padding:4px 9px;min-width:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:13px;line-height:1.1}
+.ammo button{border:0;border-right:1px solid #b7b9ad;background:var(--paper);color:var(--ink);padding:4px 7px;min-width:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:13px;line-height:1.1}
 .ammo button:last-child{border-right:0}
 .ammo small{font-size:12px;color:var(--muted)}
 .ammo button:hover:not(:disabled){background:#f7e4c4}
 .ammo button[aria-pressed="true"]{background:#f7d7ac;box-shadow:inset 0 -4px 0 #b64a2b}
 .ammo button:disabled{cursor:not-allowed}
-.mode-3d .throw-button{height:48px;min-height:48px;min-width:172px}
+.mode-3d .throw-button{height:48px;min-height:48px;min-width:160px;padding:8px 14px}
 .mode-3d .direction-help{font-size:13px;line-height:1.6;padding:10px 20px}
 .mode-3d .console-bottom{padding:10px 20px}
 
@@ -293,7 +293,28 @@ footer{font-size:13px;letter-spacing:0;color:#2f3532}
 .view-buttons{display:flex;gap:4px;flex-wrap:wrap}
 .view-tools button[aria-pressed]::before{content:"○ "}
 .view-tools button[aria-pressed="true"]::before{content:"● ";color:#ffcf86}
-#view-toggle{display:none}
+.mode-3d .number-wrap input.long{font-size:16px}
+#view-toggle[aria-expanded="true"] span{display:inline-block;transform:rotate(180deg)}
+
+/* Round briefing under the wind: opens by itself, then waits behind the district chip. */
+.briefing{position:absolute;left:12px;top:12px;z-index:2;display:flex;flex-direction:column;align-items:flex-start;gap:5px;width:min(290px,calc(100% - 24px));pointer-events:none}
+.briefing button{pointer-events:auto;border:0;font-size:12px}
+#district-label{background:#263f47ed;color:#f3e9cc;padding:7px 9px;min-height:30px}
+#district-label:hover{background:#47635e}
+#district-label i{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:4px;border-radius:50%;background:#ffcf86;color:#263f47;font:bold 11px/1 var(--mono)}
+.round-brief{background:#263f47f2;color:#f3e9cc;border-left:3px solid #ffcf86;padding:9px 12px;font-size:13px;line-height:1.4;animation:note-pop .2s ease-out}
+.round-brief p{margin:0}
+.round-brief p+p{margin-top:5px}
+.round-brief p b{color:#ffcf86}
+#brief-code{background:none;color:#cfdad3;padding:6px 0 0;text-decoration:underline;text-underline-offset:3px}
+.wind-compass #wind-next{stroke:#8fd0dc;stroke-width:1.8;stroke-dasharray:3 2.6}
+.wind-compass #wind-then{color:#a9dfe8;margin-top:2px}
+
+.badges{list-style:none;margin:0 0 12px;padding:0;display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.badges:empty{display:none}
+.badge{border:1px solid #c0623c;background:#fbe3c6;color:#5e2a14;padding:5px 9px;font-size:13px;line-height:1.3}
+.badge-two{border-color:#5f8b75;background:#dcebe0;color:#234535}
+.badge small{display:block;font-size:11px;margin-top:1px}
 
 .match-stats{width:100%;border-collapse:collapse;font-size:13px;margin:0 0 18px}
 .match-stats caption{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -303,6 +324,7 @@ footer{font-size:13px;letter-spacing:0;color:#2f3532}
 
 @media(max-width:1180px),(max-height:620px){
   .mode-3d .turn-copy{height:98px}
+  .mode-3d .turn-copy .last-shot{font-size:12px}
   .mode-3d .turn-copy p{font-size:14px}
   .mode-3d .number-wrap{width:122px}
   .mode-3d .step{width:34px}
@@ -312,7 +334,7 @@ footer{font-size:13px;letter-spacing:0;color:#2f3532}
   .mode-3d .throw-button{min-width:0;padding:8px 12px}
   .mode-3d .throw-button small{display:none}
 }
-@media(max-width:1180px){
+@media(max-width:1240px){
   .mode-3d .control-deck{display:block;padding:9px 16px 12px}
   .mode-3d .turn-copy{height:62px;margin:0 0 8px}
   .mode-3d .turn-copy .eyebrow{display:none}
@@ -321,7 +343,6 @@ footer{font-size:13px;letter-spacing:0;color:#2f3532}
 }
 @media(max-width:850px),(max-height:560px){
   .mode-3d .view-status{display:none}
-  .mode-3d #view-toggle{display:inline-block}
 }
 @media(max-width:820px){
   .mode-3d .page{padding:0 8px}
@@ -348,10 +369,11 @@ footer{font-size:13px;letter-spacing:0;color:#2f3532}
   .mode-3d .number-wrap input{font-size:17px;text-align:center}
   .mode-3d .number-wrap>span{width:9px;font-size:12px;padding:0}
   .mode-3d .number-wrap>span:has(+.step[data-for="power"]){display:none}
-  .mode-3d .ammo{grid-column:span 3}
+  .mode-3d .ammo{grid-column:span 4}
   .mode-3d .ammo-label{display:none}
   .ammo button{flex:1;min-width:0;padding:4px 2px}
-  .mode-3d .throw-button{grid-column:span 3;width:100%}
+  .mode-3d .throw-button{grid-column:span 2;width:100%;gap:6px;padding:6px;line-height:1.15}
+  .mode-3d .throw-button svg{width:16px;height:16px}
   .mode-3d .weather{top:8px;left:8px;right:8px;font-size:11px}
   .wind-compass{padding:4px 9px 4px 5px;gap:6px}
   .wind-compass svg{width:34px;height:34px}
@@ -359,12 +381,17 @@ footer{font-size:13px;letter-spacing:0;color:#2f3532}
   .wind-compass small{font-size:11px;max-width:96px}
   .place-tags{flex-direction:column;align-items:flex-end;gap:4px}
   .mode-3d .place-tags span{padding:4px 7px}
-  .field-notes{top:70px;width:calc(100% - 24px)}
+  .briefing{left:8px;top:8px;width:calc(100% - 16px);flex-flow:row wrap}
+  .round-brief{font-size:12.5px;line-height:1.35;padding:6px 10px;flex-basis:100%}
+  .mode-3d .number-wrap input.long{font-size:14px}
+  .mode-3d .number-wrap input.long+span{display:none}
+  .view-panel{max-width:225px}
+  .field-notes{top:66px;width:calc(100% - 24px)}
   .event-toast{font-size:15px;padding:6px 11px}
   .miss-note{font-size:14px;padding:5px 10px}
   .mode-3d .view-tools{left:8px;bottom:8px}
 }
-@media(prefers-reduced-motion:reduce){.event-toast.visible,.miss-note{animation:none}}
+@media(prefers-reduced-motion:reduce){.event-toast.visible,.miss-note,.round-brief{animation:none}}
 @media(max-width:360px){
   .mode-3d .wordmark{font-size:21px}
   .mode-3d .step{width:29px}
@@ -372,4 +399,39 @@ footer{font-size:13px;letter-spacing:0;color:#2f3532}
   .mode-3d .control-deck{padding-left:7px;padding-right:9px}
   .mode-3d .shot-form{gap:8px 5px}
   .ammo button{font-size:11px;padding:4px 0}
+}
+/* Unusually long names and hints shrink inside the fixed copy area. Declared last to win over every layout. */
+.mode-3d .turn-copy.dense p{font-size:13px;line-height:1.25;margin:2px 0}
+.mode-3d .turn-copy.dense .last-shot{font-size:11.5px;line-height:1.25}
+.mode-3d .turn-copy.denser .eyebrow{display:none}
+.mode-3d .turn-copy.denser p{font-size:12px;line-height:1.2;margin:1px 0}
+.mode-3d .turn-copy.denser .last-shot{font-size:11px;line-height:1.2}
+
+/* Short windows: the round card drops its portrait, then uses the whole window. */
+@media(min-width:641px) and (max-height:790px){.mode-3d .result-card>canvas{display:none}.mode-3d .result h2{font-size:24px}.mode-3d .result-card{padding:16px 24px}}
+@media(max-height:680px){.mode-3d .result{position:fixed;z-index:5}}
+
+/* The 3D finale doubles as the match report: flight on the left, numbers on the right. */
+dialog#finale.finale-3d{width:min(1040px,calc(100% - 28px))}
+.finale-3d[open]{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:center}
+.finale-3d .finale-heading,.finale-3d .finale-bottom{grid-column:1/-1}
+.finale-3d .finale-progress,.finale-3d #finale-description{display:none}
+.finale-3d .finale-heading h2{font-size:clamp(28px,4.4vw,48px)}
+.finale-3d .finale-bottom{justify-content:center;gap:14px;padding:14px 24px 24px}
+#finale-rematch{background:#ffda70}
+.finale-report{padding:6px 28px 6px 12px;min-width:0}
+.finale-report #finale-last{margin:0 0 12px;font-size:14px;line-height:1.5;color:#ffda70}
+.finale-report .match-stats{margin-bottom:14px}
+.finale-report .match-stats th,.finale-report .match-stats td{border-color:#4a6470}
+.finale-report .match-stats thead th:nth-child(2){color:#ff9c72}
+.finale-report .match-stats thead th:nth-child(3){color:var(--mint)}
+.finale-report .badges{justify-content:flex-start;margin:0}
+.finale-report .badge{padding:4px 8px;font-size:12px}
+@media(max-width:760px){
+  .finale-3d[open]{grid-template-columns:minmax(0,1fr)}
+  .finale-3d .finale-heading{padding:18px 16px 0}
+  .finale-3d .finale-heading h2{margin:8px 0 6px}
+  .finale-report{padding:10px 18px 0}
+  .finale-3d .finale-bottom{flex-direction:row;padding:14px 16px 18px;gap:10px}
+  .finale-3d .finale-bottom .primary-button{flex:1;padding:12px 10px;font-size:13px}
 }

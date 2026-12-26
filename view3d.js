@@ -35,16 +35,89 @@
       windowRate:(.07+.51*Math.max(artificial,weather.rain*.45))*(1-.8*sleeping),seed:(game.plots[0]?.seed||0)%997,
       label:sun.y<=0?'Nacht':sun.hour<7?'Morgengrauen':sun.hour<11?'Vormittag':sun.hour<14?'Mittag':sun.hour<17?'Nachmittag':'Sonnenuntergang'};
   }
-  // Streets are derived from the gaps between plots, so avenues of any width work.
+  /* Streets come from the engine as centre lines with the full width between two rows of plots. Everything that
+     moves or is painted on asphalt works on this network, so any ground plan is fine. */
   const PLOT=72,KERB=3;
+  function gapsBetweenPlots(game) {
+    const {left,right,back,front}=spatial.cityBounds(game),unique=key=>[...new Set(game.plots.map(p=>p[key]))].sort((a,b)=>a-b);
+    const out=[],gaps=(list,add)=>list.slice(0,-1).forEach((n,i)=>{const width=list[i+1]-n-PLOT;if(width>0)add(n+PLOT+width/2,width);});
+    gaps(unique('x'),(x,width)=>out.push({x1:x,z1:back,x2:x,z2:front,width}));
+    gaps(unique('z'),(z,width)=>out.push({x1:left,z1:z,x2:right,z2:z,width}));
+    return out;
+  }
   function streetLayout(game) {
-    const bounds=spatial.cityBounds(game),unique=key=>[...new Set(game.plots.map(p=>p[key]))].sort((a,b)=>a-b);
-    const columns=unique('x'),rows=unique('z');
-    const gaps=list=>list.slice(0,-1).map((n,i)=>{
-      const from=n+PLOT+KERB,to=list[i+1]-KERB,width=to-from;
-      return {from,to,width,centre:(from+to)/2,lane:width>30?width*.27:width/4,avenue:width>30};
+    const bounds=spatial.cityBounds(game),{left,right,back,front}=bounds,given=game.streets?.length?game.streets:gapsBetweenPlots(game);
+    const streets=given.filter(s=>Math.hypot(s.x2-s.x1,s.z2-s.z1)>1).map(s=>({...s}));
+    // A ring road closes the city off from the country, unless the engine already supplies one.
+    const xs=game.plots.map(p=>p.x),zs=game.plots.map(p=>p.z),W=Math.min(...xs)-left,E=right-Math.max(...xs)-PLOT,N=Math.min(...zs)-back,S=front-Math.max(...zs)-PLOT;
+    for(const ring of [{x1:left+(W-KERB)/2,z1:back,x2:left+(W-KERB)/2,z2:front,width:W},{x1:right-(E-KERB)/2,z1:back,x2:right-(E-KERB)/2,z2:front,width:E},{x1:left,z1:back+(N-KERB)/2,x2:right,z2:back+(N-KERB)/2,width:N},{x1:left,z1:front-(S-KERB)/2,x2:right,z2:front-(S-KERB)/2,width:S}]) {
+      const upright=ring.x1===ring.x2,taken=streets.some(s=>upright?Math.abs(s.x1-ring.x1)<W/2&&Math.abs(s.x2-ring.x1)<W/2:Math.abs(s.z1-ring.z1)<S/2&&Math.abs(s.z2-ring.z1)<S/2);
+      if(!taken)streets.push({...ring,ring:true});
+    }
+    for(const s of streets){
+      s.length=Math.hypot(s.x2-s.x1,s.z2-s.z1);s.ux=(s.x2-s.x1)/s.length;s.uz=(s.z2-s.z1)/s.length;
+      s.road=Math.max(8,s.ring?s.width-KERB:s.width-2*KERB);s.avenue=!s.ring&&s.road>30;s.junctions=[];
+    }
+    const nodes=[];
+    streets.forEach((s,i)=>streets.forEach((o,j)=>{
+      if(j<=i)return;const det=s.ux*o.uz-s.uz*o.ux;if(Math.abs(det)<.2)return;
+      const dx=o.x1-s.x1,dz=o.z1-s.z1,a=(dx*o.uz-dz*o.ux)/det,b=(dx*s.uz-dz*s.ux)/det,slack=o.width/2+2,room=s.width/2+2;
+      if(a<-slack||a>s.length+slack||b<-room||b>o.length+room)return;
+      const node={x:s.x1+s.ux*a,z:s.z1+s.uz*a,streets:[s,o],links:[]};nodes.push(node);
+      s.junctions.push({at:a,half:o.road/2/Math.abs(det),node});o.junctions.push({at:b,half:s.road/2/Math.abs(det),node});
+    }));
+    for(const s of streets){
+      s.junctions.sort((a,b)=>a.at-b.at);
+      for(let i=1;i<s.junctions.length;i++){const a=s.junctions[i-1],b=s.junctions[i],length=b.at-a.at;a.node.links.push({node:b.node,length});b.node.links.push({node:a.node,length});}
+    }
+    return {bounds,streets,nodes,water:canals(game)};
+  }
+  // Neighbouring water plots form one basin; the streets that cross it become bridges.
+  function canals(game) {
+    const plots=game.plots.filter(p=>p.kind==='water'),seen=new Set(),out=[];
+    for(const p of plots){
+      if(seen.has(p))continue;seen.add(p);const group=[p];
+      for(const q of group)for(const o of plots)if(!seen.has(o)&&(Math.abs(o.x-q.x)<2&&Math.abs(o.z-q.z)<175||Math.abs(o.z-q.z)<2&&Math.abs(o.x-q.x)<175)){seen.add(o);group.push(o);}
+      const x=group.map(q=>q.x),z=group.map(q=>q.z);out.push({x0:Math.min(...x),z0:Math.min(...z),x1:Math.max(...x)+PLOT,z1:Math.max(...z)+PLOT});
+    }
+    return out;
+  }
+  /* Blocks of one to four plots with nothing between them but side streets. Cars that keep the block on their right
+     stay in the right-hand lane everywhere, and no two circuits ever share or cross a lane. */
+  function circuits(game,layout) {
+    const plots=game.plots.filter(p=>p.kind!=='water'),free=new Set(plots),out=[],seed=(game.plots[0]?.seed||0)%1000,widest=layout.streets.filter(s=>s.avenue);
+    const space=(p,axis,dir)=>{
+      const o=axis==='x'?'z':'x',edge=dir>0?p[axis+'1']:p[axis+'0'],{bounds}=layout;let gap=Infinity;
+      for(const q of game.plots){if(q[o]>=p[o+'1']||q[o]+PLOT<=p[o+'0'])continue;const d=dir>0?q[axis]-edge:edge-q[axis]-PLOT;if(d>=0)gap=Math.min(gap,d);}
+      const limit=axis==='x'?(dir>0?bounds.right-edge:edge-bounds.left):(dir>0?bounds.front-edge:edge-bounds.back);
+      return Math.min(gap,limit-1);
+    };
+    const across=(a,b,axis)=>widest.some(s=>axis==='x'?Math.abs(s.uz)>.9&&s.x1>a&&s.x1<b:Math.abs(s.ux)>.9&&s.z1>a&&s.z1<b);
+    for(const p of plots){
+      if(!free.has(p))continue;free.delete(p);const box={x0:p.x,z0:p.z,x1:p.x+PLOT,z1:p.z+PLOT},h=hash(seed+p.x*.31+p.z*.17),group=[p];
+      const grow=(dx,dz)=>{
+        const next=group.map(q=>plots.find(o=>free.has(o)&&!group.includes(o)&&(dx?Math.abs(o.z-q.z)<1&&o.x>q.x&&o.x-q.x<104:Math.abs(o.x-q.x)<1&&o.z>q.z&&o.z-q.z<104)));
+        const fresh=next.filter(o=>o&&(dx?o.x>=box.x1:o.z>=box.z1)),needed=group.filter(q=>dx?q.x+PLOT===box.x1:q.z+PLOT===box.z1).length;
+        if(fresh.length!==needed)return;const x1=Math.max(box.x1,...fresh.map(o=>o.x+PLOT)),z1=Math.max(box.z1,...fresh.map(o=>o.z+PLOT));
+        if(across(box.x0,x1,'x')||across(box.z0,z1,'z'))return;
+        for(const o of fresh){free.delete(o);group.push(o);}box.x1=x1;box.z1=z1;
+      };
+      if(h<.75)grow(1,0);if(h>.35)grow(0,1);if(h>.8)grow(1,0);
+      const lane=(axis,dir)=>{const width=space(box,axis,dir)-KERB;return KERB+Math.min(Math.max(4,(width-KERB)*.25),13);};
+      const x0=box.x0-lane('x',-1),x1=box.x1+lane('x',1),z0=box.z0-lane('z',-1),z1=box.z1+lane('z',1);
+      out.push({route:rounded([[x0,z0],[x1,z0],[x1,z1],[x0,z1]],5.5),box});
+    }
+    return out;
+  }
+  // Clockwise seen from above; corners become short arcs.
+  function rounded(points,r) {
+    const out=[];
+    points.forEach((p,i)=>{
+      const a=points[(i+points.length-1)%points.length],b=points[(i+1)%points.length],la=Math.hypot(a[0]-p[0],a[1]-p[1]),lb=Math.hypot(b[0]-p[0],b[1]-p[1]);
+      const u=[(a[0]-p[0])/la*r,(a[1]-p[1])/la*r],v=[(b[0]-p[0])/lb*r,(b[1]-p[1])/lb*r];
+      for(const t of [0,.25,.5,.75,1])out.push([p[0]+u[0]*(1-t)**2+v[0]*t*t,p[1]+u[1]*(1-t)**2+v[1]*t*t]);
     });
-    return {bounds,columns,rows,vertical:gaps(columns),horizontal:gaps(rows)};
+    return out;
   }
   // The waterline: a calm bay in front of the city, headlands to either side.
   function coastline(game) {
@@ -61,6 +134,53 @@
     if(!hit||reduced||!Number.isFinite(hit.age)||hit.age<0||hit.age>=1.35)return {strength:0,radius:1};
     const pulse=1+.22*Math.sin(hit.age*28);
     return {strength:2.7*Math.exp(-hit.age*3.5)*(1-hit.age/1.35)*pulse,radius:Math.max(110,Math.min(250,hit.radius*10))};
+  }
+  /* ---- What can be seen from where ---- */
+  // First building between two points, starting at the place of interest. 0 = free, otherwise index + 1.
+  function obstacle(game,from,to,skip=5) {
+    if(typeof game.terrainAt!=='function')return 0;
+    const d=[to[0]-from[0],to[1]-from[1],to[2]-from[2]],length=Math.hypot(...d);
+    for(let s=skip;s<length;s+=4){
+      const y=from[1]+d[1]*s/length;if(y>270&&d[1]>=0)return 0;
+      const hit=game.terrainAt(from[0]+d[0]*s/length,Math.max(.5,y),from[2]+d[2]*s/length);if(hit)return hit;
+    }
+    return 0;
+  }
+  const eyeOf=p=>[p.target[0]+Math.sin(p.yaw)*Math.cos(p.pitch)*p.distance,p.target[1]+Math.sin(p.pitch)*p.distance,p.target[2]+Math.cos(p.yaw)*Math.cos(p.pitch)*p.distance];
+  /* Searches the view with the least change from the wished one that shows the target and its surroundings.
+     extra: further points that should be visible, e.g. both ends of a falling tower. */
+  function clearPose(game,wish,extra=[]) {
+    // No gorilla may stand right in front of the lens either.
+    let best=null;const apes=(game.gorillas||[]).filter(g=>Math.hypot(g.x-wish.target[0],g.y+14-wish.target[1],g.z-wish.target[2])>45);
+    const beside=(g,to,eye)=>{const d=to.map((n,i)=>n-eye[i]),v=[g.x-eye[0],g.y+14-eye[1],g.z-eye[2]],l=Math.hypot(...d),along=(v[0]*d[0]+v[1]*d[1]+v[2]*d[2])/l;return along>0&&along<Math.min(l,170)&&Math.hypot(...v.map((n,i)=>n-d[i]/l*along))<24+along*.4;};
+    for(const zoom of [1,.8,.55])for(const lift of zoom>.6?[0,.18,.38,.6,.85]:[.38,.7,1])for(const turn of [0,.3,-.3,.6,-.6,.95,-.95,1.35,-1.35,1.8,-1.8,2.35,-2.35,3.1]){
+      const pose={yaw:wish.yaw+turn,pitch:Math.min(1.42,wish.pitch+lift),distance:wish.distance*zoom,target:[...wish.target]};
+      if(zoom<.6&&best?.cost<6)return best.pose;
+      let cost=Math.abs(turn)*.8+lift*1.5+(1-zoom)*1.2;if(best&&cost>=best.cost)continue;
+      const eye=eyeOf(pose);if(obstacle(game,pose.target,eye))cost+=6;if(apes.some(g=>beside(g,pose.target,eye)))cost+=2.5;
+      if(best&&cost>=best.cost)continue;
+      const side=[Math.cos(pose.yaw)*13,0,-Math.sin(pose.yaw)*13],around=[...extra,[pose.target[0]+side[0],pose.target[1],pose.target[2]+side[2]],[pose.target[0]-side[0],pose.target[1],pose.target[2]-side[2]],[pose.target[0],pose.target[1]+13,pose.target[2]]];
+      for(const p of around)if(obstacle(game,p,eye,8))cost+=extra.includes(p)?1.8:.28;
+      if(!best||cost<best.cost)best={cost,pose};
+    }
+    return best.pose;
+  }
+  // Looks a moment ahead with the engine's own flight step on a copy; used for the camera only.
+  function forecast(game,shot,seconds=2.6) {
+    if(typeof game.advance!=='function'||!shot)return null;
+    const s={...shot,trail:[],path:[]},pose={heading:game.gorillas[game.turn]?.heading,swept:false};
+    try{for(let i=0;i<seconds*120;i++){const hit=game.advance(s,pose);if(hit)return hit.type==='out'||!Number.isFinite(hit.x)?null:{x:hit.x,y:hit.y,z:hit.z,type:hit.type,from:[shot.x,shot.y,shot.z]};}}catch{return null;}
+    return null;
+  }
+  // How close a damaged house is to breaking, as the engine sees it: weakest storey, side it gives to, 0 sound … 1 falling.
+  function strain(b) {
+    if(!b.weak||!(b.strength<.85))return null;
+    return {level:b.weak.level,dir:{x:b.weak.x,z:b.weak.z},amount:clamp(1-b.strength,0,1)};
+  }
+  // Breaking edge of a falling house; across the direction of fall its middle is that of the house itself.
+  function breakLine(game,q) {
+    const b=game.buildings?.[q.building],{x,y,z}=q.pivot;if(!b)return {x,y,z};
+    return q.dir.x?{x,y,z:b.z+b.depth/2}:{x:b.x+b.width/2,y,z};
   }
   class CameraRig {
     constructor(){
@@ -88,7 +208,9 @@
     // The impact phase is short; the camera stays long enough to see what the hit has done.
     lingers(game){
       if(!this.chase||this.chase.landed===undefined)return false;
-      return this.time-this.chase.landed<(game.collapses?.length?2700:1600);
+      const falling=(game.topples||[]).reduce((t,q)=>Math.max(t,(q.duration||0)-q.age+1.9),0),loose=(game.collapses||[]).reduce((t,q)=>Math.max(t,(q.cells?.length>25?2.9:1.6)-q.age),0);
+      if(falling>0||loose>0)this.chase.until=Math.max(this.chase.until||0,Math.min(this.time+Math.max(falling,loose)*1000,this.chase.landed+14000));
+      return this.time<Math.max(this.chase.landed+1600,this.chase.until||0);
     }
     // Leaves the chase; the regular view is restored smoothly.
     release(){if(!this.chase)return;const home=this.chase.home;this.chase=null;this.moveTo(home);}
@@ -97,23 +219,59 @@
       const s=this.shake*this.shake,t=this.time/1000;
       return s<.0004?[0,0,0]:[Math.sin(t*41)*s*7,Math.sin(t*53+1.7)*s*6,Math.sin(t*47+4.1)*s*7];
     }
+    // What the picture should be about once a banana has landed: the winner, a falling tower or the hit itself.
+    subject(game){
+      const chase=this.chase;
+      if(game.winner!==null&&game.phase!=='impact'&&!(game.topples||[]).some(q=>q.age<(q.duration||0)+1.2))return {key:'hero',...game.gorillas[game.winner],lift:14,distance:210,pitch:.3};
+      const tower=(game.topples||[]).filter(q=>q.age<(q.duration||0)+2.2).reduce((a,q)=>!a||q.height>a.height?q:a,null);
+      if(tower){
+        // The whole fall fits into the frame, seen from the side.
+        const p=breakLine(game,tower),{dir:d,height:h}=tower,reach=h*.42;
+        const at=[p.x+d.x*reach,Math.max(12,p.y*.55+h*.30),p.z+d.z*reach],hit=chase.hit||game.impact,away=hit?[hit.x,hit.y,hit.z].map((n,i)=>(n-at[i])*.4):[0,0,0],gap=Math.hypot(...away),near=gap<200?1:0;
+        return {key:'topple'+tower.id,x:at[0]+away[0]*near,y:at[1]+away[1]*near,z:at[2]+away[2]*near,lift:0,distance:clamp((p.y+h)*1.6+190+gap*2.6*near,330,1000),pitch:.56,side:Math.atan2(-d.z,d.x),extra:[[p.x,p.y+h*.7,p.z],[p.x+d.x*h*.9,8,p.z+d.z*h*.9],[p.x+d.x*h*.4,8,p.z+d.z*h*.4],...(hit&&near?[[hit.x,hit.y,hit.z]]:[])]};
+      }
+      const heap=(game.collapses||[]).filter(q=>q.cells?.length>40&&q.age<2.6).reduce((a,q)=>!a||q.cells.length>a.cells.length?q:a,null);
+      if(heap){const hit=chase.hit||game.impact||heap,gap=Math.hypot(hit.x-heap.x,hit.z-heap.z),k=gap<260?.4:0;return {key:'collapse'+heap.building,x:heap.x+(hit.x-heap.x)*k,y:heap.y*.6+(hit.y-heap.y*.6)*k,z:heap.z+(hit.z-heap.z)*k,lift:0,distance:clamp(240+heap.y*.9+gap,300,620),pitch:.44,extra:[[heap.x,heap.y,heap.z],...(k?[[hit.x,hit.y,hit.z]]:[])]};}
+      const hit=game.impact||chase.hit||game.shot;return hit&&{key:'hit',x:hit.x,y:hit.y,z:hit.z,lift:3,distance:250,pitch:.44};
+    }
+    plan(game,subject){
+      const chase=this.chase,wish=subject.side===undefined?chase.heading:subject.side+(Math.cos(subject.side-chase.heading)<0?Math.PI:0);
+      // Step back from the wall that was struck, towards where the banana came from.
+      const f=subject.from,d=f?Math.hypot(f[0]-subject.x,f[1]-subject.y,f[2]-subject.z)||1:1,k=f?Math.min(9,d)/d:0;
+      const target=[subject.x+(f?(f[0]-subject.x)*k:0),subject.y+subject.lift+(f?(f[1]-subject.y)*k:0),subject.z+(f?(f[2]-subject.z)*k:0)];
+      return {key:subject.key,at:[subject.x,subject.y,subject.z],pose:clearPose(game,{yaw:wish,pitch:subject.pitch,distance:subject.distance,target},subject.extra||[])};
+    }
     follow(game,elapsed){
       const chase=this.chase,shot=game.shot,flying=game.phase==='flying'&&shot;
-      const ease=1-Math.exp(-elapsed*(flying?4.2:2.6));
-      let focus,distance,pitch,yaw=chase.heading;
+      let rate=flying?4.2:3.4,focus,distance,pitch,yaw=chase.heading;
       if(flying){
-        const drift=(shot.windScale??1)/5*shot.time,vx=shot.vx+(game.wind||0)*drift,vz=shot.vz+(game.windZ||0)*drift;
-        if(Math.hypot(vx,vz)>6)yaw=Math.atan2(-vx,-vz);
+        const last=chase.last,moved=last?Math.hypot(shot.x-last[0],shot.z-last[2]):0;
+        if(moved>.5)yaw=Math.atan2(last[0]-shot.x,last[2]-shot.z);
+        chase.last=[shot.x,shot.y,shot.z];
         const goal=game.gorillas[1-game.turn],gap=Math.hypot(goal.x-shot.x,goal.z-shot.z),lead=.3*clamp(gap/260,0,1);
         focus=[shot.x+(goal.x-shot.x)*lead,shot.y+(goal.y-shot.y)*lead*.7,shot.z+(goal.z-shot.z)*lead];
         distance=250+clamp(gap*.22,0,120);pitch=clamp(.34+(shot.y-goal.y)/900,.3,.62);
+        // A free place to watch from is chosen shortly before the banana arrives, not after the bang.
+        if(!(this.time-chase.looked<90)){
+          chase.looked=this.time;const hit=forecast(game,shot);
+          if(hit&&(!chase.plan||Math.hypot(hit.x-chase.plan.at[0],hit.y-chase.plan.at[1],hit.z-chase.plan.at[2])>22))chase.plan=this.plan(game,{key:'hit',...hit,lift:3,distance:250,pitch:.44});
+          chase.raise=clamp(chase.raise+(obstacle(game,[shot.x,shot.y,shot.z],eyeOf(this.pose))?.12:-.03),0,.8);
+        }
+        pitch+=chase.raise;
+        if(chase.plan){const {pose:q}=chase.plan;rate=6.5;chase.heading=yaw=q.yaw;pitch=q.pitch;distance=q.distance;focus=q.target.map((n,i)=>n+(focus[i]-n)*.18);}
       } else {
-        const hero=game.winner!==null&&game.phase!=='impact'?game.gorillas[game.winner]:null,hit=hero||game.impact||chase.hit||shot;
-        if(!hit)return;
-        if(!hero)chase.hit={x:hit.x,y:hit.y,z:hit.z};
-        yaw=chase.heading+elapsed*.1;focus=[hit.x,hit.y+(hero?14:2),hit.z];distance=hero?210:265;pitch=hero?.3:.46;
+        const subject=this.subject(game);if(!subject)return;
+        if(subject.key==='hit')chase.hit={x:subject.x,y:subject.y,z:subject.z};
+        const known=chase.plan,moved=known?Math.hypot(subject.x-known.at[0],subject.y-known.at[1],subject.z-known.at[2]):Infinity;
+        // Holes open and towers fall: look again now and then whether the view is still free.
+        const checked=this.time-(chase.checked||0)<260;
+        if(!known||known.key!==subject.key||moved>16||!checked&&obstacle(game,known.pose.target,eyeOf(known.pose)))chase.plan=this.plan(game,subject);
+        if(!checked)chase.checked=this.time;
+        const {pose:q}=chase.plan,drift=.10*Math.sin((this.time-chase.landed)/2600);
+        chase.heading=yaw=q.yaw+(obstacle(game,q.target,eyeOf({...q,yaw:q.yaw+drift}))?0:drift);pitch=q.pitch;distance=q.distance;focus=q.target;
       }
-      chase.heading+=angleDelta(chase.heading,yaw)*(flying?1-Math.exp(-elapsed*3):1);
+      const ease=1-Math.exp(-elapsed*rate);
+      chase.heading+=angleDelta(chase.heading,yaw)*(1-Math.exp(-elapsed*3));
       const pose=this.pose;
       pose.yaw+=angleDelta(pose.yaw,chase.heading+chase.yaw)*ease;
       pose.pitch+=(clamp(pitch+chase.pitch,.12,1.35)-pose.pitch)*ease;
@@ -143,7 +301,7 @@
       if(this.chase&&game.phase!=='flying')this.chase.landed??=time;
       if(reduced||(game.phase==='aiming'&&!this.lingers(game)))this.release();
       else if(!this.chase&&this.mode==='follow'&&game.phase==='flying'&&game.shot&&this.skipped!==game.shot){
-        this.chase={shot:game.shot,home:copy(this.home()),yaw:0,pitch:0,zoom:1,heading:Math.atan2(-game.shot.vx,-game.shot.vz)};
+        this.chase={shot:game.shot,home:copy(this.home()),yaw:0,pitch:0,zoom:1,raise:0,heading:Math.atan2(-game.shot.vx,-game.shot.vz)};
         if(Math.hypot(game.shot.vx,game.shot.vz)<6)this.chase.heading=this.pose.yaw;
         this.transition=null;
       }
@@ -214,24 +372,25 @@
     constructor(game) {
       const layout=this.layout=streetLayout(game),{left,right,back,front,shore}=layout.bounds;
       const seed=(game.plots[0]?.seed||0)%1000,sailing=coastline(game);
-      this.actors=[];this.alarms=[];this.lanes=[];this.truck=null;
+      this.actors=[];this.alarms=[];this.lanes=[];this.truck=null;this.heli=null;
       const add=(kind,route,speed,offset,y=1.5,extra={})=>{
         const lengths=route.map((p,i)=>Math.hypot(p[0]-route[(i+1)%route.length][0],p[1]-route[(i+1)%route.length][1]));
         const actor={kind,route,lengths,length:lengths.reduce((a,b)=>a+b,0),speed,offset,y,travel:0,pace:1,panic:0,phase:offset*17,pose:[0,y,0],heading:0,...extra};
         actor.loop=route.length===2?lengths[0]:actor.length;this.actors.push(actor);return actor;
       };
-      // Concentric circuits in separate districts: right-hand traffic, no crossing lanes.
-      const {vertical:v,horizontal:h}=layout,count=Math.max(1,Math.min(3,Math.floor(v.length/2)));
-      const fleet=['car','taxi','van','car','bus','car'];
-      if(v.length>1&&h.length>1)for(let i=0;i<count;i++) {
-        const a=v[Math.floor(i*v.length/count)],b=v[Math.floor((i+1)*v.length/count)-1],t=h[0],u=h[h.length-1];
-        for(const side of [1,-1]) {
-          const x0=a.centre+side*a.lane,x1=b.centre-side*b.lane,z0=t.centre+side*t.lane,z1=u.centre-side*u.lane;
-          const route=side>0?[[x0,z1],[x0,z0],[x1,z0],[x1,z1]]:[[x1,z1],[x1,z0],[x0,z0],[x0,z1]];
-          const lane=[];
-          for(let n=0;n<5;n++)lane.push(add(fleet[(n+i*2+(side>0?0:3))%fleet.length],route,side>0?12:14,.06+n/5+hash(seed+i*7+n)*.05));
-          this.lanes.push(lane);
-        }
+      // Every circuit keeps its block on the right, so lanes never cross. Room for about fifty vehicles.
+      const fleet=['car','taxi','van','car','bus','car','car'],rings=circuits(game,layout),middle=[(game.gorillas[0].x+game.gorillas[1].x)/2,(game.gorillas[0].z+game.gorillas[1].z)/2];
+      const busy=c=>Math.hypot((c.box.x0+c.box.x1)/2-middle[0],(c.box.z0+c.box.z1)/2-middle[1]);let cars=0;
+      rings.map((c,i)=>({c,i})).sort((a,b)=>busy(a.c)-busy(b.c)).forEach(({c,i},rank)=>{
+        if(cars>=52)return;const size=(c.box.x1-c.box.x0+c.box.z1-c.box.z0)/PLOT,n=rank<12&&size>3?3:size>2?2:1,lane=[],start=hash(seed+i*7);cars+=n;
+        for(let k=0;k<n;k++)lane.push(add(fleet[(i*3+k*2)%fleet.length],c.route,12+i%3,start+k/n+hash(seed+i*5+k)*.08));
+        this.lanes.push(lane);
+      });
+      // A tram shuttles along the widest avenue; blocks never reach across it.
+      const line=layout.streets.filter(s=>s.avenue).sort((a,b)=>b.width-a.width||b.length-a.length)[0];
+      if(line){
+        const at=(d,w)=>[line.x1+line.ux*d-line.uz*w,line.z1+line.uz*d+line.ux*w],a=42,b=line.length-42,route=[at(a,3.4),at(b,3.4),at(b,-3.4),at(a,-3.4)];
+        this.tramLine=line;this.lanes.push([add('tram',route,15,.1),add('tram',route,15,.6)]);
       }
       // Wrapping happens in the distance haze, beyond the playable city.
       const coast=(z,dir,speed,list)=>this.lanes.push(list.map(([kind,offset])=>add(kind,[[-1750*dir,z],[1750*dir,z]],speed,offset)));
@@ -241,23 +400,43 @@
       add('sailboat',[[1600,shore+262],[-1600,shore+262]],4,.61,-2);
       add('boat',[[1600,shore+345],[-1600,shore+345]],8,.44,-2);
       add('ferry',[[-1600,shore+470],[1600,shore+470]],10,.42,-2);
+      // Launches go round and round in the canals.
+      for(const [i,w] of layout.water.entries()){
+        const along=w.z1-w.z0>w.x1-w.x0,x0=w.x0+(along?24:20),x1=w.x1-(along?24:20),z0=w.z0+(along?20:24),z1=w.z1-(along?20:24);
+        if(x1-x0<8||z1-z0<8)continue;const lane=[0,.5].slice(0,Math.max(x1-x0,z1-z0)>140?2:1).map(k=>add('launch',rounded([[x0,z0],[x1,z0],[x1,z1],[x0,z1]],5),3.4,k+hash(i+seed)*.2,-2.2));this.lanes.push(lane);
+      }
       // Pavement strolls around single blocks; the promenade is always busy.
-      const blocks=game.plots.filter((p,i)=>hash(seed+i*3.7)<.42).slice(0,26);
+      const blocks=game.plots.filter(p=>p.kind!=='water').filter((p,i)=>hash(seed+i*3.7)<.5).slice(0,30);
       blocks.forEach((p,i)=>{
         const a=p.x-1.2,b=p.x+73.2,c=p.z-1.2,d=p.z+73.2,ring=[[a,c],[b,c],[b,d],[a,d]];
         add('walker',i%2?ring:ring.reverse(),1.8+hash(i+seed)*1.1,hash(i*5+seed),3,{tone:i%6});
       });
       for(let i=0;i<9;i++)add('walker',[[left+45,front+6],[right-45,front+6],[right-45,front+12],[left+45,front+12]],2+i%3*.35,i/9+hash(i)*.05,4,{tone:i%6});
-      // Birds circle above green spots and along the beach until something bangs.
+      this.guests(game,middle,seed);
+      // Birds circle above green spots and along the beach until something bangs; starlings swarm over the match.
       const parks=game.plots.filter(p=>p.kind==='park'||p.kind==='plaza');
       this.flocks=[0,1,2,3].map(i=>{
         const p=parks[Math.floor(hash(seed+i*11)*parks.length)],sea=i===3||!p;
         const x=sea?left+(right-left)*(.3+hash(seed+i)*.4):p.x+36;
         return {x,z:sea?sailing(x)+30:p.z+36,height:sea?52:44+i*13,radius:30+i*7,startle:0,gull:sea};
       });
-      this.flocks.forEach((flock,f)=>{for(let i=0;i<8;i++)this.actors.push({kind:'bird',flock,index:i,phase:hash(f*8+i)*6.28,pose:[flock.x,flock.height,flock.z],heading:0,panic:0,tone:flock.gull?1:0});});
+      this.flocks.push({x:middle[0]+(hash(seed+3)-.5)*160,z:middle[1]+(hash(seed+5)-.5)*220,height:188,radius:46,startle:0,gull:false,swarm:true});
+      this.flocks.forEach((flock,f)=>{for(let i=0;i<(flock.swarm?26:8);i++)this.actors.push({kind:'bird',flock,index:i,phase:hash(f*8+i)*6.28,pose:[flock.x,flock.height,flock.z],heading:0,panic:0,tone:flock.gull?1:0});});
       this.time=0;this.lastClock=null;
       this.update(0,true);
+    }
+    // Spectators on the roofs around the line of fire; they wave, duck and run.
+    guests(game,middle,seed) {
+      const cell=spatial.CELL,taken=(game.props||[]).filter(p=>p.building!==undefined);
+      const roofs=game.buildings.map((b,i)=>({b,i,d:Math.hypot(b.x+b.width/2-middle[0],b.z+b.depth/2-middle[1])})).filter(({b,i})=>b.player===undefined&&!b.landmark&&b.ny>2&&b.nx>4&&b.nz>4&&!taken.some(p=>p.building===i)).sort((a,b)=>a.d-b.d).slice(0,16);
+      roofs.forEach(({b,i},k)=>{
+        if(hash(seed+k*5)<.22)return;const count=2+Math.floor(hash(seed+k*3)*3);
+        for(let n=0;n<count;n++){
+          const side=Math.floor(hash(seed+k*7)*4),t=.3+.4*hash(seed+k*11+n*3)+n*.05,x=side<2?b.x+b.width*t:side===2?b.x+4.4:b.x+b.width-4.4,z=side<2?(side?b.z+4.4:b.z+b.depth-4.4):b.z+b.depth*t;
+          if(!spatial.occupied(b,Math.floor((x-b.x)/cell),b.ny-1,Math.floor((z-b.z)/cell)))continue;
+          this.actors.push({kind:'guest',building:i,home:[x,b.height,z],pose:[x,b.height,z],heading:Math.atan2(middle[0]-x,middle[1]-z)+(hash(k+n)-.5),phase:hash(n*3+k)*6.28,tone:Math.floor(hash(k*5+n)*6),panic:0});
+        }
+      });
     }
     // A bang at a place: traffic brakes, people run, birds take off.
     react(place,radius=200){
@@ -265,23 +444,46 @@
       this.alarms.push({x:place.x,z:place.z,radius,at:this.time});
       if(this.alarms.length>6)this.alarms.shift();
       for(const flock of this.flocks)if(Math.hypot(flock.x-place.x,flock.z-place.z)<radius*2.2)flock.startle=1;
+      for(const a of this.actors)if(a.kind==='guest'&&Math.hypot(a.home[0]-place.x,a.home[2]-place.z)<radius)a.panic=1;
+    }
+    // A helicopter comes in from the sea after a large collapse, circles the place and leaves again.
+    summon(place){
+      if(![place?.x,place?.z].every(Number.isFinite))return null;
+      const at=[place.x,Math.max(70,place.y||0)+62,place.z];
+      if(this.heli){this.heli.goal=at;this.heli.until=this.time+45;return this.heli;}
+      const {left,right,shore}=this.layout.bounds;
+      this.heli={kind:'heli',pose:[place.x<(left+right)/2?left-260:right+260,190,shore+320],goal:at,until:this.time+45,heading:0,phase:0,panic:0,speed:0};
+      this.actors.push(this.heli);return this.heli;
+    }
+    hover(h,step){
+      const gone=this.time>h.until,{bounds:{left,shore}}=this.layout,turn=this.time*.32,goal=gone?[left-700,260,shore+500]:[h.goal[0]+Math.cos(turn)*78,h.goal[1]+Math.sin(turn*1.7)*6,h.goal[2]+Math.sin(turn)*78];
+      const d=goal.map((v,i)=>v-h.pose[i]),l=Math.hypot(...d);h.speed+=(Math.min(95,l*.9)-h.speed)*(1-Math.exp(-step*1.4));
+      const go=Math.min(l,h.speed*step);if(l>.01)for(let i=0;i<3;i++)h.pose[i]+=d[i]/l*go;
+      const face=l>60?Math.atan2(d[0],d[2]):Math.atan2(h.goal[0]-h.pose[0],h.goal[2]-h.pose[2]);h.heading+=angleDelta(h.heading,face)*(1-Math.exp(-step*2));
+      if(gone&&l<30){this.actors=this.actors.filter(a=>a!==h);this.heli=null;}
     }
     // One fire engine drives along real streets and stays at the last major damage.
     dispatch(place){
-      const {vertical:v,horizontal:h,bounds}=this.layout;
-      if(!v.length||!h.length||![place?.x,place?.z].every(Number.isFinite))return null;
-      const nearest=(list,n)=>list.reduce((best,s)=>Math.abs(s.centre-n)<Math.abs(best.centre-n)?s:best);
-      const goal=nearest(h,place.z),x=clamp(place.x,bounds.left+20,bounds.right-20);
-      let truck=this.truck,from;
-      if(truck){
-        from=[truck.pose[0],truck.pose[2]];const cross=nearest(v,(from[0]+x)/2).centre;
-        truck.path=Math.abs(from[1]-goal.centre)<9?[from,[x,from[1]]]:[from,[cross,from[1]],[cross,goal.centre],[x,goal.centre]];
-      } else {
-        const start=place.x<(bounds.left+bounds.right)/2?bounds.left+17:bounds.right-17;
-        truck=this.truck={kind:'firetruck',pose:[start,1.5,bounds.front-18],heading:0,panic:0,phase:0};
-        truck.path=[[start,bounds.front-18],[start,goal.centre],[x,goal.centre]];this.actors.push(truck);
+      const {nodes,streets,bounds}=this.layout;
+      if(nodes.length<2||![place?.x,place?.z].every(Number.isFinite))return null;
+      // Nearest point on any street, then the shortest way through the junctions.
+      const foot=(x,z)=>{let best=null;for(const s of streets){const t=clamp((x-s.x1)*s.ux+(z-s.z1)*s.uz,0,s.length),p=[s.x1+s.ux*t,s.z1+s.uz*t],d=Math.hypot(p[0]-x,p[1]-z);if(s.junctions.length&&(!best||d<best.d))best={s,t,p,d};}return best;};
+      const beside=f=>f.s.junctions.reduce((a,j)=>Math.abs(j.at-f.t)<Math.abs(a.at-f.t)?j:a).node;
+      let truck=this.truck;
+      if(!truck){
+        const x=place.x<(bounds.left+bounds.right)/2?bounds.left+16.5:bounds.right-16.5;
+        truck=this.truck={kind:'firetruck',pose:[x,1.5,bounds.front-24],heading:0,panic:0,phase:0};this.actors.push(truck);
       }
-      truck.travel=0;truck.arrived=false;truck.goal=[place.x,place.y||0,place.z];
+      const from=foot(truck.pose[0],truck.pose[2]),to=foot(place.x,place.z),start=beside(from),end=beside(to),cost=new Map([[start,0]]),back=new Map(),open=new Set([start]);
+      while(open.size){
+        let node=null;for(const n of open)if(!node||cost.get(n)<cost.get(node))node=n;if(node===end)break;open.delete(node);
+        for(const {node:next,length} of node.links){const c=cost.get(node)+length;if(c<(cost.get(next)??Infinity)){cost.set(next,c);back.set(next,node);open.add(next);}}
+      }
+      const way=[];for(let n=end;n;n=back.get(n))way.unshift([n.x,n.z]);
+      const path=[[truck.pose[0],truck.pose[2]],from.p,...way,to.p];
+      // Do not overshoot the last junction only to turn round.
+      if(path.length>4){const [a,b,c]=path.slice(-3);if((b[0]-a[0])*(c[0]-b[0])+(b[1]-a[1])*(c[1]-b[1])<-1)path.splice(-2,1);const [d,e,f]=path.slice(1,4);if((e[0]-d[0])*(f[0]-e[0])+(e[1]-d[1])*(f[1]-e[1])<-1)path.splice(2,1);}
+      Object.assign(truck,{path,travel:0,arrived:false,goal:[place.x,place.y||0,place.z]});
       return truck;
     }
     drive(truck,step){
@@ -301,7 +503,7 @@
       const a=actor.route[index],b=actor.route[(index+1)%actor.route.length],t=distance/actor.lengths[index];
       actor.pose[0]=a[0]+(b[0]-a[0])*t;actor.pose[2]=a[1]+(b[1]-a[1])*t;
       const heading=Math.atan2(b[0]-a[0],b[1]-a[1]);
-      actor.heading=actor.backwards?heading+Math.PI:heading;
+      actor.heading=actor.backwards?heading+Math.PI:heading;actor.pose[1]=actor.y;
       actor.progress=(actor.offset*actor.loop+actor.travel)%actor.loop;
     }
     update(clock,frozen=false) {
@@ -337,19 +539,25 @@
         actor.travel+=step*actor.speed*actor.pace*(actor.backwards?-1:1);
         this.place(actor);
       }
+      for(const a of this.actors)if(a.kind==='guest'){
+        // Frightened guests run back and forth across their roof corner.
+        a.panic=Math.max(0,a.panic-step*.16);const run=smoothstep(a.panic*2),w=this.time*3.2+a.phase;
+        a.pose[0]=a.home[0]+Math.sin(w)*3*run;a.pose[2]=a.home[2]+Math.cos(w*.8)*3*run;
+      }
       if(this.truck&&!this.truck.arrived)this.drive(this.truck,step);
+      if(this.heli&&step)this.hover(this.heli,step);
       for(const flock of this.flocks)flock.startle=Math.max(0,flock.startle-step*.085);
       for(const bird of this.actors)if(bird.kind==='bird'){
-        const {flock,index:i,phase}=bird,wild=smoothstep(flock.startle*1.4),turn=this.time*(.34+i*.012)*(i%2||!flock.gull?1:-1)+phase+wild*2;
-        const radius=flock.radius*(.7+i%4*.16)*(1+wild*2.4);
+        const {flock,index:i,phase}=bird,wild=smoothstep(flock.startle*1.4),turn=this.time*(flock.swarm?.3:.34+i*.012)*(i%2||!flock.gull?1:-1)+(flock.swarm?i*.11:phase)+wild*2;
+        const radius=flock.radius*(flock.swarm?.75+.35*Math.sin(this.time*.5+i*.24):.7+i%4*.16)*(1+wild*2.4);
         bird.pose[0]=flock.x+Math.cos(turn)*radius;bird.pose[2]=flock.z+Math.sin(turn)*radius*.8;
-        bird.pose[1]=flock.height+Math.sin(this.time*.7+phase)*5+i*2+wild*(55+i*9);
+        bird.pose[1]=flock.height+Math.sin(this.time*.7+phase)*(flock.swarm?11:5)+(flock.swarm?(i%7)*3:i*2)+wild*(55+i%9*9);
         const way=i%2||!flock.gull?1:-1;bird.heading=Math.atan2(-Math.sin(turn)*way,Math.cos(turn)*.8*way);
         bird.panic=wild;bird.flap=this.time*(9+i%3+wild*9)+phase;
       }
       return this.actors;
     }
   }
-  const api={daylight,explosionLight,streetLayout,coastline,weathers,hash,smoothstep,CameraRig,ImpactReplay,AmbientLife};
+  const api={daylight,explosionLight,streetLayout,coastline,weathers,hash,smoothstep,obstacle,eyeOf,clearPose,forecast,strain,breakLine,circuits,CameraRig,ImpactReplay,AmbientLife};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.GorillaView3D=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

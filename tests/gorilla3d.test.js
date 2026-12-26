@@ -71,8 +71,8 @@ test('Idle gestures blink occasionally, stay continuous, and dance lifts both fe
  const still=model.pose(2520,1,-1,true);assert.equal(still[0][1][1],0);assert.equal(still[9][4],1);
 });
 test('Gorilla light sources follow roof height and switch off when an actor dies',()=>{
- const {city,log}=lab.renderer();
+ const {city}=lab.renderer();
  city.setActorLights([{x:1,y:100,z:3,alive:true},{x:4,y:200,z:6,alive:false}],{windowRate:.2});
- assert.deepEqual(log.uniforms.uActorLight0.slice(0,3),[1,118,3]);assert.ok(log.uniforms.uActorLight0[3]>1);
- assert.deepEqual(log.uniforms.uActorLight1,[4,218,6,0]);
+ assert.deepEqual(city.globals.uActorLight0.slice(0,3),[1,118,3]);assert.ok(city.globals.uActorLight0[3]>1);
+ assert.deepEqual(city.globals.uActorLight1,[4,218,6,0]);
 });

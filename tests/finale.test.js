@@ -14,6 +14,13 @@ test('Skipping ends immediately and a restored finale only plays its remaining t
   restored.update(1.9); assert.equal(returns, 1);
   restored.update(.1); assert.equal(returns, 2);
 });
+test('A held finale waits for a decision and still draws after its twenty seconds', () => {
+  let returns = 0; const finale = new Finale(() => returns++, 0, true);
+  finale.update(60); assert.equal(returns, 0); assert.equal(finale.done, false);
+  const ctx = new Proxy({}, { get: () => () => {} });
+  assert.doesNotThrow(() => finale.draw(ctx, 1, false, () => {}));
+  finale.skip(); finale.skip(); assert.equal(returns, 1);
+});
 test('Finale draws the rider last on an integer pixel grid', () => {
   let translated, scaled, riderDrawn = false;
   const ctx = new Proxy({}, { get: (_, key) => (...args) => {

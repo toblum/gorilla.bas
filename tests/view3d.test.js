@@ -100,3 +100,11 @@ test('An explosion shakes the camera briefly and never for reduced motion',()=>{
  for(let t=16;t<2500;t+=16)rig.update(game,t);assert.deepEqual(rig.jolt(),[0,0,0]);
  rig.kick(1);rig.update(game,2600,true);assert.deepEqual(rig.jolt(),[0,0,0]);
 });
+
+test('A falling house is watched where it stands, whichever way it falls',()=>{
+ const {breakLine}=require('../view3d.js'),b={x:40,z:200,width:48,depth:56},game={buildings:[b]};
+ for(const dir of [{x:1,z:0},{x:-1,z:0},{x:0,z:1},{x:0,z:-1}]){
+  const edge=dir.x?(dir.x>0?88:40):(dir.z>0?256:200),q={building:0,dir,pivot:dir.x?{x:edge,y:24,z:-228}:{x:-64,y:24,z:edge}},p=breakLine(game,q);
+  assert.deepEqual(p,dir.x?{x:edge,y:24,z:228}:{x:64,y:24,z:edge});
+ }
+});

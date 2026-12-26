@@ -53,9 +53,25 @@ Jeder Push auf `main` löst über die vorhandene GitHub-App einen Build in Cooli
 
 Der Build benötigt Node.js 22 oder neuer und kopiert nur die einundzwanzig Spieldateien. Die Version aus `package.json` und die kurze Commit-ID erscheinen im Footer; `/version.json` enthält beide Werte maschinenlesbar. Dafür muss in Coolify unter **Advanced → Source commit availability** die Option **Available during build** gesetzt sein. Lokal lässt sich die Ausgabe mit `npm run build` erzeugen. Ohne Build bleibt der direkte Dateistart möglich.
 
+## Neu in Version 1.6: Jede Runde eine andere Aufgabe
+
+Dieser Abschnitt beschreibt den 3D-Modus und geht älteren Abschnitten vor. 2D und Classic spielen sich unverändert.
+
+- **Aufgabe je Runde:** Ein Turm in der Mitte, ein Hochhaus vor dem Ziel, ein Vordach darüber oder eine Lücke zwischen zwei Türmen. Zu Rundenbeginn steht oben links kurz, worauf es ankommt; danach öffnet ein Klick auf das Viertel (**?**) den Hinweis wieder.
+- **Viertel mit eigener Regel,** zum Beispiel Böen im Hafen: Der Kompass zeigt dort zusätzlich gestrichelt den Wind des nächsten Wurfs.
+- **Türme kippen** nach mehreren Treffern in dieselbe Stelle, zur beschädigten Seite, und können Nachbarn mitreißen. Wer darunter steht, verliert die Runde.
+- **Vier Bananen:** Normal (unbegrenzt), **Schwer** (Abrissbirne, riesiger Krater, kaum Wind), **Split** (teilt sich in drei, kleine Krater) und **Flummi** (prallt genau einmal ab). **B** wechselt, **1–4** wählt außerhalb der Zahlenfelder. Beim Auswählen erklärt eine Zeile die Sorte.
+- **Tastatur nach Mausklick:** Nach einem Klick auf Sorte, Kamera oder Schalter gehen Leertaste, Pfeile, Q/E, B und 1–4 direkt weiter.
+- **Halbe Schritte:** **Alt + Pfeil** (auch Alt + Q/E, Alt + Mausrad oder Alt beim Klick auf +/−) ändert um 0,5; Zahlenfelder nehmen Kommawerte an. Normale Schritte bleiben 1, mit Shift 5.
+- **Korrekturtipp** (mit Zielhilfe) nennt ein Hindernis beim Namen („Turm im Weg: steiler oder abreißen“) und berücksichtigt, wenn du zwischen schwerer und anderer Banane wechselst.
+- **Matchabschluss:** Das Finale zeigt die vollständige Statistik samt letztem Punkt, den entscheidenden Wurf und alle Auszeichnungen, etwa Scharfschütze, Abrissbirne, Kettenreaktion oder Um die Ecke. Es wartet auf eure Entscheidung: **Revanche** startet sofort mit denselben Einstellungen.
+- **Aufgeräumtes Spielfeld:** Uhrzeit, Zoom, Flugspur, Verfolger und Höhenprofil liegen unter **Ansicht**. Das Menü ist anfangs zu und merkt sich seinen Zustand.
+- **Tagesstadt:** Im Startdialog unter **Stadt** wählbar. Am selben Datum (Ortszeit des Geräts) spielen alle in denselben Städten. Jede Stadt hat einen **Stadt-Code**; er steht im Viertel-Hinweis, lässt sich kopieren und im Startdialog eingeben. Es gibt keine Rangliste und keine Übertragung ins Netz.
+- **Uhrzeit:** Der Regler verschiebt auch die Sonne. Wer hindurchwirft, lädt die Banane auf und reißt einen größeren Krater. Die Flugbahn bleibt gleich.
+
 ## Neu in Version 1.5: Die Stadt spielt mit
 
-Dieser Abschnitt beschreibt den 3D-Modus. 2D und Classic spielen sich unverändert. Wo ältere Abschnitte zu 3D abweichen, gilt dieser.
+Dieser Abschnitt beschreibt den 3D-Modus. 2D und Classic spielen sich unverändert. Wo ältere Abschnitte zu 3D abweichen, gilt dieser; neuere gehen vor.
 
 - **Jede Runde ein anderes Viertel:** Innenstadt, Hafen, Altstadt, Gartenstadt oder Industriegebiet, mit eigener Bebauung und eigenem Wetter. Das Wetter ist nur Optik. Startdächer und Abstand wechseln; meist steht ein Turm im Weg.
 - **Statik:** Unterhöhlte Türme stürzen ein. Ein Gorilla ohne Dach fällt; ab sechs Etagen verliert er die Runde, sonst spielt er tiefer weiter.
@@ -69,7 +85,7 @@ Dieser Abschnitt beschreibt den 3D-Modus. 2D und Classic spielen sich unverände
 - **Matchstatistik** nach jeder Runde: Würfe, bester Beinahetreffer, zerstörte Etagen.
 - **Klang:** Explosionen, Einstürze, Wasser, Gas und Kran klingen räumlich, dazu eine leise Umgebung aus Wind, Verkehr, Meer und Regen. **Ton aus** schaltet alles ab.
 - **Größeres Spielfeld:** Die Stadt füllt die Fensterhöhe, die Bedienleiste bleibt sichtbar. Auf dem Handy liegen Uhrzeit und Kamera unter **Ansicht**.
-- Der Uhrzeitregler ändert nur Licht und Himmel, nie den Flug. Die Physik rechnet in festen Schritten und läuft auch bei niedriger Bildrate in Echtzeit. Gespeicherte 3D-Matches älterer Versionen beginnen neu.
+- Der Uhrzeitregler ändert Licht, Himmel und den Sonnenstand, nie die Flugbahn. Die Physik rechnet in festen Schritten und läuft auch bei niedriger Bildrate in Echtzeit. Gespeicherte 3D-Matches älterer Versionen beginnen neu.
 
 `sky3d.js` zeichnet Himmel und Wetter, `effects3d.js` Einstürze, Rauch und Partikel. `tests/ui.test.js` prüft Rückmeldungen, Windanzeige, Statistik und Klänge.
 

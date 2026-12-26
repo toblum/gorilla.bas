@@ -1,4 +1,4 @@
-/* Sky dome, sea and rain. Presentation only: own small shaders, no textures from the network. */
+/* Sky dome, sea, rain and the baked surface textures. Presentation only: nothing comes from the network. */
 (function(root) {
   'use strict';
   const SIZE=256;
@@ -36,6 +36,54 @@
     }
     return baked;
   }
+  const tiles={};
+  const dice=(x,y)=>{const h=Math.sin(x*127.1+y*311.7+17.3)*43758.5453;return h-Math.floor(h);};
+  // Independent random bytes: one lookup replaces four hashes in the facade shader.
+  function diceTexture() {
+    if(tiles.dice)return tiles.dice;
+    const out=tiles.dice=new Uint8Array(64*64*4);
+    for(let i=0;i<out.length;i++)out[i]=Math.floor(dice(i%256,Math.floor(i/256)+3)*256);
+    return out;
+  }
+  /* Wall patterns, 32 units wide: R brick courses, G ashlar, B precast panels, A corrugated sheet.
+     The mean of every channel is about one half, so distant walls keep their colour. */
+  function wallTexture(size=256) {
+    if(tiles.wall)return tiles.wall;
+    const out=tiles.wall=new Uint8Array(size*size*4),unit=32/size,noise=noiseTexture();
+    for(let j=0;j<size;j++)for(let i=0;i<size;i++){
+      const x=(i+.5)*unit,y=(j+.5)*unit,o=(j*size+i)*4,n=noise[((j*3)%SIZE*SIZE+(i*3)%SIZE)*4+3]/255-.5;
+      const course=Math.floor(y/.8),bx=x/2+(course%2)*.5,brick=Math.floor(bx),mortar=y/.8-course<.17||bx-brick<.06;
+      const row=Math.floor(y/2),sx=x/4+(row%2)*.5,stone=Math.floor(sx),groove=y/2-row<.09||sx-stone<.03;
+      const px=x/8-Math.floor(x/8),py=y/8-Math.floor(y/8),joint=px<.03||px>.985||py<.035,rust=dice(Math.floor(x/8),Math.floor(y/8)+40);
+      out[o]=255*(mortar?.30:.50+(dice(brick%16,course%40)-.5)*.46+n*.25);
+      out[o+1]=255*(groove?.30:.54+(dice(stone%8,row+90)-.5)*.17+n*.30);
+      out[o+2]=255*(joint?.28:.53+(rust-.5)*.14+n*.22-(py>.9?.06:0));
+      out[o+3]=255*(.50+.30*Math.sin(x*Math.PI)*(y%8<.3?.2:1)-(y%8<.35?.22:0)+n*.24);
+    }
+    return out;
+  }
+  /* Horizontal surfaces, 64 units wide: R asphalt with cracks and patches, G paving slabs, B roof felt with seams
+     and gravel, A clay tiles. */
+  function floorTexture(size=256) {
+    if(tiles.floor)return tiles.floor;
+    const out=tiles.floor=new Uint8Array(size*size*4),unit=64/size,noise=noiseTexture();
+    const at=(x,y,c)=>noise[((y%SIZE)*SIZE+x%SIZE)*4+c]/255-.5;
+    const patches=[[6,11,9,5],[31,40,5,13],[47,8,11,4],[20,54,6,6],[52,30,4,10]];
+    for(let j=0;j<size;j++)for(let i=0;i<size;i++){
+      const x=(i+.5)*unit,y=(j+.5)*unit,o=(j*size+i)*4,n=at(i,j,3),wide=at(i,j,0),crack=Math.abs(at(i+90,j+30,0));
+      let road=.50+n*.36+wide*.20;if(crack<.006+Math.max(0,wide)*.012)road-=.20;
+      for(const [a,b,w,h] of patches)if(x>a&&x<a+w&&y>b&&y<b+h){const rim=x<a+.4||x>a+w-.4||y<b+.4||y>b+h-.4;road=rim?.30:.40+n*.3;}
+      const cover=Math.hypot(x-15,y-31);if(cover<1.1)road=cover>.8?.25:.62;
+      const sx=Math.floor(x/4),sy=Math.floor(y/4),seam=x%4<.24||y%4<.24,half=(sx+sy)%2&&x%2<.16;
+      const lane=x%8,fold=y%32<.4||Math.abs(lane-.2)<.24,patch=dice(Math.floor(x/8),Math.floor(y/16)+9);
+      const course=Math.floor(y/1.6),tx=x/1.28+(course%2)*.5,tile=Math.floor(tx),shade=y/1.6-course;
+      out[o]=255*Math.max(.12,road);
+      out[o+1]=255*(seam||half?.33:.54+(dice(sx,sy+60)-.5)*.17+n*.26+wide*.14);
+      out[o+2]=255*(fold?.36:.53+(patch-.5)*.13+n*.46+wide*.22);
+      out[o+3]=255*(.33+.30*shade+(dice(tile%50,course)-.5)*.20-(tx-tile<.1?.12:0)+n*.14);
+    }
+    return out;
+  }
   // Shared by city and sea so that reflections agree with the real sky.
   const skyFunction=`
     vec3 skyColor(vec3 d){
@@ -50,13 +98,16 @@
   class Sky {
     constructor(gl,compile) {
       this.gl=gl;
-      this.noise=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,this.noise);
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,SIZE,SIZE,0,gl.RGBA,gl.UNSIGNED_BYTE,noiseTexture());
-      gl.generateMipmap(gl.TEXTURE_2D);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-      this.dome=compile(`
+      const texture=(size,data,sharp=false)=>{
+        const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,size,size,0,gl.RGBA,gl.UNSIGNED_BYTE,data);if(!sharp)gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,sharp?gl.NEAREST:gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,sharp?gl.NEAREST:gl.LINEAR);return t;
+      };
+      this.noise=texture(SIZE,noiseTexture());this.wall=texture(256,wallTexture());this.floor=texture(256,floorTexture());this.dice=texture(64,diceTexture(),true);
+      // Stars and moon exist in a second program, so daytime skies stay cheap.
+      this.domes=[false,true].map(night=>compile(`
         attribute vec2 aCorner;uniform vec3 uRight,uUp,uForward;varying vec3 vDir;
         void main(){vDir=uForward+uRight*aCorner.x+uUp*aCorner.y;gl_Position=vec4(aCorner,.99999,1.0);}`,`
+        ${night?'#define NIGHT':''}
         precision highp float;
         uniform vec3 uFog,uSky,uSun,uHalo,uGlow,uMoon,uCloudLight,uCloudShade;uniform float uTime,uCloud,uNight,uMoonlight;uniform sampler2D uNoise;
         varying vec3 vDir;
@@ -65,7 +116,8 @@
         void main(){
           vec3 d=normalize(vDir);vec3 c=d.y<.004?hazeColor(-d):skyColor(d);
           float up=max(0.0,d.y);
-          if(uNight>.02&&d.y>0.0){
+          #ifdef NIGHT
+          if(d.y>0.0){
             // Two directions on a cube-like grid keep the stars evenly spread and round.
             vec2 g=vec2(atan(d.x,d.z)*52.0,d.y*46.0),id=floor(g),f=fract(g)-.5;
             float h=hash(id);vec2 offset=vec2(hash(id+7.0),hash(id+19.0))*.6-.3;
@@ -80,6 +132,7 @@
             c=mix(c,moon,smoothstep(1.0,.93,r)*step(0.0,m)*uMoonlight);
             c+=vec3(.32,.38,.55)*pow(max(0.0,m),90.0)*.32*uMoonlight;
           }
+          #endif
           if(d.y>.004){
             // Flat cloud deck in perspective, with a second, slower veil above it.
             vec2 p=d.xz/(d.y+.16);
@@ -98,7 +151,7 @@
             c=mix(c,cloud,body*fade*mix(.9,.97,uCloud));
           }
           gl_FragColor=vec4(c,1.0);
-        }`,['aCorner']);
+        }`,['aCorner']));
       this.quad=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,this.quad);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
       this.sea=compile(`
         attribute vec4 aWater;uniform mat4 uMatrix,uLightMatrix;varying vec3 vWorld;varying float vShore;varying vec3 vShadow;
@@ -162,7 +215,7 @@
       this.rainBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,this.rainBuffer);gl.bufferData(gl.ARRAY_BUFFER,rain,gl.STATIC_DRAW);
     }
     // Rows follow the shoreline, so foam and shallows hug the curved beach.
-    buildSea(shore,ponds=[]) {
+    buildSea(shore,ponds=[],basins=[]) {
       const steps=[-40,-14,0,12,28,55,100,180,330,620,1200,2400,5200],data=[],columns=[];
       for(let x=-5600;x<5600;)columns.push(x),x+=Math.abs(x)<1500?28:Math.abs(x)<2600?90:400;
       columns.push(5600);
@@ -175,6 +228,7 @@
         const at=(q,k)=>{const a=k*Math.PI/12;return [p.x+Math.cos(a)*p.rx*q,p.y,p.z+Math.sin(a)*p.rz*q,86+(1-q)*30];};
         data.push(...at(r,i),...at(s,i),...at(s,i+1),...at(r,i),...at(s,i+1),...at(r,i+1));
       }
+      for(const w of basins)for(const [a,b,c,d] of [[w.x0,w.z0,w.x1,w.z1]])data.push(a,-2,b,90, a,-2,d,90, c,-2,d,90, a,-2,b,90, c,-2,d,90, c,-2,b,90);
       const gl=this.gl;gl.bindBuffer(gl.ARRAY_BUFFER,this.seaBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
       this.seaCount=data.length/4;return this.seaCount;
     }
@@ -195,7 +249,7 @@
       return u;
     }
     drawDome(view) {
-      const gl=this.gl,u=this.common(this.dome,view),l=view.light,tan=Math.tan(Math.PI/8);
+      const gl=this.gl,l=view.light,u=this.common(this.domes[l.night*(1-l.weather.grey)>.02?1:0],view),tan=Math.tan(Math.PI/8);
       gl.uniform3fv(u.uRight,view.right.map(v=>v*tan*view.aspect));gl.uniform3fv(u.uUp,view.up.map(v=>v*tan));gl.uniform3fv(u.uForward,view.forward);
       gl.uniform3fv(u.uMoon,l.direction);gl.uniform1f(u.uMoonlight,l.moonlight*(1-l.weather.grey));gl.uniform1f(u.uNight,l.night*(1-l.weather.grey));
       gl.uniform1f(u.uCloud,l.weather.cloud);gl.uniform3fv(u.uCloudLight,view.palette.cloudLight);gl.uniform3fv(u.uCloudShade,view.palette.cloudShade);
@@ -223,6 +277,6 @@
       gl.depthMask(false);gl.drawArrays(gl.LINES,0,this.drops*2);gl.depthMask(true);
     }
   }
-  const api={Sky,noiseTexture,skyFunction};
+  const api={Sky,noiseTexture,diceTexture,wallTexture,floorTexture,skyFunction};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.GorillaSky3D=api;
 })(typeof window!=='undefined'?window:globalThis);

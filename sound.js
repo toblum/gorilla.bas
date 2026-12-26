@@ -30,6 +30,12 @@
     watertank: { tones: [[210, 70, .12]], noise: [['bandpass', 700, 2600, .3, .22], ['bandpass', 1900, 420, 1.1, .2, .16]] },
     splash: { tones: [[320, 120, .1]], noise: [['bandpass', 1400, 500, .55, .24]] },
     collapse: { tones: [[58, 20, .5], [36, 15, .6]], noise: [['lowpass', 420, 90, 1.9, .5], ['bandpass', 1500, 320, 1.1, .13, .1]] },
+    // A whole tower: groaning steel, a long roll and the ground answering late.
+    topple: { tones: [[128, 88, .5], [92, 60, .5], [46, 20, 1.3]], noise: [['bandpass', 520, 210, 1.1, .12], ['lowpass', 190, 60, 3.8, .55, .25], ['lowpass', 900, 70, 1.7, .4, 2.2]] },
+    crash: { tones: [[84, 18, .5], [44, 14, .6]], noise: [['lowpass', 1500, 60, 1.4, .5], ['bandpass', 2600, 500, .7, .12, .1]] },
+    creak: { tones: [[148, 171, .34], [163, 118, .26], [196, 131, .42]], noise: [['bandpass', 900, 380, .9, .05]], volume: .017 },
+    bounce: { tones: [[190, 520, .09], [520, 300, .12]], noise: [['bandpass', 1200, 500, .1, .1]] },
+    push: { tones: [[240, 90, .3]], noise: [['bandpass', 500, 2400, .45, .28]] },
     crane: { tones: [[330, 190, .28], [250, 120, .34], [70, 24, .3]], noise: [['bandpass', 1100, 260, .7, .2, .55]] },
     crate: { tones: [[523, 523, .07], [659, 659, .07], [784, 1047, .18]], noise: [['bandpass', 2400, 900, .12, .13]] },
     airship: { tones: [[784, 392, .16], [523, 131, .5]], noise: [['bandpass', 2600, 300, 1, .2]] },

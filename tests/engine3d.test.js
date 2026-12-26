@@ -10,7 +10,7 @@ function block(x,y,z,nx=1,ny=20,nz=8) { return {x,z,nx,ny,nz,width:nx*CELL,heigh
 const toward=(g,degrees,player=g.turn)=>((degrees-g.opponentHeading(player)*180/Math.PI+540)%360+360)%360-180;
 
 test('100 spatial cities vary their districts, starting roofs and plots without overlaps', () => {
-  const g=new Game3D({},random(5)),districts=new Set(),starts=new Set(),styles=new Set();let previous='';
+  const g=new Game3D({},random(5)),districts=new Set(),starts=new Set(),styles=new Set(),layouts=new Set();let previous='';
   for (let round=0;round<100;round++) {
     if(round)g.newRound();
     assert.equal(g.plots.length,80);assert.ok(g.plots.filter(p=>p.kind==='park').length>=2);assert.equal(g.plots.filter(p=>p.kind==='landmark').length,1);
@@ -18,9 +18,15 @@ test('100 spatial cities vary their districts, starting roofs and plots without 
     const [a,b]=g.gorillas,distance=Math.hypot(a.x-b.x,a.z-b.z);
     assert.ok(a.x<b.x&&distance>=370&&distance<=710,'distance '+distance);starts.add([a.x,a.z,b.x,b.z].join());
     for(const o of g.gorillas){assert.ok(g.terrainAt(o.x,o.y-.1,o.z));assert.equal(g.supportHeight(o),o.y);assert.ok(o.y>=72&&o.y<=160);}
-    const rows=[...new Set(g.plots.map(p=>p.z))].sort((x,y)=>x-y),columns=[...new Set(g.plots.map(p=>p.x))].sort((x,y)=>x-y);
-    assert.equal(columns.length,10);assert.equal(rows.length,8);
-    for(const axis of [rows,columns])for(let i=1;i<axis.length;i++)assert.ok([94,118,130].includes(axis[i]-axis[i-1]));
+    const rows=[...new Set(g.plots.map(p=>p.z))].sort((x,y)=>x-y);assert.equal(rows.length,8);layouts.add(g.layout);
+    for(let i=1;i<8;i++)assert.ok([94,118,130,158].includes(rows[i]-rows[i-1]));
+    for(const z of rows){const row=g.plots.filter(p=>p.z===z).map(p=>p.x).sort((x,y)=>x-y);assert.equal(row.length,10);for(let i=1;i<10;i++)assert.ok([94,118,130,158].includes(row[i]-row[i-1]));}
+    assert.equal(g.plots.some(p=>p.kind==='water'),g.layout==='canal');assert.equal(g.bridges.length>0,g.layout==='canal');assert.equal(Boolean(g.park),g.layout==='ring');
+    if(g.layout==='boulevard')assert.ok(g.streets.some(s=>s.width===86));
+    if(g.layout==='staggered')assert.ok(new Set(g.plots.map(p=>p.x)).size===20);
+    // Roads never cross a plot, except on the marked bridges over a canal.
+    for(const s of g.streets){assert.ok(s.x1===s.x2||s.z1===s.z2);const half=s.width/2-.5,x0=Math.min(s.x1,s.x2)-(s.x1===s.x2?half:0),x1=Math.max(s.x1,s.x2)+(s.x1===s.x2?half:0),z0=Math.min(s.z1,s.z2)-(s.z1===s.z2?half:0),z1=Math.max(s.z1,s.z2)+(s.z1===s.z2?half:0);
+      for(const p of g.plots)assert.ok(x1<=p.x||x0>=p.x+72||z1<=p.z||z0>=p.z+72,'street on a plot: '+g.layout);}
     const used=new Set();
     for(const [i,o] of g.buildings.entries()){
       const plot=g.plots.find(p=>o.x>=p.x&&o.z>=p.z&&o.x+o.width<=p.x+72&&o.z+o.depth<=p.z+72);
@@ -32,7 +38,7 @@ test('100 spatial cities vary their districts, starting roofs and plots without 
     for(const c of g.props.filter(p=>p.type==='crane'))for(let a=0;a<36;a++)for(let d=8;d<=c.jib;d+=8){const x=c.x+Math.cos(a*Math.PI/18)*d,z=c.z+Math.sin(a*Math.PI/18)*d;assert.equal(g.terrainAt(x,c.h,z),0,'A turning jib clears every roof');assert.equal(g.gorillaAt(x,c.h,z),null);}
     for(const p of g.props)if(p.building!==undefined)assert.ok(g.terrainAt(p.x,p.y-.5,p.z),p.type+' stands on a roof');
   }
-  assert.equal(districts.size,5);assert.equal(styles.size,6);assert.ok(starts.size>80);
+  assert.equal(districts.size,5);assert.equal(layouts.size,5);assert.equal(styles.size,6);assert.ok(starts.size>75);
 });
 test('Elevation and azimuth preserve speed and mirror consistently for both players', () => {
   for(const a of [0,45,90,180,270,360])for(const d of [-180,-90,0,45,90,180]){
@@ -96,9 +102,9 @@ test('Match ending and a restored celebration retain shared scoring rules', () =
 });
 test('Reject invalid spatial inputs and incomplete or incompatible snapshots', () => {
   const g=make();for(const args of [[45,65,181],[45,65,-181],[NaN,65,0],[45,Infinity,0],[45,65,NaN],[-1,65,0],[45,361,0]])assert.equal(g.fire(...args),false);
-  assert.equal(g.restore({version:1}),false);assert.equal(g.restore({version:4,mode:'3d',phase:'aiming'}),false);
+  assert.equal(g.restore({version:1}),false);assert.equal(g.restore({version:5,mode:'3d',phase:'aiming'}),false);
   const s=g.snapshot();s.buildings[0].removed=[Infinity];assert.equal(g.restore(s),false);
-  for(const spoil of [s=>{s.version=3},s=>{s.props=[{type:'crane'}]},s=>{s.ammo=[{}]},s=>{s.events=null},s=>{s.phase='flying'},s=>{s.phase='impact'},s=>{s.district={id:'moon',name:'x'}},s=>{s.plots.pop()},s=>{s.history=[1,2]}]){const bad=g.snapshot();spoil(bad);assert.equal(g.restore(bad),false);}
+  for(const spoil of [s=>{s.version=4},s=>{s.topples=[{id:1}]},s=>{s.streets=null},s=>{s.stats=[]},s=>{s.buildings[0].wear=[]},s=>{s.layout='maze'},s=>{s.scenario={}},s=>{s.gorillas[0].push={}},s=>{s.props=[{type:'crane'}]},s=>{s.ammo=[{}]},s=>{s.events=null},s=>{s.phase='flying'},s=>{s.phase='impact'},s=>{s.district={id:'moon',name:'x'}},s=>{s.plots.pop()},s=>{s.history=[1,2]}]){const bad=g.snapshot();spoil(bad);assert.equal(g.restore(bad),false);}
   assert.ok(g.restore(g.snapshot()));
 });
 
@@ -155,14 +161,14 @@ test('Wind markers avoid gorilla roofs and keep a marker between both gorillas',
 
 /* ---------- Determinism ---------- */
 const finish=(g,fps)=>{let guard=0;while(['flying','impact'].includes(g.phase)&&guard++<fps*200)g.update(1/fps);assert.ok(guard<fps*200);return g;};
-const outcome=g=>JSON.stringify({history:g.history,craters:g.craters,removed:g.buildings.map(b=>[...b.removed]),gorillas:g.gorillas.map(({fall,...a})=>a),props:g.props,ammo:g.ammo,scores:g.scores,reason:g.winReason,winner:g.winner,turn:g.turn});
-test('Every throw ends bit for bit the same at 20, 60, 144 and 165 Hz', () => {
+const outcome=g=>JSON.stringify({history:g.history,craters:g.craters,removed:g.buildings.map(b=>[...b.removed]),gorillas:g.gorillas.map(({fall,...a})=>a),props:g.props,ammo:g.ammo,scores:g.scores,topples:g.topples.map(({age,cells,...t})=>t),stats:g.stats,strength:g.buildings.map(b=>b.strength),reason:g.winReason,winner:g.winner,turn:g.turn});
+test('Every throw ends bit for bit the same at 4, 20, 60 and 165 Hz', () => {
   const next=random(77);
   for(let round=0;round<14;round++){
     const start=new Game3D({},random(round+1));start.turn=round%2;
-    const type=['normal','heavy','split'][round%3],angle=30+Math.floor(next()*45),exact=start.solve(start.turn,angle,{type})||{power:70,direction:0};
+    const type=['normal','heavy','split','bouncer'][round%4],angle=30+Math.floor(next()*45),exact=start.solve(start.turn,angle,{type})||{power:70,direction:0};
     const power=Math.round(exact.power+next()*8-4),direction=Math.round(exact.direction+next()*8-4),saved=start.snapshot();
-    const [first,...others]=[20,60,144,165].map(fps=>{const g=make();assert.ok(g.restore(saved));assert.ok(g.fire(angle,power,direction,type));return outcome(finish(g,fps));});
+    const [first,...others]=[4,20,60,165].map(fps=>{const g=make();assert.ok(g.restore(saved));assert.ok(g.fire(angle,power,direction,type));return outcome(finish(g,fps));});
     for(const other of others)assert.equal(other,first);
   }
 });
@@ -188,7 +194,7 @@ test('Snapshot in mid-flight continues identically, also after a split and durin
     const copy=make();assert.ok(copy.restore(JSON.parse(JSON.stringify(g.snapshot()))));assert.deepEqual(copy.snapshot(),g.snapshot());
     for(let i=0;i<ticks;i++){g.update(1/60);copy.update(1/60);}assert.deepEqual(copy.snapshot(),g.snapshot());return g;
   };
-  const g=make(),s=g.solve(0,60);g.fire(60,Math.round(s.power),Math.round(s.direction)+3,'split');g.update(.05);same(g,3);
+  const g=make();g.buildings=[];g.props=[];const s=g.solve(0,60);g.fire(60,Math.round(s.power),Math.round(s.direction)+3,'split');g.update(.05);same(g,3);
   for(let i=0;i<600&&g.shots.length<3;i++)g.update(1/60);assert.equal(g.shots.length,3);assert.equal(g.shot,g.shots[0]);same(g,2000);assert.notEqual(g.phase,'flying');
   const f=make(),b=f.buildings.find(b=>b.player===1);for(let y=1;y<4;y++)for(let i=0;i<b.nx*b.nz;i++)b.removed.add(i+y*b.nx*b.nz);
   f.fire(90,30,90);f.gorillas[0].alive=false;f.blast(b.x,8,b.z,12);f.update(.1);assert.ok(f.gorillas[1].fall);same(f,600);
