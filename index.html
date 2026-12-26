@@ -7,25 +7,25 @@
   <meta name="description" content="Zwei Gorillas, eine Skyline und explosive Bananen. Der lokale Retro-Klassiker für zwei – direkt im Browser.">
   <title>GORILLAS — Das Duell über den Dächern</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=1.9.0">
-  <link rel="stylesheet" href="start-dialog.css?v=1.9.0">
-  <script src="engine.js?v=1.9.0" defer></script>
-  <script src="engine3d.js?v=1.9.0" defer></script>
-  <script src="view3d.js?v=1.9.0" defer></script>
-  <script src="gorilla3d.js?v=1.9.0" defer></script>
-  <script src="sky3d.js?v=1.9.0" defer></script>
-  <script src="effects3d.js?v=1.9.0" defer></script>
-  <script src="city3d.js?v=1.9.0" defer></script>
-  <script src="sound.js?v=1.9.0" defer></script>
-  <script src="visuals.js?v=1.9.0" defer></script>
-  <script src="scenery.js?v=1.9.0" defer></script>
-  <script src="finale.js?v=1.9.0" defer></script>
-  <script src="classic-font.js?v=1.9.0" defer></script>
-  <script src="classic.js?v=1.9.0" defer></script>
-  <script src="classic-sound.js?v=1.9.0" defer></script>
-  <script src="classic-ui.js?v=1.9.0" defer></script>
-  <script src="welcome.js?v=1.9.0" defer></script>
-  <script src="game.js?v=1.9.0" defer></script>
+  <link rel="stylesheet" href="style.css?v=1.9.1">
+  <link rel="stylesheet" href="start-dialog.css?v=1.9.1">
+  <script src="engine.js?v=1.9.1" defer></script>
+  <script src="engine3d.js?v=1.9.1" defer></script>
+  <script src="view3d.js?v=1.9.1" defer></script>
+  <script src="gorilla3d.js?v=1.9.1" defer></script>
+  <script src="sky3d.js?v=1.9.1" defer></script>
+  <script src="effects3d.js?v=1.9.1" defer></script>
+  <script src="city3d.js?v=1.9.1" defer></script>
+  <script src="sound.js?v=1.9.1" defer></script>
+  <script src="visuals.js?v=1.9.1" defer></script>
+  <script src="scenery.js?v=1.9.1" defer></script>
+  <script src="finale.js?v=1.9.1" defer></script>
+  <script src="classic-font.js?v=1.9.1" defer></script>
+  <script src="classic.js?v=1.9.1" defer></script>
+  <script src="classic-sound.js?v=1.9.1" defer></script>
+  <script src="classic-ui.js?v=1.9.1" defer></script>
+  <script src="welcome.js?v=1.9.1" defer></script>
+  <script src="game.js?v=1.9.1" defer></script>
 </head>
 <body>
   <main class="page">
@@ -50,7 +50,7 @@
         <div class="view-tools" id="view-tools" hidden>
           <div class="view-buttons"><button type="button" id="view-toggle" aria-expanded="false" aria-controls="view-panel">Ansicht <span aria-hidden="true">▾</span></button><button type="button" id="camera-overview" title="Kamera zurücksetzen">Übersicht</button><button type="button" id="camera-player" title="Blick vom aktiven Gorilla über die Stadt">Am Wurf</button></div>
           <div class="view-panel" id="view-panel" hidden>
-          <label class="daylight-control" for="daylight-time" title="Verschiebt auch die Sonne. Wer hindurchwirft, lädt die Banane auf."><span>UHRZEIT <output id="daylight-label" for="daylight-time">12:00</output></span><input id="daylight-time" type="range" min="0" max="1435" step="5" value="720" aria-label="Uhrzeit und Beleuchtung"></label>
+          <label class="daylight-control" for="daylight-time" title="Verschiebt auch die Sonne. Wer bei klarem Himmel hindurchwirft, lädt die Banane auf."><span>UHRZEIT <output id="daylight-label" for="daylight-time">12:00</output></span><input id="daylight-time" type="range" min="0" max="1435" step="5" value="720" aria-label="Uhrzeit und Beleuchtung"></label>
           <span class="view-status" id="view-status">3D · LINKS DREHEN · RECHTS VERSCHIEBEN</span>
           <div class="view-buttons"><button type="button" id="trace-toggle" aria-pressed="true" title="Letzte eigene Flugbahn als Punktspur zeigen">Flugspur</button><button type="button" id="follow-toggle" aria-pressed="true" title="Die Kamera begleitet die fliegende Banane">Verfolger</button><button type="button" id="profile-toggle" aria-pressed="true" title="Schnitt durch die Stadt entlang der Wurflinie">Höhenprofil</button><button type="button" id="cards-toggle" title="Plan und Profil: von selbst einklappen, immer zeigen oder ausblenden">Karten: auto</button><button type="button" id="camera-in" aria-label="Kamera vergrößern">+</button><button type="button" id="camera-out" aria-label="Kamera verkleinern">−</button></div>
           </div>
@@ -106,7 +106,7 @@
       <span><b>02 Werfen</b>Gebäude nehmen Bananen persönlich.</span>
       <span><b>03 Punkte</b>Wer zuerst das Ziel erreicht, fliegt zum Mond.</span>
     </section>
-    <footer><span>EINE HOMMAGE AN QBASIC GORILLAS · 1990</span><a href="https://github.com/pmachapman/basic-samples/blob/master/QBASIC/GORILLA.BAS" target="_blank" rel="noopener noreferrer">Das Original <span aria-hidden="true">↗</span></a><span id="build-version">VERSION 1.9.0 · lokal</span></footer>
+    <footer><span>EINE HOMMAGE AN QBASIC GORILLAS · 1990</span><a href="https://github.com/pmachapman/basic-samples/blob/master/QBASIC/GORILLA.BAS" target="_blank" rel="noopener noreferrer">Das Original <span aria-hidden="true">↗</span></a><span id="build-version">VERSION 1.9.1 · lokal</span></footer>
   </main>
   <dialog id="settings" aria-labelledby="settings-title">
     <div class="welcome-scene"><span class="welcome-kicker">GORILLAS / EST. 1990</span><h2 id="welcome-title">Eine Skyline.<br>Euer Duell.</h2><canvas id="welcome-art" width="400" height="230" aria-hidden="true"></canvas><canvas id="welcome-3d" width="400" height="230" aria-hidden="true" hidden></canvas><span class="welcome-caption" id="welcome-caption">2D · WINKEL + STÄRKE</span></div>

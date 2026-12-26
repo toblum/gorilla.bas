@@ -108,7 +108,7 @@ Dieser Abschnitt beschreibt den 3D-Modus und geht älteren Abschnitten vor. 2D u
 - **Matchabschluss:** Das Finale zeigt die vollständige Statistik samt letztem Punkt, den entscheidenden Wurf und alle Auszeichnungen, etwa Scharfschütze, Abrissbirne, Kettenreaktion oder Um die Ecke. Es wartet auf eure Entscheidung: **Revanche** startet sofort mit denselben Einstellungen.
 - **Aufgeräumtes Spielfeld:** Uhrzeit, Zoom, Flugspur, Verfolger und Höhenprofil liegen unter **Ansicht**. Das Menü ist anfangs zu und merkt sich seinen Zustand.
 - **Tagesstadt:** Im Startdialog unter **Stadt** wählbar. Am selben Datum (Ortszeit des Geräts) spielen alle in denselben Städten. Jede Stadt hat einen **Stadt-Code**; er steht im Viertel-Hinweis, lässt sich kopieren und im Startdialog eingeben. Es gibt keine Rangliste und keine Übertragung ins Netz.
-- **Uhrzeit:** Der Regler verschiebt auch die Sonne. Wer hindurchwirft, lädt die Banane auf und reißt einen größeren Krater. Die Flugbahn bleibt gleich.
+- **Uhrzeit:** Der Regler verschiebt auch die Sonne. Wer bei klarem Himmel hindurchwirft, lädt die Banane auf und reißt einen größeren Krater. Die Flugbahn bleibt gleich.
 
 ## Neu in Version 1.5: Die Stadt spielt mit
 

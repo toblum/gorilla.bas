@@ -13,6 +13,8 @@
   // SHAKY: below this strength a house counts as clearly damaged.
   const JUMP = { from: 60, to: 170, height: 64 }, BIG = 2, RUINS = .72, MAX_ARC = 90, SHAKY = .6;
   const LANDSCAPES = ['coast', 'mountains', 'river', 'island', 'plains'];
+  // Width of the water in front of the city where the scenery has a far bank, up to its outermost bend.
+  const FAR_BANK = { river: 280, mountains: 708, plains: 968 };
   // SPLINTER: how much the side pieces of a split banana rattle a house, compared with an equal crater.
   // ARMS: half width of a gorilla for a banana; the small pieces of a split one, and throws while dazed, have to hit better.
   const ARMS = 16, PIECE = 10, BODY = 9, FAN = 1.4, SPLINTER = .5, RESTITUTION = .65, WALL = .8, GRAZE = .1, WET = .6, SKIP = .5, MAX_CHAIN = 4;
@@ -599,7 +601,8 @@
       if (type !== 'normal') this.ammo[player][type]--;
       this.throws[player]++; this.turns[player]++; this.practice[player]++; this.stats[player].throws++; this.lastShots[player] = { angle, power, direction, type }; this.sunHit = false;
       const g = this.gorillas[player], o = this.gorillas[1 - player], s = this.launch(player, angle, power, direction, type), sun = sunPosition(this);
-      s.sun = { x: sun.x, y: sun.y, z: sun.z, radius: sun.radius };
+      // Behind clouds the disc is not drawn, so it cannot be hit either.
+      s.sun = { x: sun.x, y: sun.y, z: sun.z, radius: this.weather === 'clear' ? sun.radius : 0 };
       this.aim = { player, angle, power, direction, type, x: o.x, y: o.y + 14, z: o.z, heading: this.opponentHeading(player), best: null, wind: { x: this.wind, z: this.windZ }, homes: [this.homeOf(player), this.homeOf(1 - player)] };
       this.shot = s; this.shots = [s]; this.impacts = []; this.landed = []; this.accumulator = 0;
       this.phase = 'flying'; this.lastEvent = 'throw'; this.emit('throw', s.x, s.y, s.z, { player, banana: type });
@@ -790,7 +793,7 @@
       const b = this.terrainAt(x, y, z);
       if (b) return { type: 'building', building: b - 1, x, y, z };
       if (y > 0) return null;
-      const wet = z > cityBounds(this).shore + 44 || this.layout === 'canal' && this.plots.some(p => p.kind === 'water' && x >= p.x && x <= p.x + LOT && z >= p.z && z <= p.z + LOT);
+      const shore = cityBounds(this).shore + 44, wet = z > shore && z < shore + (FAR_BANK[this.landscape] ?? Infinity) || this.layout === 'canal' && this.plots.some(p => p.kind === 'water' && x >= p.x && x <= p.x + LOT && z >= p.z && z <= p.z + LOT);
       if (!wet) return { type: 'ground', x, y, z };
       return y <= -2 ? { type: 'water', x, y, z } : null;
     }
@@ -805,7 +808,7 @@
       if (this.buildings.some(b => { const i = Math.floor((x - b.x) / CELL) + b.nx * Math.floor((z - b.z) / CELL); return within(b, b.width - .01, b.depth - .01) && b.removed.has(i) && !b.removed0.includes(i); })) return { ground: 'rubble' };
       if (this.topples.some(t => { const u = (x - t.pivot.x) * t.dir.x + (z - t.pivot.z) * t.dir.z, v = Math.abs((x - t.pivot.x) * t.dir.z + (z - t.pivot.z) * t.dir.x); return t.landed && t.angle > 1.5 && u >= 0 && u <= t.height && v <= t.width / 2; })) return { ground: 'rubble' };
       const kind = this.plots.find(p => within(p, LOT, LOT))?.kind, green = kind === 'park' || !kind && (this.park && within(this.park, this.park.width, this.park.depth) || x < left || x > right || z < back || z > front && z < shore);
-      return { ground: green ? 'grass' : kind === 'plaza' || kind === 'yard' ? 'plaza' : z >= shore ? 'beach' : 'street' };
+      return { ground: green ? 'grass' : kind === 'plaza' || kind === 'yard' ? 'plaza' : z >= shore + 44 + (FAR_BANK[this.landscape] ?? Infinity) ? 'grass' : z >= shore ? 'beach' : 'street' };
     }
     collisionAt(x, y, z) { return this.gorillaAt(x, y, z) || this.propAt(x, y, z) || this.surfaceAt(x, y, z); }
     /* Moves one banana by exactly one tick. Returns null, {type:'out'} or the hit. Real throws and

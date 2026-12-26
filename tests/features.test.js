@@ -67,7 +67,7 @@ test('Sky traffic has weighted rarity, faster UFOs, and quiet gaps', () => {
 });
 
 /* ---------- 3D city ---------- */
-const { Game3D, propDistance, windsockSites, pointAt, occupied, LANDSCAPES, DISTRICTS } = require('../engine3d.js');
+const { Game3D, propDistance, windsockSites, pointAt, occupied, LANDSCAPES, DISTRICTS, cityBounds } = require('../engine3d.js');
 const city = (seed = 42, options = {}) => new Game3D(options, seedRandom(seed));
 const settle = (g, step = .05) => { for (let i = 0; i < 6000 && ['flying', 'impact'].includes(g.phase); i++) g.update(step); return g; };
 const slab = (x, z, nx, ny, nz, extra = {}) => ({ x, z, nx, ny, nz, width: nx * 8, height: ny * 8, depth: nz * 8, color: 0, seed: 1, style: 'office', removed0: [], removed: new Set(), wear: Array(ny).fill(0), lean: { x: 0, z: 0 }, strength: 1, weak: null, ...extra });
@@ -479,4 +479,14 @@ test('3D: the preview matches the real flight and shows bounce and spread', () =
   assert.ok(plain.path.length <= 16 && plain.path.every(p => p.x < plain.apex.x)); assert.ok(plain.apex.y > 150); assert.equal(plain.bounce, undefined);
   const real = arena(); real.turns = [5, 6]; real.fire(55, power, 2); settle(real); assert.deepEqual([plain.first.x, plain.first.z, plain.first.kind], [real.history[0].impact.x, real.history[0].impact.z, real.impact.hit || real.impact.ground].map(v => typeof v === 'number' ? Math.round(v * 10) / 10 : v));
   assert.ok(hop.bounce.angle > 60 && hop.bounce.to.kind); assert.equal(fan.fan.length, 3); assert.ok(fan.spread > 4 && fan.spread < 40); assert.equal(g.preview(0, 55, 0, 0), null);
+});
+
+test('Clouds hide the sun from bananas as well; the far bank of a river is dry land', () => {
+  const g = new Game3D({ seed: 'B114' }, () => .5), shore = cityBounds(g).shore + 44;
+  assert.equal(g.landscape, 'river');
+  assert.equal(g.surfaceAt(0, -3, shore + 100).type, 'water');
+  assert.equal(g.surfaceAt(0, -3, 911).type, 'ground'); assert.equal(g.place({ type: 'ground', x: 0, y: 0, z: 911 }).ground, 'grass');
+  for (const [weather, open] of [['clear', true], ['cloudy', false], ['rain', false], ['fog', false]]) {
+    const c = new Game3D({ seed: 'B105' }, () => .5); c.weather = weather; c.fire(45, 60, 0); assert.equal(c.shot.sun.radius > 0, open, weather);
+  }
 });

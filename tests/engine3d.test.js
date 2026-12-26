@@ -82,7 +82,7 @@ test('Misses leave the city and alternate once; ground contact ends a shot', () 
   const miss=make();clear(miss);miss.fire(30,360,toward(miss,-90));run(miss);assert.equal(miss.lastEvent,'miss');assert.equal(miss.phase,'aiming');assert.equal(miss.turn,1);assert.deepEqual(miss.scores,[0,0]);
 });
 test('The sun charges in 3D space without changing velocity and increases crater size', () => {
-  const g=make();clear(g);g.dayHour=12;g.gorillas[0]={x:sunPosition(g).x,y:sunPosition(g).y-65,z:sunPosition(g).z,alive:true};g.fire(90,40,0);
+  const g=make();clear(g);g.weather='clear';g.dayHour=12;g.gorillas[0]={x:sunPosition(g).x,y:sunPosition(g).y-65,z:sunPosition(g).z,alive:true};g.fire(90,40,0);
   for(let i=0;i<400&&!g.shot?.charged;i++)g.update(1/60);
   assert.equal(g.shot.charged,true);assert.ok(Math.abs(g.shot.vy-40)<1e-8);assert.equal(g.events.at(-1).type,'sun');
   const copy=make();assert.ok(copy.restore(g.snapshot()));copy.shot.charged=false;

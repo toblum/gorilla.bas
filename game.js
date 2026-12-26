@@ -384,7 +384,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     if (!original && !$('setting-gravity').checkValidity()) $('setting-gravity').value = 9.8;
     $('settings-note').textContent = original ? 'Originalregeln: feste Rundenzahl, Namen bis 10 Zeichen, beliebige positive Gravitation. Winkel und Stärke werden nacheinander mit Enter bestätigt.' : 'Ein Treffer gewinnt die Runde. Gravitation: Erde 9,8 · Mond 1,6. Sonnenkontakt lädt die Banane auf: 20 % mehr Explosionsradius. Ein neues Match beginnt bei 0 : 0.';
     $('replay-option').hidden = $('more-options').hidden = $('cpu-option').hidden = $('city-option').hidden = $('rules-3d').hidden = previewMode !== '3d'; updateCityOption();
-    if (previewMode === '3d') $('settings-note').textContent = 'Ein direkter Treffer gewinnt die Runde. Gravitation: Erde 9,8 · Mond 1,6. Fliegt die Banane durch die Sonne, lädt sie sich auf und reißt einen deutlich größeren Krater. Der Uhrzeitregler verschiebt auch die Sonne; die Flugbahn bleibt gleich. Ein neues Match beginnt bei 0 : 0.';
+    if (previewMode === '3d') $('settings-note').textContent = 'Ein direkter Treffer gewinnt die Runde. Gravitation: Erde 9,8 · Mond 1,6. Fliegt die Banane bei klarem Himmel durch die Sonne, lädt sie sich auf und reißt einen deutlich größeren Krater. Der Uhrzeitregler verschiebt auch die Sonne; die Flugbahn bleibt gleich. Ein neues Match beginnt bei 0 : 0.';
     $('mode-description').textContent = original ? 'Classic: QBasic Gorillas von 1990. Originale EGA-Pixel, ursprüngliche Spielregeln und PC-Lautsprecher-Melodien.' : $('mode-3d').checked ? rendererError || 'Werft durch eine räumliche Stadt, die ihr zerlegen könnt: zu zweit an einem Gerät oder gegen den Computer. Richtung 0° zeigt genau zum Gegner.' : 'Das Originalgefühl: Winkel und Stärke bestimmen euren Wurf.';
   }
   function ensure3D() {
@@ -740,6 +740,8 @@ if (typeof window !== 'undefined' && window.document) (() => {
     const next = game.nextWind, x = next?.wind ?? next?.x, z = next?.windZ ?? next?.z;
     return Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null;
   }
+  // The wind advice before the first throw belongs to the chosen angle.
+  $('angle').addEventListener('change', () => { if (mode === '3d' && started && game.phase === 'aiming' && !jumpChoice && !isCpuTurn() && !throwOf(game.turn)) { describeTurn(); fitCopy(); } });
   function describeTurn() {
     const own = throwOf(game.turn), previous = throwOf(1 - game.turn), names = game.options.names, cpu = isCpuTurn(), foe = 1 - game.turn;
     const opponent = game.gorillas[foe], self = game.gorillas[game.turn], distance = Math.hypot(opponent.x - self.x, opponent.z - self.z);
@@ -760,7 +762,8 @@ if (typeof window !== 'undefined' && window.document) (() => {
   // The wind's sideways push on an ordinary throw that would reach the target.
   function typicalDrift() {
     if (typeof game.windDrift !== 'function') return NaN;
-    try { return game.windDrift(game.turn, 45, game.solve?.(game.turn, 45)?.power ?? 65, 'normal')?.across ?? NaN; } catch { return NaN; }
+    const angle = +$('angle').value || 45; // Steep throws stay in the wind far longer than flat ones.
+    try { return game.windDrift(game.turn, angle, game.solve?.(game.turn, angle)?.power ?? (+$('power').value || 65), bananaType)?.across ?? NaN; } catch { return NaN; }
   }
   // The small line next to the controls. A cracked house in the line of fire takes it over while somebody aims at it.
   let shotLine = '', fallLine = '', fallKey = '', fallAge = 0;
@@ -857,7 +860,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     if (game.phase !== 'aiming' || notesVisible()) { showBriefing(false); return; }
     if ((briefAge += dt) > .25) { briefAge = 0; placeBriefing(); }
   }
-  $('district-label').addEventListener('click', () => showBriefing($('round-brief').hidden));
+  $('district-label').addEventListener('click', () => { const open = $('round-brief').hidden; if (open) clearNotes(); showBriefing(open); });
   $('round-brief').addEventListener('click', event => { if (!event.target.closest('button')) showBriefing(false); });
   $('brief-code').addEventListener('click', async () => {
     const button = $('brief-code');
@@ -886,6 +889,13 @@ if (typeof window !== 'undefined' && window.document) (() => {
   $('intro-skip').addEventListener('click', endIntro);
 
   /* Jumping: once per round, instead of a throw, onto a neighbouring roof. */
+  // The search for roofs is only repeated when somebody has thrown or jumped.
+  let roofsKey = '', roofs = false;
+  function hasRoofs() {
+    const key = [game.seed, game.round, game.turn, game.turns, game.jumps, game.gorillas.map(g => [g.x, g.y, g.z])].join();
+    if (key !== roofsKey) { roofsKey = key; roofs = game.jumpTargets(game.turn).length > 0; }
+    return roofs;
+  }
   function canJump() { return mode === '3d' && started && game.phase === 'aiming' && !isCpuTurn() && !game.lastChance && !$('settings').open && typeof game.jumpTargets === 'function' && game.jumps?.[game.turn] > 0; }
   function openJump() {
     if (jumpChoice) { closeJump(); return; }
@@ -998,7 +1008,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
       button.setAttribute('aria-pressed', String(type === bananaType)); button.classList.toggle('advised', !locked && left > 0 && advised?.banana === type);
       button.lastElementChild.textContent = left === Infinity ? '∞' : `${left}×`;
     }
-    $('jump-field').hidden = typeof game.jumpTargets !== 'function'; $('jump').disabled = !canJump(); $('jump').classList.toggle('advised', Boolean(advised?.jump) && canJump()); $('jump').lastElementChild.textContent = `${game.jumps?.[game.turn] ?? 0}×`;
+    $('jump-field').hidden = typeof game.jumpTargets !== 'function'; const leap = canJump() && hasRoofs(); $('jump').disabled = !leap; $('jump').title = canJump() && !leap ? 'Kein tragfähiges Dach in Reichweite' : ''; $('jump').classList.toggle('advised', Boolean(advised?.jump) && leap); $('jump').lastElementChild.textContent = `${game.jumps?.[game.turn] ?? 0}×`;
   }
   $('ammo').addEventListener('click', event => {
     const button = event.target.closest('[data-type]');
@@ -1144,7 +1154,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
         if (event.type === 'collapse' && !report.isBigCollapse(event)) place.volume = .4;
         played.add(effect); sound.play(effect, 0, { ...place, delay });
       }
-      const note = event.type === 'crash' && game.winReason === 'crushed' ? report.eventNote({ type: 'crushed' }) : report.eventNote(event, count);
+      const note = event.type === 'crash' && game.winReason === 'crushed' ? report.eventNote({ type: 'crushed' }) : event.type === 'fall' && game.impact?.type === 'gorilla' && game.impact.player !== game.aim?.player ? { text: 'VOLLTREFFER!', priority: 9 } : report.eventNote(event, count);
       // Falling to defeat is announced by the round result as well; a short drop stays a note.
       if (note) notes.set(event.type, note);
       if ((event.type === 'gastank' || event.type === 'topple' && event.big !== false || event.type === 'collapse' && report.isBigCollapse(event)) && sirenRound !== `${game.round}:${game.turn}`) { sirenRound = `${game.round}:${game.turn}`; sound.play('siren', 0, soundAt(event)); }

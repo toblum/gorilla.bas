@@ -23,7 +23,7 @@ test('The rendered sun position charges shots in all five daylight conditions af
  const source=make();
  for(let i=0;i<5;i++){
   if(i)source.newRound();source.setDayHour([15,6,12,18.5,9][i]);
-  const game=make();assert.ok(game.restore(source.snapshot()));game.turn=0;
+  const game=make();assert.ok(game.restore(source.snapshot()));game.turn=0;game.weather='clear'; // Clouds hide the sun, see features.test.js.
   const sun=view.daylight(game).sun;
   assert.deepEqual(sun,engine.sunPosition(game));
   game.wind=game.windZ=0;game.gorillas[0]={x:sun.x,y:sun.y-65,z:sun.z,alive:true};
