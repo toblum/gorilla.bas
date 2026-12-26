@@ -53,6 +53,19 @@ Jeder Push auf `main` löst über die vorhandene GitHub-App einen Build in Cooli
 
 Der Build benötigt Node.js 22 oder neuer und kopiert nur die einundzwanzig Spieldateien. Die Version aus `package.json` und die kurze Commit-ID erscheinen im Footer; `/version.json` enthält beide Werte maschinenlesbar. Dafür muss in Coolify unter **Advanced → Source commit availability** die Option **Available during build** gesetzt sein. Lokal lässt sich die Ausgabe mit `npm run build` erzeugen. Ohne Build bleibt der direkte Dateistart möglich.
 
+## Neu in Version 1.9: Freier Blick und verlässliche Tipps
+
+Dieser Abschnitt beschreibt den 3D-Modus und geht älteren Abschnitten vor. 2D und Classic spielen sich unverändert.
+
+- **Freies Spielfeld:** Die Einführung steht bei jeder Fensterbreite im Bedienfeld. Dort steht zu Beginn auch die Aufgabe in einer Zeile. Den ganzen Hinweis samt Viertel-Regel, Wetter und Stadt-Code öffnet nur noch das **?** neben dem Viertel. Er verdeckt keinen Gorilla; auf dem Handy liegt er über den Zahlenfeldern, die Wurftaste bleibt frei.
+- **Startwerte** passen zu Entfernung und Aufgabe. Sie treffen nie von selbst.
+- **Eine Stufe Stärke:** Neben dem Regler steht, wie viele Meter sie beim gewählten Winkel ausmacht, zum Beispiel „1 ≈ 16 m“.
+- **Wind ohne Zielhilfe:** Hat er sich seit dem letzten eigenen Wurf geändert, steht dort zum Beispiel „Wind jetzt: ~20 m weiter nach links“.
+- **„Weg frei“** erscheint nur, wenn der empfohlene Wurf wirklich durchkommt.
+- **Ortsangaben:** Straße, Grünfläche, Platz, Strand, Trümmer, Vordach und Dachaufbauten haben eigene Meldungen.
+- **„Knappster Fehlwurf“** zählt auch den Wurf mit, der die letzte Banane verspielt.
+- **Computer:** Er überlegt, stellt ein und wirft in rund einer Sekunde, auf „leicht“ etwas langsamer. Ein laufendes Replay wartet er ab; **Weiter** überspringt es.
+
 ## Neu in Version 1.8: Doppelrunde und klare Hinweise
 
 Dieser Abschnitt beschreibt den 3D-Modus und geht älteren Abschnitten vor. 2D und Classic spielen sich unverändert.

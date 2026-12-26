@@ -34,9 +34,10 @@ function fakeGL(){
 }
 // Page elements over the picture as measured in the real layout: [left,top,width,height] in the arena.
 const PAGE={
- 1280:{width:1244,height:548,elements:{'#wind-3d':[12,12,246,66],'#district-label':[12,83,159,30],'#round-brief':[12,118,290,114],'#briefing':[12,12,290,220],'#view-tools':[12,504,228,32]}},
- 900:{width:864,height:360,elements:{'#wind-3d':[12,12,246,66],'#district-label':[12,83,159,30],'#round-brief':[12,118,290,114],'#briefing':[12,12,290,220],'#view-tools':[12,316,228,32]}},
- 390:{width:370,height:521,elements:{'#wind-3d':[8,8,150,71],'#district-label':[163,8,159,30],'#round-brief':[8,84,354,51],'#briefing':[8,8,354,127],'#view-tools':[8,477,186,36]}}
+ 1280:{width:1244,height:548,elements:{'#wind-3d':[12,12,246,54],'#district-label':[12,66,246,30],'.place-card':[12,12,246,84],'#view-tools':[12,504,228,32]}},
+ 900:{width:864,height:360,elements:{'#wind-3d':[12,12,246,54],'#district-label':[12,66,246,30],'.place-card':[12,12,246,84],'#view-tools':[12,316,228,32]}},
+ 390:{width:370,height:552,elements:{'#wind-3d':[8,8,219,41],'#district-label':[8,49,219,28],'.place-card':[8,8,219,69],'#view-tools':[8,508,186,36]}},
+ 320:{width:300,height:281,elements:{'#wind-3d':[8,8,213,37],'#district-label':[8,45,213,28],'.place-card':[8,8,213,65],'#view-tools':[8,237,180,36]}}
 };
 function renderer(window=load(),{width=1000,height=600,elements={}}={}){
  const {gl,log}=fakeGL(),handlers={},text=[];

@@ -74,6 +74,8 @@ test('Camera panning follows the view, retains elevation and persists per player
  rig.behind(game);rig.update(game,2000,true);same(rig.pose,rig.defaultPose(game));
 });
 
+// The renderer without its meshes: camera, panels and replay run as always.
+const bareCity=(window,page,overlay=true)=>{const {city}=require('./render-lab.js').renderer(window,page);city.buildGround=()=>{city.land={turbines:[],fountains:[],basins:[],pools:[],ground:()=>0,bounds:{left:-900,right:900,back:-900,front:900,shore:900},layout:{streets:[]}};city.buffers.ground.parts=[];};city.syncBuildings=()=>{city.windSites=[];city.slots=[];return new Map();};city.towerMesh=()=>({out:new Uint8Array(0),count:0,joints:[],sections:[],parts:[]});for(const name of ['cacheHeights','cacheShadows','drawBuildings','drawGround','drawTowers','poseTower','debris','breakUp','blockades','crumble','towerDust','drawActors','drawAmbient',...(overlay?[]:['drawHUD','fadeHouses']),'atmosphere','guides','gorilla','sun','dynamicProps','collapse','shrapnel','explosion'])city[name]=()=>{};city.fallSigns=()=>[];return city;};
 const fly=(game,rig,clock=0,done=()=>false)=>{for(let i=0;i<4000&&!done();i++){game.update(1/60);rig.update(game,clock+=1000/60);}return clock;};
 test('Follow camera chases the banana, lingers on the damage and hands over to the next player',()=>{
  const game=make(),rig=new CameraRig();rig.update(game,0);const home=structuredClone(rig.pose);
@@ -109,24 +111,27 @@ test('A falling house is watched where it stands, whichever way it falls',()=>{
  }
 });
 
-test('Behind the thrower both apes and their tags stay clear of every panel: 40 cities, 3 window sizes, both players',()=>{
+test('Behind the thrower both apes and their tags stay clear of every panel: 40 cities, 4 window sizes, both players; so they do in the overview',()=>{
  const lab=require('./render-lab.js'),window=lab.load(),{overlap}=lab.view,{obstacle}=lab.view,cities=Array.from({length:40},(_,i)=>lab.game(null,i*7919+3));
  for(const [size,page] of Object.entries(lab.PAGE)){
   // Only camera, projection and overlay matter here; the city itself is not modelled.
-  const {city}=lab.renderer(window,page);city.buildGround=()=>{city.land={turbines:[],fountains:[],basins:[]};city.buffers.ground.parts=[];};city.syncBuildings=()=>{city.windSites=[];city.slots=[];return new Map();};city.cacheHeights=()=>{};let clock=0,walled=0;const heights=[];
+  const city=bareCity(window,page);let clock=0,walled=0;const heights=[];
   cities.forEach((game,i)=>{for(const turn of [0,1]){
    const at=`${size} city ${i} player ${turn}`;game.turn=turn;city.draw(game,clock+=2000,lab.AIM,true);
-   const figures=city.figureRects(),panels=[...Object.values(city.hudRects()).filter(Boolean),city.layout.replay,...city.places('#wind-3d,#district-label,#round-brief,#view-tools')],inside=r=>r.left>=1&&r.right<=page.width-1&&r.top>=1&&r.bottom<=page.height-1;
-   assert.ok(panels.length>=6&&panels.every(inside),at+': panels');
+   const figures=city.figureRects(),open=()=>[...Object.values(city.hudRects()).filter(Boolean),...city.places('.place-card,#view-tools')],panels=[...open(),...(size==='320'?[]:[city.layout.replay])],inside=r=>r.left>=1&&r.right<=page.width-1&&r.top>=1&&r.bottom<=page.height-1;
+   assert.ok(panels.length>=3&&panels.every(inside),at+': panels');if(size==='900')assert.ok(open().reduce((n,q)=>n+q.width*q.height,0)<=.15*page.width*page.height,at+': too much is covered');
    const walls=[...lab.view.foreground(game,city.camera.pose,page.width,page.height)].filter(([,share])=>share>.12);assert.ok(walls.every(([i])=>city.fades.get(i)<.2),at+': a wall fills the picture');if(walls.length)walled++;
    for(const f of figures){assert.ok(f?.label,at+': figure visible');for(const r of [f,f.label]){assert.ok(inside(r),at+': inside the picture');for(const q of panels)assert.equal(overlap(r,q),0,at+': covered');}}
    const [a,b]=figures;for(const [p,q] of [[a,b],[a.label,b],[a,b.label],[a.label,b.label]])assert.equal(overlap(p,q),0,at+': apes and tags apart');
    const me=game.gorillas[turn],eye=lab.view.lens(city.camera.pose,city.camera.frame.width,city.camera.frame.height).eye;
    assert.ok([8,17,27].filter(y=>!obstacle(game,[me.x,me.y+y,me.z],eye)).length>=2,at+': no house in front of the thrower');
-   assert.ok(figures[turn].height>(size==='390'?26:32)&&figures[1-turn].height>12,`${at}: ${figures.map(f=>f.height|0)} px`);heights.push(figures[turn].height);
+   if(page.width<500)assert.ok(figures[turn].bottom<=page.height*.89,at+': too near to the lower edge');
+   assert.ok(figures[turn].height>(size==='320'?12:32)&&figures[1-turn].height>(size==='320'?8:15),`${at}: ${figures.map(f=>f.height|0)} px`);heights.push(figures[turn].height);
+   // The overview shows both apes with their tags beside the panels as well.
+   city.resetCamera();city.draw(game,clock+=2000,lab.AIM,true);const far=city.figureRects();for(const f of far){assert.ok(f?.label,at+': seen in the overview');for(const r of [f,f.label])assert.ok(inside(r)&&open().every(q=>overlap(r,q)===0),at+': covered in the overview');}city.playerCamera(game);
   }});
   assert.ok(walled<=5,`${walled} views need a house to dissolve`);
-  const middle=heights.sort((a,b)=>a-b)[40];assert.ok(middle>=44,`the thrower is easy to read: ${size} ${middle|0} px`);
+  const middle=heights.sort((a,b)=>a-b)[40];assert.ok(middle>={1280:80,900:50,390:60,320:24}[size],`the thrower is easy to read: ${size} ${middle|0} px`);
  }
 });
 test('Panels have fixed places without overlaps; narrow windows share one place behind two tabs',()=>{
@@ -143,7 +148,7 @@ test('Panels have fixed places without overlaps; narrow windows share one place 
  city.replay={clip:{frame:()=>({done:true})},before:new Map()};assert.ok(city.hudRects().replay.visible&&!city.hudRects().map,'both step back for the replay');
 });
 test('Panels fold for flight, hit, replay and jump, and open again to aim; open and closed override that',()=>{
- const lab=require('./render-lab.js'),{city}=lab.renderer(undefined,lab.PAGE[1280]),game=lab.game('oldtown');let t=0;const draw=(n=1)=>{for(let i=0;i<n;i++)city.draw(game,t+=50,lab.AIM,false);},shown=()=>{const r=city.hudRects();return Boolean(r.map)&&Boolean(r.profile);},area=list=>list.reduce((s,r)=>s+(r?r.width*r.height:0),0)/(1244*548);
+ const lab=require('./render-lab.js'),city=bareCity(lab.load(),lab.PAGE[1280]),game=lab.game('oldtown');let t=0;const draw=(n=1)=>{for(let i=0;i<n;i++)city.draw(game,t+=50,lab.AIM,false);},shown=()=>{const r=city.hudRects();return Boolean(r.map)&&Boolean(r.profile);},area=list=>list.reduce((s,r)=>s+(r?r.width*r.height:0),0)/(1244*548);
  draw();assert.ok(shown());const page=city.places('#wind-3d,#district-label,#view-tools'),{map,profile}=city.hudRects();assert.ok(area([map,profile])<.095,`${area([map,profile])}`);assert.ok(area([map,profile,...city.places('#wind-3d,#district-label,#round-brief,#view-tools')])<=.185);
  game.fire(60,60,0);draw(2);assert.ok(shown()&&city.fold<1,'folds softly');draw(6);assert.ok(!shown()&&city.hudRects().tabs);assert.ok(area([...Object.values(city.hudRects()),...page])<=.06);
  city.chooseTab('map');draw(8);assert.ok(shown(),'the strip opens them during a flight as well');
@@ -174,15 +179,20 @@ test('The camera goes along with a jump, dust marks the landing, then the next p
  assert.ok(seen>6,`only ${seen} pictures show the ape`);draw();assert.ok(city.blasts.some(b=>b.type==='landing'));assert.ok(city.camera.following,'lingers on the landing');
  for(let i=0;i<70;i++){game.update(.05);draw();}assert.ok(!city.camera.following);assert.ok(Math.abs(city.camera.pose.distance-city.camera.anchor.distance)<1);
 });
-test('The roof chosen for a jump lies with its badge in the free picture: 40 cities, 3 window sizes, every roof',()=>{
+test('The roof chosen for a jump lies with its badge in the free picture: 40 cities, 4 window sizes, every roof; badges and apes stay apart',()=>{
  const window=lab.load(),{overlap,rect}=lab.view,cities=Array.from({length:40},(_,i)=>lab.game(null,i*7919+3));let seen=0;
  for(const [size,page] of Object.entries(lab.PAGE)){
-  const {city}=lab.renderer(window,page);city.buildGround=()=>{city.land={turbines:[],fountains:[],basins:[]};city.buffers.ground.parts=[];};city.syncBuildings=()=>{city.windSites=[];city.slots=[];return new Map();};city.cacheHeights=()=>{};let t=0;
-  cities.forEach((game,i)=>{const turn=i%2;game.turn=turn;const list=game.jumpTargets(turn);if(!list.length)return;city.draw(game,t+=2000,lab.AIM,true);city.setJumpPreview(list,0);city.draw(game,t+=100,lab.AIM,true);
+  const city=bareCity(window,page),tools=page.elements['#view-tools'];let t=0;
+  cities.forEach((game,i)=>{const turn=i%2;game.turn=turn;const list=game.jumpTargets(turn);if(!list.length)return;city.draw(game,t+=2000,lab.AIM,true);
+   // The page hides its camera buttons during the choice.
+   delete page.elements['#view-tools'];city.setJumpPreview(list,0);city.draw(game,t+=100,lab.AIM,true);
    // Choosing another roof keeps the picture; only the badges are drawn anew.
    const still=structuredClone(city.camera.pose);for(let k=0;k<list.length;k++){city.setJumpPreview(list.map(q=>({...q})),k);city.drawMarks(game,page.width<500);assert.deepEqual(city.camera.pose,still);const at=`${size} city ${i} roof ${k+1}/${list.length}`,m=city.marks.find(m=>m.index===k),r=rect(m.x-m.r,m.y-m.r,2*m.r,2*m.r),p=city.project(list[k].x,list[k].y,list[k].z);seen++;
-    assert.ok(r.left>=0&&r.top>=0&&r.right<=page.width&&r.bottom<=page.height&&p.y<=page.height,at);for(const q of [...city.camera.frame.survey,...Object.values(city.hudRects()).filter(Boolean)])assert.equal(overlap(r,q),0,at+' covered');}
-   city.setJumpPreview(null);});
+    assert.ok(r.left>=0&&r.top>=0&&r.right<=page.width&&r.bottom<=page.height&&p.y<=page.height,at);for(const q of [...city.camera.frame.survey,...Object.values(city.hudRects()).filter(Boolean)])assert.equal(overlap(r,q),0,at+' covered');
+    for(const a of city.marks)for(const b of city.marks)assert.ok(a===b||Math.hypot(a.x-b.x,a.y-b.y)>=a.r+b.r,at+' badges on top of each other');
+    if(!k){city.draw(game,t+=100,lab.AIM,true);for(const [n,f] of city.figureRects().entries())if(f&&f.left>0&&f.right<page.width&&f.top>0&&f.bottom<page.height)for(const q of [...city.places('.place-card'),...Object.values(city.hudRects()).filter(Boolean)])assert.equal(overlap(f,q),0,`${at} ape ${n} covered`);
+     const own=city.figureRects()[turn]?.label;if(own&&page.width>500)for(const m of city.marks)assert.ok(overlap(own,rect(m.x-m.r,m.y-m.r,2*m.r,2*m.r))<m.r*m.r,at+' badge on the name tag');}}
+   city.setJumpPreview(null);page.elements['#view-tools']=tools;});
  }
  assert.ok(seen>300,String(seen));
 });
@@ -225,4 +235,45 @@ test('City T3: after the first throw 55/-1/78 every roof offered to player 2 is 
  // J is pressed before the camera has come back from the hit.
  const list=game.jumpTargets(1);assert.ok(list.length);city.setJumpPreview(list,0);for(let i=0;i<60;i++)draw();
  for(let k=0;k<list.length;k++){city.setJumpPreview(list,k);draw();const m=city.marks.find(m=>m.index===k);assert.ok(m&&m.x>m.r&&m.x<page.width-m.r&&m.y>m.r&&m.y<page.height-m.r,`roof ${k+1}`);}
+});
+// What stands between the lens of a replay and its subject, worked out from the cells of the falling houses alone.
+const replaySight=(game,city,before)=>{
+ const r=city.replay,e=(city.clock-r.start)/1000,f=r.clip.frame(e),second=f.fallAge!==undefined&&r.fallView,{eye,target}=second?r.fallView:r.clip,early=!second&&f.impactAge<0,C=8;
+ const cells=new Set(),key=(x,y,z)=>(Math.floor(x/C)+500)*4e6+(Math.floor(y/C)+500)*2000+Math.floor(z/C)+500,turned=(q,c,age)=>{const a=q.angle*Math.min(1,Math.max(0,age)/q.duration)**2,p=lab.view.breakLine(game,q),y=c.y-p.y,u=(c.x-p.x)*q.dir.x+(c.z-p.z)*q.dir.z,F=u*Math.cos(a)+y*Math.sin(a)-u;return [c.x+q.dir.x*F,p.y+y*Math.cos(a)-u*Math.sin(a),c.z+q.dir.z*F];};
+ const houses=early?game.buildings.map((b,i)=>before[i].size!==b.removed.size?{...b,removed:before[i]}:null).filter(Boolean):[];if(!early&&!second)for(const q of game.topples)if(q.age<q.duration+.4)for(const c of q.cells)cells.add(key(...turned(q,c,q.age)));
+ const solid=(x,y,z)=>y>.5&&(game.terrainAt(x,y,z)||houses.some(b=>lab.engine.occupied(b,Math.floor((x-b.x)/C),Math.floor(y/C),Math.floor((z-b.z)/C)))||cells.has(key(x,y,z))),reach=to=>{const d=to.map((n,i)=>n-eye[i]),l=Math.hypot(...d);for(let s=2;s<l;s+=4)if(solid(...eye.map((n,i)=>n+d[i]*s/l)))return s-l;return 0;};
+ if(!second)return reach(target)>-42;const q=r.tower.live,step=Math.max(1,q.cells.length/20|0),list=q.cells.filter((c,i)=>i%step===0);return !list.length||list.filter(c=>{const p=turned(q,c,f.fallAge);return reach([p[0],Math.max(6,p[1]),p[2]])>-10;}).length/list.length>=.4;
+};
+const watchReplay=(game,city,throwing,done=()=>{})=>{let t=city.clock||0,seen=0,all=0,cuts=0,eye='';const draw=()=>city.draw(game,t+=50,lab.AIM,false);draw();const before=game.buildings.map(b=>new Set(b.removed));assert.ok(game.fire(...throwing));
+ for(let i=0;i<900&&(game.phase!=='aiming'&&game.phase!=='roundOver'||city.replay);i++){game.update(.05);draw();const r=city.replay;if(!r)continue;done(r);if(''+r.clip.eye!==eye){cuts++;eye=''+r.clip.eye;}if(i%3)continue;all++;if(replaySight(game,city,before))seen++;}return {seen,all,cuts};};
+test('City BTEST2, throw 75/87/0: the falling tower never stands in front of the replay camera; the next throw does not show the old fall again',()=>{
+ const game=new Game3D({seed:'BTEST2'}),city=bareCity(lab.load(),lab.PAGE[900],false);game.dayHour=20+40/60;const r=watchReplay(game,city,[75,87,0]);assert.ok(game.topples.length,'the tower falls');assert.ok(r.all>30&&r.seen/r.all>=.9,`${r.seen}/${r.all}`);assert.ok(r.cuts<=3,`${r.cuts} views`);
+ if(game.phase==='aiming')watchReplay(game,city,[80,60,0],clip=>{if(clip.tower)assert.ok(clip.tower.live.age<=game.impact.age+.2,'an old fall');});
+});
+test('Replays keep their subject in sight at least 90 % of the time, whichever house falls',()=>{
+ const window=lab.load();let clips=0,falls=0,seen=0,all=0;for(const i of [1,6,9,11,13,14]){
+  const game=lab.game(null,i*7919+3),city=bareCity(window,lab.PAGE[900],false),list=game.buildings.filter(b=>b.ny>9),b=list[i*5%list.length];b.wear=b.wear.map((w,y)=>y>1&&y<6?.97:w);
+  const s=[55,65,45,72].map(a=>game.solve(game.turn,a,{to:{x:b.x+b.width/2,y:36,z:b.z+b.depth/2}})).find(Boolean);if(!s)continue;const r=watchReplay(game,city,[Math.round(s.angle),Math.min(200,Math.round(s.power)),Math.round(s.direction)]);if(!r.all)continue;clips++;falls+=game.topples.length?1:0;seen+=r.seen;all+=r.all;assert.ok(r.seen/r.all>=.8,`city ${i}: ${r.seen}/${r.all}`);
+ }
+ assert.ok(clips>=4&&falls>=3,`${clips} clips, ${falls} with falls`);assert.ok(seen/all>=.9,`${seen}/${all}`);
+});
+test('The height profile always holds whole houses, the last flight and the ray, at any window size: NEBEL3 and steep throws',()=>{
+ const window=lab.load();for(const [seed,throwing] of [['NEBEL3',[82,150,0]],['NEBEL3',[45,140,25]],['BTEST18',[75,120,-8]]])for(const page of [{width:1330,height:516,elements:{}},lab.PAGE[900],lab.PAGE[320]]){
+  const city=bareCity(window,page),game=new Game3D({seed,aimAssist:true});let t=0;const draw=aim=>city.draw(game,t+=60,aim,true);city.setPanels('open');city.chooseTab('profile');draw(lab.AIM);const turn=game.turn;game.fire(...throwing);
+  // Only what the section shows matters: whatever it draws has to lie inside its frame.
+  for(let i=0;i<2500&&game.phase!=='aiming'&&game.phase!=='roundOver';i++)game.update(.05);if(game.phase!=='aiming')continue;game.turn=turn;game.gorillas.forEach(g=>{g.alive=true;});draw({...lab.AIM,angle:throwing[0],power:throwing[1],direction:throwing[2],type:'heavy'});if(!city.profileBox)continue;
+  const [x0,y0,x1,y1]=city.profileBox,points=[],{ctx}=city,q=city.section,aim={angle:throwing[0],power:throwing[1],direction:throwing[2],type:'heavy'};for(const name of ['moveTo','lineTo'])ctx[name]=(x,y)=>points.push([x,y]);const rects=[];ctx.fillRect=(...r)=>rects.push(r);
+  city.drawProfile(game,aim,q);for(const name of ['moveTo','lineTo','fillRect'])delete ctx[name];const at=`${seed} ${throwing} ${page.width}`;assert.ok(q.flight?.length>1,at);
+  for(const [x,y] of points)assert.ok(x>=x0-1&&x<=x1+1&&y>=y0-1&&y<=y1+1,`${at}: ${x|0},${y|0} outside ${[x0,y0,x1,y1].map(Math.round)}`);for(const [x,y,w,h] of rects)assert.ok(y>=y0-1&&y+h<=y1+1,`${at}: a house is cut off`);
+ }
+});
+test('With the aiming aid the profile names what a bouncer or a split banana will do, but not where it lands',()=>{
+ const page=lab.PAGE[1280],{city,text}=lab.renderer(undefined,page),game=lab.game('oldtown',5,{aimAssist:true});let t=0,asked=0;game.preview=(player,angle,power,direction,type)=>{asked++;return type==='bouncer'?{apex:{x:0,y:200,z:0},first:{x:0,y:80,z:0},bounce:{angle:38.2,heading:1}}:type==='split'?{apex:{x:0,y:200,z:0},first:{x:9,y:0,z:0},spread:41.6,fan:[{x:0,y:0,z:0},{x:20,y:0,z:0},{x:0,y:0,z:20}]}:{apex:{},first:{}};};
+ const show=type=>{text.length=0;city.draw(game,t+=50,{...lab.AIM,type},true);return text.join('|');};assert.match(show('bouncer'),/ABSPRUNG 38°/);assert.match(show('split'),/STREUUNG 42 m/);const n=asked;show('split');assert.equal(asked,n,'not reckoned anew for every picture');
+ assert.doesNotMatch(show('normal'),/ABSPRUNG|STREUUNG/);game.options.aimAssist=false;assert.doesNotMatch(show('bouncer'),/ABSPRUNG/);game.options.aimAssist=true;game.preview=()=>{throw Error('not ready');};assert.doesNotMatch(show('bouncer'),/ABSPRUNG/);
+});
+test('Rings, trails and explosions behind a dissolved house stay visible: the glass is drawn after them',()=>{
+ const {city}=lab.renderer(),game=lab.game('oldtown');let t=0;const draw=()=>city.draw(game,t+=50,lab.AIM,false);draw();const order=[],flush=city.effects.flush,faded=city.drawFaded;
+ city.effects.flush=function(...a){order.push('effects');return flush.apply(this,a);};city.drawFaded=function(...a){order.push('glass');return faded.apply(this,a);};const keep=city.fadeHouses;city.fadeHouses=function(...a){keep.apply(this,a);this.fades.set(3,.3);};
+ draw();assert.deepEqual(order,['effects','glass']);
 });

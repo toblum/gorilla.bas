@@ -149,16 +149,17 @@
   }
   const eyeOf=p=>[p.target[0]+Math.sin(p.yaw)*Math.cos(p.pitch)*p.distance,p.target[1]+Math.sin(p.pitch)*p.distance,p.target[2]+Math.cos(p.yaw)*Math.cos(p.pitch)*p.distance];
   /* Searches the view with the least change from the wished one that shows the target and its surroundings.
-     extra: further points that should be visible, e.g. both ends of a falling tower. */
-  function clearPose(game,wish,extra=[]) {
+     extra: further points that should be visible, e.g. both ends of a falling tower.
+     sight(target,eye): own measure of what is in the way, 0 = free (used by the replay, which looks ahead in time). */
+  function clearPose(game,wish,extra=[],sight=null) {
     // No gorilla may stand right in front of the lens either.
     let best=null;const apes=(game.gorillas||[]).filter(g=>Math.hypot(g.x-wish.target[0],g.y+14-wish.target[1],g.z-wish.target[2])>45);
     const beside=(g,to,eye)=>{const d=to.map((n,i)=>n-eye[i]),v=[g.x-eye[0],g.y+14-eye[1],g.z-eye[2]],l=Math.hypot(...d),along=(v[0]*d[0]+v[1]*d[1]+v[2]*d[2])/l;return along>0&&along<Math.min(l,170)&&Math.hypot(...v.map((n,i)=>n-d[i]/l*along))<24+along*.4;};
-    for(const zoom of [1,.8,.55])for(const lift of zoom>.6?[0,.18,.38,.6,.85]:[.38,.7,1])for(const turn of [0,.3,-.3,.6,-.6,.95,-.95,1.35,-1.35,1.8,-1.8,2.35,-2.35,3.1]){
+    for(const zoom of sight?[1,1.45,.8,.55]:[1,.8,.55])for(const lift of zoom>.6?[0,.18,.38,.6,.85]:[.38,.7,1])for(const turn of [0,.3,-.3,.6,-.6,.95,-.95,1.35,-1.35,1.8,-1.8,2.35,-2.35,3.1]){
       const pose={yaw:wish.yaw+turn,pitch:Math.min(1.42,wish.pitch+lift),distance:wish.distance*zoom,target:[...wish.target]};
       if(zoom<.6&&best?.cost<6)return best.pose;
-      let cost=Math.abs(turn)*.8+lift*1.5+(1-zoom)*1.2;if(best&&cost>=best.cost)continue;
-      const eye=eyeOf(pose);if(obstacle(game,pose.target,eye))cost+=6;if(apes.some(g=>beside(g,pose.target,eye)))cost+=2.5;
+      let cost=Math.abs(turn)*.8+lift*1.5+Math.abs(1-zoom)*1.2;if(best&&cost>=best.cost)continue;
+      const eye=eyeOf(pose);if(sight)cost+=sight(pose.target,eye);else if(obstacle(game,pose.target,eye))cost+=6;if(apes.some(g=>beside(g,pose.target,eye)))cost+=2.5;
       if(best&&cost>=best.cost)continue;
       const side=[Math.cos(pose.yaw)*13,0,-Math.sin(pose.yaw)*13],around=[...extra,[pose.target[0]+side[0],pose.target[1],pose.target[2]+side[2]],[pose.target[0]-side[0],pose.target[1],pose.target[2]-side[2]],[pose.target[0],pose.target[1]+13,pose.target[2]]];
       for(const p of around)if(obstacle(game,p,eye,8))cost+=extra.includes(p)?1.8:.28;
@@ -166,16 +167,45 @@
     }
     return best.pose;
   }
+  /* A falling house as a solid at a moment of its fall: tells whether a point, or anything within 'air' of it, belongs
+     to it. The engine takes its cells out of the city at once, so nothing else knows where it is. Null once it is rubble. */
+  function fallingMass(game,q,age=q.age) {
+    const after=age-q.duration,b=game.buildings?.[q.building];if(after>.9||!b)return null;
+    const p=breakLine(game,q),{dir:d,width}=q,depth=d.x?b.width:b.depth,a=q.angle*clamp(age/q.duration,0,1)**2,c=Math.cos(a),s=Math.sin(a),height=q.height*(after>0?1-after*.35:1);
+    return (x,y,z,air=0)=>{
+      const F=(x-p.x)*d.x+(z-p.z)*d.z,Y=y-p.y,w=Math.abs((x-p.x)*d.z+(z-p.z)*d.x),f=F*c-Y*s,h=F*s+Y*c;
+      return w<width/2+2+air&&f>-depth-air&&f<2+air&&h>-air&&h<height+4+air;
+    };
+  }
+  /* What the lens of a replay sees at several moments, as a function (target,eye) -> weighted share 0…1 of them at which
+     a wall lies in between or right in front of the lens. A moment is either {old}: the city as it was before the throw
+     (Map building index -> missing cells), or {ahead}: the city as it stands plus all houses on their way down, that
+     many seconds from now. The first two moments count twice. */
+  const LENS_AIR=26,SURFACE=36;
+  function clipSight(game,moments) {
+    const cell=spatial.CELL,parts=moments.map(({old,ahead=0},i)=>({weight:i<2?2:1,old:old&&[...old].filter(([i,cells])=>game.buildings[i]&&cells.size!==game.buildings[i].removed.size).map(([i,removed])=>({...game.buildings[i],removed})),masses:old?[]:(game.topples||[]).map(q=>fallingMass(game,q,q.age+ahead)).filter(Boolean)})),total=parts.reduce((n,p)=>n+p.weight,0);
+    return (target,eye)=>{
+      const [ex,ey,ez]=eye,[x,y,z]=target,l=Math.hypot(ex-x,ey-y,ez-z),dx=(ex-x)/l,dy=(ey-y)/l,dz=(ez-z)/l;if(obstacle(game,target,eye))return 1;
+      const hidden=p=>{
+        if(p.old){for(const b of p.old)for(let s=5;s<=l;s+=4)if(spatial.occupied(b,Math.floor((x+dx*s-b.x)/cell),Math.floor((y+dy*s)/cell),Math.floor((z+dz*s-b.z)/cell)))return true;return false;}
+        // The front of the falling house next to the hit is what the clip is about; anything nearer to the lens hides it.
+        for(const m of p.masses){if(m(ex,ey,ez,LENS_AIR))return true;for(let s=SURFACE;s<l;s+=5)if(m(x+dx*s,y+dy*s,z+dz*s))return true;}
+        return false;
+      };
+      let sum=0;for(const p of parts)if(hidden(p))sum+=p.weight;return sum/total;
+    };
+  }
   /* ---- What lies over the picture, and how the camera keeps the duel clear of it ---- */
   const LENS=Math.tan(Math.PI/8),stretch=aspect=>Math.max(1,1.45/aspect);
   const rect=(x,y,width,height)=>({x,y,width,height,left:x,top:y,right:x+width,bottom:y+height});
   const overlap=(a,b)=>Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
   /* Fixed places on the right: replay above, city map below. The height profile stands next to the map on wide
      windows, otherwise both share one place. Below 700 px both stay small (at most 38 % by 22 % of the picture) and
-     only a strip of tabs shows until one is chosen. 'strip' is what remains of folded panels. */
+     only a strip of tabs shows until one is chosen; in between the shared place stays under 6 % of the picture.
+     'strip' is what remains of folded panels. */
   function panelLayout(w,h,profile=true) {
     const phone=w<500,narrow=w<700,margin=phone?8:14,wide=w>=1100&&h>=480&&profile,shared=profile&&!wide,bar=shared||narrow?26:17,low=phone?50:margin;
-    const mw=Math.round(narrow?Math.min(230,w*.38):shared?212:168),mh=Math.floor(narrow?Math.min(150,h*.22)-bar:Math.min(shared?140:124,h*.40-(shared?8:0))),map=rect(w-mw-margin,h-mh-bar-low,mw,mh+bar);
+    const mw=Math.round(narrow?Math.min(230,w*.38):shared?190:168),mh=Math.floor(narrow?Math.min(150,h*.22)-bar:shared?clamp(w*h*.058/mw,92,150)-bar:Math.min(124,h*.40)),map=rect(w-mw-margin,h-mh-bar-low,mw,mh+bar);
     const rw=Math.min(330,w*.3,(map.top-22-30)/.62),stacked=!phone&&rw>=150,pw=Math.min(320,map.left-14-320),tall=Math.round(Math.min(105,h*.2)),sw=wide||!profile?Math.min(mw,profile?132:80):mw,sh=wide?24:26;
     const small=Math.min(190,w*.5),replay=stacked?rect(w-rw-margin,12,rw,rw*.62+30):rect(w-small-margin,h-low-small*.62-30,small,small*.62+30);
     return {map,profile:!profile?null:shared?map:rect(map.left-12-pw,map.bottom-tall-15,pw,tall+15),replay,strip:rect(map.right-sw,map.bottom-sh,sw,sh),shared,stacked,narrow,wide,bar};
@@ -194,6 +224,8 @@
       const dx=clamp(eye[0],b.x,b.x+b.width)-eye[0],dz=clamp(eye[2],b.z,b.z+b.depth)-eye[2],drop=Math.max(0,eye[1]-b.height),d=Math.hypot(dx,dz,drop);
       if(d<130&&(dx*fx+dz*fz>-20))sum+=(1-d/130)*1.6;
     }
+    // Lattice of a crane right in front of the lens runs across the whole picture.
+    for(const p of game.props||[])if(p.type==='crane'&&p.alive!==false){const dx=p.x-eye[0],dz=p.z-eye[2],d=Math.hypot(dx,dz);if(d<200&&dx*fx+dz*fz>0)sum+=(1-d/200)*1;}
     return sum;
   }
   /* Share of the picture filled by each house that stands nearer than the thrower: Map index -> 0…1. A coarse net of
@@ -220,28 +252,47 @@
   }
   // An ape with its name tag as a rectangle on screen.
   function figure(view,g,small){const p=view.at(g.x,g.y,g.z),top=view.at(g.x,g.y+34,g.z).y,sign=view.at(g.x,g.y+64,g.z).y-26,half=Math.max(small?58:92,p.scale*15);return {depth:p.depth,size:p.y-top,left:p.x-half,right:p.x+half,top:Math.min(sign,top-30),bottom:p.y+p.scale*4};}
+  // Shifts of the picture content, nearest to the middle first.
+  function shiftsFor(w,h){const list=[];for(let x=-w*.42;x<=w*.42;x+=w/36)for(let y=-h*.42;y<=h*.42;y+=h/30)list.push({x,y,cost:Math.abs(x)/w*1.6+Math.abs(y)/h*1.1});return list.sort((p,q)=>p.cost-q.cost);}
+  // The smallest shift that brings both figures into the picture and clear of all panels; null if there is none.
+  function freeSpot(A,B,w,h,blocked,shifts,limit=Infinity,foot=7) {
+    const edge=9,x0=5-Math.min(A.left,B.left),x1=w-5-Math.max(A.right,B.right),y0=5-Math.min(A.top,B.top),y1=h-foot-Math.max(A.bottom,B.bottom);if(x0>x1||y0>y1)return null;
+    for(const q of shifts){
+      if(q.cost>=limit)return null;if(q.x<x0||q.x>x1||q.y<y0||q.y>y1)continue;let free=true;
+      for(const r of blocked)if(A.left+q.x<r.right+edge&&A.right+q.x>r.left-edge&&A.top+q.y<r.bottom+edge&&A.bottom+q.y>r.top-edge||B.left+q.x<r.right+edge&&B.right+q.x>r.left-edge&&B.top+q.y<r.bottom+edge&&B.bottom+q.y>r.top-edge){free=false;break;}
+      if(free)return q;
+    }
+    return null;
+  }
+  // Turns the look about the fixed eye, which moves near and far things alike, until both figures stand at their spot.
+  function lookAside(start,a,b,w,h,small,spot) {
+    const k=stretch(w/h),view=lens(start,w,h),A=figure(view,a,small),B=figure(view,b,small),middle=(p,q,m,n)=>(p[m]+p[n]+q[m]+q[n])/4,goal={x:middle(A,B,'left','right')+spot.x,y:middle(A,B,'top','bottom')+spot.y},{eye}=view,pose={...start,target:[...start.target]},D=pose.distance*k;
+    for(let i=0;i<4;i++){
+      const view=lens(pose,w,h),A=figure(view,a,small),B=figure(view,b,small),f=2*LENS/h,dx=goal.x-middle(A,B,'left','right'),dy=goal.y-middle(A,B,'top','bottom');
+      pose.yaw+=dx*f/Math.max(.4,Math.cos(pose.pitch));pose.pitch=clamp(pose.pitch-dy*f,.12,1.3);pose.target=eye.map((v,j)=>v-[Math.sin(pose.yaw)*Math.cos(pose.pitch),Math.sin(pose.pitch),Math.cos(pose.yaw)*Math.cos(pose.pitch)][j]*D);
+    }
+    return pose;
+  }
+  // As above, and once more where the changed perspective has pushed a tag back under a panel.
+  function settle(start,a,b,w,h,small,spot,blocked,shifts,foot) {
+    let pose=lookAside(start,a,b,w,h,small,spot),clear=false;
+    for(let i=0;i<4;i++){const view=lens(pose,w,h),A=figure(view,a,small),B=figure(view,b,small);if(freeSpot(A,B,w,h,blocked,[{x:0,y:0,cost:0}],Infinity,foot)){clear=true;break;}const next=freeSpot(A,B,w,h,blocked,shifts,Infinity,foot);if(!next)break;pose=lookAside(pose,a,b,w,h,small,next);}
+    return {pose,clear};
+  }
   /* The view behind the thrower with both apes and their tags in the open part of the picture: near enough to
      read the figures, turned so that no panel, wind field or button lies over them. */
   function frameDuel(game,{width:w,height:h,blocked=[]},wish) {
-    const a=game.gorillas[game.turn],b=game.gorillas[1-game.turn],small=w<500,k=stretch(w/h),line=Math.atan2(a.x-b.x,a.z-b.z),gap=Math.hypot(a.x-b.x,a.z-b.z),edge=6,ideal=clamp(h*.13,44,72);
-    let best=null;
-    // Places for the shift, nearest to the middle first.
-    const shifts=[];for(let x=-w*.42;x<=w*.42;x+=w/36)for(let y=-h*.36;y<=h*.4;y+=h/30)shifts.push({x,y,cost:Math.abs(x)/w*1.6+Math.abs(y)/h*1.1});shifts.sort((p,q)=>p.cost-q.cost);
+    const a=game.gorillas[game.turn],b=game.gorillas[1-game.turn],small=w<500,k=stretch(w/h),line=Math.atan2(a.x-b.x,a.z-b.z),gap=Math.hypot(a.x-b.x,a.z-b.z),ideal=clamp(h*.175,46,small?84:100),foot=small?h*.125:Math.max(16,h*.05);
+    let best=null;const shifts=shiftsFor(w,h);
     // Cheap measures of every view first; streets and houses are only searched for the promising ones.
     const views=[];
-    for(const back of [150,200,230,260,295,330,375,420,480,540,700,900])for(const pitch of [.27,.33,.4,.5,.62,.78,.95,1.12])for(const turn of [0,.1,-.1,.2,-.2,.34,-.34,.5,-.5,.7,-.7,.95,-.95]){
-      const start={yaw:line+turn,pitch,distance:(gap*.4+back)/k,target:wish.target},view=lens(start,w,h),A=figure(view,a,small),B=figure(view,b,small);if(A.depth<130||B.depth<130)continue;
-      views.push({start,A,B,eye:view.eye,cost:Math.abs(pitch-.33)*1.3+Math.abs(turn)*.9+Math.max(0,(ideal-A.size)/ideal)*1.5+Math.max(0,(A.size-ideal*1.5)/ideal)*.7+Math.max(0,(15-B.size)/15)+Math.max(0,(40-A.size)/5)+(A.size<34?4:0)+Math.min(overlap(A,B),4000)/4000*3});
+    for(const back of [105,125,150,175,200,230,260,295,330,375,420,480,540,700,900])for(const pitch of [.27,.33,.4,.5,.62,.78,.95,1.12])for(const turn of [0,.1,-.1,.2,-.2,.34,-.34,.5,-.5,.7,-.7,.95,-.95]){
+      const start={yaw:line+turn,pitch,distance:(gap*.4+back)/k,target:wish.target},view=lens(start,w,h),A=figure(view,a,small),B=figure(view,b,small);if(A.depth<105||B.depth<105)continue;
+      views.push({start,A,B,eye:view.eye,cost:Math.abs(pitch-.33)*1.3+Math.abs(turn)*.9+Math.max(0,(ideal-A.size)/ideal)*2.1+Math.max(0,(A.size-ideal*1.35)/ideal)*.8+Math.max(0,(15-B.size)/15)+Math.max(0,(40-A.size)/5)+(A.size<34?4:0)+Math.min(overlap(A,B),4000)/4000*3});
     }
     views.sort((p,q)=>p.cost-q.cost);
     for(const v of views){
-      if(best&&v.cost>=best.cost)break;const {A,B,eye}=v,limit=best?best.cost-v.cost:Infinity;
-      const x0=5-Math.min(A.left,B.left),x1=w-5-Math.max(A.right,B.right),y0=5-Math.min(A.top,B.top),y1=h-7-Math.max(A.bottom,B.bottom);let spot=null;
-      if(x0<=x1&&y0<=y1)for(const q of shifts){
-        if(q.cost>=limit)break;if(q.x<x0||q.x>x1||q.y<y0||q.y>y1)continue;let free=true;
-        for(const r of blocked)if(A.left+q.x<r.right+edge&&A.right+q.x>r.left-edge&&A.top+q.y<r.bottom+edge&&A.bottom+q.y>r.top-edge||B.left+q.x<r.right+edge&&B.right+q.x>r.left-edge&&B.top+q.y<r.bottom+edge&&B.bottom+q.y>r.top-edge){free=false;break;}
-        if(free){spot=q;break;}
-      }
+      if(best&&v.cost>=best.cost)break;const {A,B,eye}=v,spot=freeSpot(A,B,w,h,blocked,shifts,best?best.cost-v.cost:Infinity,foot);
       let cost=v.cost+(spot?spot.cost:20);if(best&&cost>=best.cost)continue;
       if(lensLift(game,eye))cost+=8;if(best&&cost>=best.cost)continue;
       // Walls right in front of the lens would fill the picture: keep some air between camera and houses.
@@ -253,16 +304,21 @@
       const cx=Math.cos(v.start.yaw)*11,cz=-Math.sin(v.start.yaw)*11;for(const s of [-1,1])for(const y of [9,20])if(obstacle(game,[a.x+cx*s,a.y+y,a.z+cz*s],eye,3))cost+=.8;if(best&&cost>=best.cost)continue;
       for(const y of [10,26])if(obstacle(game,[b.x,b.y+y,b.z],eye))cost+=.45;if(best&&cost>=best.cost)continue;
       let wall=0;for(const share of foreground(game,v.start,w,h,.08).values())wall=Math.max(wall,share);cost+=Math.max(0,wall-.08)*14+(wall>.11?3.2:0);if(best&&cost>=best.cost)continue;
-      best={cost,start:v.start,spot:spot||{x:0,y:0},A,B};
+      // The look cannot be tilted without limit: only the finished view tells whether everything is clear.
+      const {pose,clear}=settle(v.start,a,b,w,h,small,spot||{x:0,y:0},blocked,shifts,foot);if(spot&&!clear)cost+=12;if(!best||cost<best.cost)best={cost,pose};
     }
-    if(!best)return wish;
-    // Turning the look about the fixed eye moves near and far things alike.
-    const pose={...best.start,target:[...best.start.target]},goal={x:(best.A.left+best.A.right+best.B.left+best.B.right)/4+best.spot.x,y:(best.A.top+best.A.bottom+best.B.top+best.B.bottom)/4+best.spot.y},eye=lens(pose,w,h).eye,D=pose.distance*k;
-    for(let i=0;i<4;i++){
-      const view=lens(pose,w,h),A=figure(view,a,small),B=figure(view,b,small),f=2*LENS/h,dx=goal.x-(A.left+A.right+B.left+B.right)/4,dy=goal.y-(A.top+A.bottom+B.top+B.bottom)/4;
-      pose.yaw+=dx*f/Math.max(.4,Math.cos(pose.pitch));pose.pitch=clamp(pose.pitch-dy*f,.12,1.3);pose.target=eye.map((v,j)=>v-[Math.sin(pose.yaw)*Math.cos(pose.pitch),Math.sin(pose.pitch),Math.cos(pose.yaw)*Math.cos(pose.pitch)][j]*D);
+    return best?best.pose:wish;
+  }
+  // The whole city from above, moved aside as little as needed to keep both apes and their tags clear of the panels.
+  const WIDE={yaw:.42,pitch:.6,distance:1080,target:[0,55,30]};
+  function overviewPose(game,frame) {
+    if(!game||!frame)return copy(WIDE);const {width:w,height:h,blocked=[]}=frame,[a,b]=game.gorillas,small=w<500,shifts=shiftsFor(w,h);let best=null;
+    for(const zoom of [1,.86,1.16,1.34,.74])for(const pitch of [.6,.75,.92,1.1])for(const turn of [0,.25,-.25,.5,-.5,.8,-.8,1.2,-1.2,1.57,-1.57,2.1,-2.1,2.6]){
+      const start={yaw:WIDE.yaw+turn,pitch,distance:WIDE.distance*zoom,target:[...WIDE.target]},view=lens(start,w,h),A=figure(view,a,small),B=figure(view,b,small),cost=Math.abs(zoom-1)*1.4+(pitch-.6)*.9+Math.abs(turn)*.45+(overlap(A,B)?2.5:0);
+      if(best&&cost>=best.cost)continue;const spot=freeSpot(A,B,w,h,blocked,shifts,best?best.cost-cost:Infinity,small?h*.06:12),sum=cost+(spot?spot.cost:20);if(best&&sum>=best.cost)continue;
+      const {pose,clear}=settle(start,a,b,w,h,small,spot||{x:0,y:0},blocked,shifts,small?h*.06:12),all=sum+(spot&&!clear?12:0);if(!best||all<best.cost)best={cost:all,pose};
     }
-    return pose;
+    return best.pose;
   }
   /* Raised view of all roofs within reach. Every roof, its badge (which grows when chosen) and the ape lie in the free
      part of the picture; among such views the one nearest to the usual look wins, preferably with no house in between. */
@@ -279,11 +335,17 @@
           let cost=base+(Math.abs(dx)+Math.abs(dy))*.8;if(best&&cost>=best.cost)continue;
           // Positive dx and dy move the roofs to the right and up on screen.
           const X=-dx*span*w/h,Y=dy*span/Math.sin(pitch),target=[mid[0]+X*c+Y*s,mid[1],mid[2]-X*s+Y*c],pose={yaw:yaw+turn,pitch,distance,target},view=lens(pose,w,h);
+          const heads=[];
           for(let i=0;i<points.length&&!(best&&cost>=best.cost);i++){
             const [x,y,z]=points[i],foot=view.at(x,y,z),head=view.at(x,y+(i?BADGE:34),z),r=i?R:14;if(foot.depth<20||head.depth<20){cost+=99;continue;}
+            // Badges that would lie on each other are hard to tell apart and to tap.
+            if(i){const at=view.at(x,y+34,z);for(const q of heads){const d=Math.hypot(at.x-q.x,at.y-q.y);if(d<R*2)cost+=(1-d/R/2)*.9;}heads.push(at);}
             const box=rect(Math.min(foot.x,head.x)-r-gap,Math.min(foot.y,head.y)-r-gap-(i?0:top-34),Math.abs(foot.x-head.x)+2*(r+gap),Math.abs(foot.y-head.y)+2*(r+gap)+(i?0:top-34));
             if(box.left<0||box.right>w||box.top<0||box.bottom>h)cost+=40;for(const q of blocked)if(overlap(box,q)>0)cost+=i?20:9;
           }
+          if(best&&cost>=best.cost)continue;
+          // The other ape may lie outside the picture, but not half under a panel.
+          const other=game.gorillas[1-game.turn],o=view.at(other.x,other.y,other.z),t=view.at(other.x,other.y+34,other.z),tall=o.y-t.y;if(o.depth>20&&o.x>0&&o.x<w&&o.y>0&&t.y<h){const box=rect(o.x-tall*.42-3,t.y-3,tall*.84+6,tall+6);for(const q of blocked)if(overlap(box,q)>0)cost+=3;}
           if(best&&cost>=best.cost)continue;if(lensLift(game,view.eye))cost+=12;
           for(const [x,y,z] of points)if(!(best&&cost>=best.cost)&&obstacle(game,[x,y+9,z],view.eye,8))cost+=.55;
           if(!best||cost<best.cost)best={cost,pose};
@@ -317,7 +379,8 @@
   /* The fall a replay should show: the one that brought the loser down, otherwise the greatest of this throw.
      Null when the banana itself decided, or while houses are still coming down and nothing is settled. */
   function decisiveFall(game) {
-    const falls=(game.topples||[]).filter(q=>q.height>=40);if(!falls.length||game.impact?.type==='gorilla')return null;
+    // Houses that fell to an earlier throw stay in the list for a while; they belong to that throw's own replay.
+    const since=Math.max(...[game.impact,...(game.impacts||[])].map(h=>h?.age??Infinity))+.15,falls=(game.topples||[]).filter(q=>q.height>=40&&q.age<=since);if(!falls.length||game.impact?.type==='gorilla')return null;
     const beaten=game.finisher?1-game.finisher.player:game.lastChance&&!game.lastChance.ready?game.lastChance.player:null;
     if(beaten===null)return game.phase==='impact'&&game.topples.some(q=>q.age<(q.duration||0))?null:falls.reduce((a,q)=>q.height*q.count>a.height*a.count?q:a);
     if((game.finisher||game.lastChance.finisher)?.kind==='hit')return null;
@@ -511,13 +574,25 @@
     }
     // An explicit camera command wins over the chase until the next throw.
     leaveChase(){if(!this.chase)return;this.skipped=this.chase.leap||this.game?.shot||null;this.pose=copy(this.chase.home);this.chase=null;}
-    overview(){this.leaveChase();const pose={yaw:.42,pitch:.6,distance:1080,target:[0,55,30]};this.moveTo(pose);this.remember(pose);}
+    overview(){this.leaveChase();const pose=overviewPose(this.game,this.frame);this.moveTo(pose);this.remember(pose);}
     behind(game){this.leaveChase();const pose=this.defaultPose(game);this.moveTo(pose);this.remember(pose);}
     snapshot(){this.remember(this.home());return copy(this.views);}
     restore(views){
       if(!Array.isArray(views)||views.length!==2||views.some(v=>v&&(!['yaw','pitch','zoom'].every(k=>Number.isFinite(v[k]))||Math.abs(v.pitch)>1.4||v.zoom<.2||v.zoom>5||!Array.isArray(v.offset)||v.offset.length!==3||!v.offset.every(n=>Number.isFinite(n)&&Math.abs(n)<3300))))return false;
       this.views=copy(views);return true;
     }
+  }
+  // Direction and distance of an eye as seen from its target.
+  const looking=(eye,target)=>{const d=eye.map((v,i)=>v-target[i]),flat=Math.hypot(d[0],d[2]);return {yaw:Math.atan2(d[0],d[2]),pitch:Math.atan2(d[1],flat),distance:Math.hypot(flat,d[1])};};
+  // Moments of a fall, as shares of its duration, at which the second act of a replay has to show the house.
+  const FALL_MOMENTS=[0,.45,.65,.8,.92,1];
+  // Middle and upper part of a falling house at a moment 0…1.
+  function towerPoints(game,q,k){const p=breakLine(game,q),a=q.angle*k*k,back=(q.dir.x?game.buildings[q.building]?.width:game.buildings[q.building]?.depth)/2||20;return [.45,.85].map(h=>{const F=-back*Math.cos(a)+q.height*h*Math.sin(a),Y=q.height*h*Math.cos(a)+back*Math.sin(a);return [p.x+q.dir.x*F,p.y+Y,p.z+q.dir.z*F];});}
+  // Share of the fall that would be hidden from an eye: houses in between, or the tower itself coming down on the lens.
+  function fallHidden(game,q,eye) {
+    let sum=0;const near=k=>fallingMass(game,q,q.duration*k)?.(...eye,LENS_AIR+14);
+    for(const k of FALL_MOMENTS)sum+=near(k)?1:towerPoints(game,q,k).reduce((n,p)=>n+(obstacle(game,p,eye,8)?.5:0),0);
+    return sum/FALL_MOMENTS.length;
   }
   class ImpactReplay {
     constructor(shot,hit,wind,gravity,windZ){
@@ -532,6 +607,23 @@
       this.target=[hit.x,hit.y+5,hit.z];
       this.eye=[hit.x-velocity[0]/speed*125,hit.y+85-velocity[1]/speed*70,hit.z-velocity[2]/speed*125];
       if(Math.hypot(this.eye[0]-hit.x,this.eye[2]-hit.z)<30)this.eye[2]+=65;
+    }
+    /* Keeps the first act in sight. The first call chooses a place that stays free for the whole act as far as can be
+       foreseen; later calls look again and cut to a better place as soon as something moves in between. */
+    look(game,old,elapsed=0){
+      if(this.checked!==undefined&&elapsed-this.checked<.12)return false;const first=this.checked===undefined;this.checked=elapsed;
+      const early=elapsed<this.approach,when=[...(early?[{old}]:[]),...[0,.3,.6,1,1.5,2.1,2.8].map(t=>({ahead:Math.max(0,early?this.approach-elapsed:0)+t}))].filter((m,i)=>i<2||m.ahead<this.duration-elapsed+.3);
+      if(!first&&(elapsed-this.cutAt<.45||!clipSight(game,when.slice(0,2))(this.target,this.eye)))return false;
+      // A house that breaks at once is best seen from the side: hit and fall share one picture, and it never comes at the lens.
+      const tower=first&&(game.topples||[]).filter(q=>q.age<.3&&q.height>=32).reduce((a,q)=>!a||q.count>a.count?q:a,null);
+      if(tower){
+        const [x,y,z]=towerPoints(game,tower,.6)[0],gap=Math.hypot(x-this.hit.x,z-this.hit.z),side=Math.atan2(-tower.dir.z,tower.dir.x),yaw=looking(this.eye,this.target).yaw;
+        if(gap<130){this.target=[(x+this.hit.x)/2,(y+this.hit.y)/2+4,(z+this.hit.z)/2];this.wish={target:this.target,yaw:side+(Math.cos(side-yaw)<0?Math.PI:0),pitch:.5,distance:clamp(150+tower.height*.9+gap*.5,190,330)};}
+      }
+      const share=clipSight(game,when),wish=this.wish??={target:[...this.target],...looking(this.eye,this.target)};
+      const pose=clearPose(game,wish,[],(target,eye)=>share(target,eye)*11);
+      if(!first&&share(pose.target,eyeOf(pose))>=share(this.target,this.eye))return false;
+      this.eye=eyeOf(pose);this.target=pose.target;this.cutAt=elapsed;return true;
     }
     /* Second act: after the explosion the picture moves on to a falling house and shows it from its first crack.
        at = moment in this clip at which the fall begins; the house stands for a breath before it goes. */
@@ -757,6 +849,6 @@
       return this.actors;
     }
   }
-  const api={daylight,explosionLight,streetLayout,coastline,weathers,hash,smoothstep,obstacle,eyeOf,clearPose,stretch,rect,overlap,panelLayout,lens,lensLift,frameDuel,surveyPose,foreground,towerView,decisiveFall,forecast,strain,breakLine,circuits,CameraRig,ImpactReplay,AmbientLife};
+  const api={daylight,explosionLight,streetLayout,coastline,weathers,hash,smoothstep,obstacle,eyeOf,clearPose,stretch,rect,overlap,panelLayout,lens,lensLift,frameDuel,overviewPose,surveyPose,foreground,towerView,decisiveFall,forecast,strain,breakLine,fallingMass,clipSight,fallHidden,towerPoints,circuits,CameraRig,ImpactReplay,AmbientLife};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.GorillaView3D=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

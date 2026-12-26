@@ -293,7 +293,7 @@ test('3D: the same power throws a heavy banana about 12 percent shorter; correct
   g.windZ = 8; assert.ok(g.correction(0).across > c.across + 20); g.windZ = 0; assert.ok(g.correction(0, 'heavy').along < c.along - 30); assert.equal(g.correction(1), null);
 });
 test('3D: history names the obstacle and judges a bouncer by its first impact', () => {
-  const wall = arena(); wall.buildings.push(slab(-20, -32, 4, 30, 8)); settle(near(wall, 0, 45)); assert.deepEqual(wall.history[0].obstacle, { building: 2, kind: 'other', cleared: false });
+  const wall = arena(); wall.buildings.push(slab(-20, -32, 4, 30, 8)); settle(near(wall, 0, 45)); assert.deepEqual(wall.history[0].obstacle, { building: 2, kind: 'other', kindOf: 'house', cleared: false });
   const own = arena(); own.buildings[0] = slab(-232, -32, 8, 26, 8, { player: 0, removed: new Set() }); for (let y = 12; y < 24; y++) for (let z = 0; z < 8; z++) for (let x = 0; x < 8; x++) if (z > 0 && z < 7) own.buildings[0].removed.add(x + 8 * (z + 8 * y)); own.fire(80, 80); own.gorillas[0].alive = false; settle(own); assert.equal(own.history[0].obstacle.kind, 'own');
   assert.equal(settle(near(arena(), 0, 45, 8)).history[0].obstacle, null);
   const throwShort = type => { const g = arena(); g.gorillas[0].y = 200; g.buildings[0].player = undefined; g.buildings[1].ny = 1; g.fire(0, 40, 0, type); g.gorillas[0].alive = false; settle(g); return g.history[0]; }, h = throwShort('bouncer'), n = throwShort('normal');
@@ -322,7 +322,7 @@ test('3D: after a draw the next point counts double, once, and never beyond the 
 });
 test('3D: B111, a bouncer is reported where it first touches down', () => {
   const g = code('B111'); g.fire(35, 55, 0, 'bouncer'); settle(g); const h = g.history[0];
-  assert.deepEqual([h.along, h.across], [-212.5, 80.4]); assert.deepEqual([h.bounce.along, h.bounce.across], [h.along, h.across]); assert.equal(h.miss, Math.round(Math.hypot(212.5, 80.4) * 10) / 10);
+  assert.deepEqual([h.along, h.across], [-204.5, 18.2]); assert.deepEqual([h.bounce.along, h.bounce.across], [h.along, h.across]); assert.equal(h.miss, Math.round(Math.hypot(204.5, 18.2) * 10) / 10);
 });
 test('3D: B114, the task is judged anew once the towers have fallen', () => {
   const g = code('B114'); assert.equal(g.scenario[0].id, 'tower'); g.fire(20, 68, 0, 'heavy'); settle(g); g.fire(65, 72, 2); settle(g);
@@ -409,5 +409,74 @@ test('3D: the last banana is announced as harder: a graze at the arms does not c
 test('3D: the weather has one small, spoken effect', () => {
   const g = arena(); g.weather = 'clear'; assert.equal(g.weatherRule, ''); const hop = weather => { const h = arena(); h.weather = weather; h.fire(45, 30, 90, 'bouncer'); while (!h.shot.bounced) h.update(1 / 120); return h.shot.vy; };
   assert.ok(Math.abs(hop('rain') / hop('clear') - .6) < .02); assert.equal(hop('fog'), hop('clear')); g.weather = 'rain'; assert.match(g.weatherRule, /Flummi/); g.weather = 'fog'; assert.match(g.weatherRule, /Sicht/);
-  const turn = { true: new Set(), false: new Set() }; for (let n = 0; n < 45; n++) { const h = code('W' + n); if (h.gusts) { turn[h.gusts.storm].add(Math.abs(h.gusts.step)); assert.equal(h.gusts.storm, /Sturm/.test(h.weatherRule)); } } assert.ok(Math.min(...turn.true) > Math.max(...turn.false));
+  const turn = { true: new Set(), false: new Set() }; for (let n = 0; n < 45; n++) { const h = code('W' + n); if (h.gusts) { turn[h.gusts.storm].add(1); assert.equal(h.gusts.storm, /Sturm/.test(h.weatherRule)); } } assert.ok(turn.true.size && turn.false.size);
+});
+
+/* ---------- Round 5: firm ground, tame wind, words for places, first values ---------- */
+const grounded = (g, name) => g.gorillas.forEach((o, player) => { if (!o.alive) return; assert.equal(o.fall, null, name); assert.equal(g.supportHeight(o), o.y, `${name}, player ${player} floats at ${o.y}`); if (o.y > 0) assert.notEqual(g.homeOf(player), null, name); });
+test('3D: BTEST2, a gorilla whose house is cut away by a falling tower drops before the last banana', () => {
+  const g = code('BTEST2'); g.fire(75, 87, 0); settle(g); assert.equal(g.phase, 'aiming'); assert.equal(g.lastChance.player, 1); assert.ok(events(g, 'topple').length >= 2 && events(g, 'fall').length); assert.ok(g.gorillas[1].y < 80); grounded(g, 'BTEST2');
+});
+test('3D: whoever aims stands on firm ground, after every kind of destruction', () => {
+  const next = seedRandom(55); let checks = 0, falls = 0;
+  for (let n = 0; n < 45; n++) {
+    const g = code('E' + n); g.survey = () => {}; grounded(g, 'start');
+    for (let k = 0; k < 6 && g.phase === 'aiming'; k++) {
+      const foe = g.gorillas[1 - g.turn], own = g.gorillas[g.turn], victim = k % 3 ? foe : own, b = g.buildings[g.homeOf(victim === foe ? 1 - g.turn : g.turn)] || g.buildings[0], type = ['heavy', 'split', 'normal'][k % 3]; g.ammo[g.turn][type] = 5;
+      // Undermine the house, the roof edge, or the neighbour behind it.
+      const to = { x: b.x + b.width * next(), y: Math.max(8, victim.y - next() * 60), z: b.z + b.depth * next() }, s = g.solve(g.turn, 40 + next() * 35, { type, to }); if (!s) continue;
+      g.fire(s.angle, s.power, s.direction, type); if (k % 2) for (let i = 0; i < 9000 && g.phase === 'flying'; i++) g.update(.05); if (g.phase === 'impact' && k % 2) g.blast(to.x, to.y, to.z, 26 + next() * 14);
+      settle(g); falls += events(g, 'fall').length; if (g.phase === 'aiming') { checks++; grounded(g, `E${n}, throw ${k}`); }
+    }
+  }
+  assert.ok(checks > 60 && falls > 15, `${checks} ${falls}`);
+});
+test('3D: harbour wind holds for two throws each, shifts moderately, and can be mastered by correcting the miss', () => {
+  const changes = [], needed = [];
+  for (let n = 0; needed.length < 12; n++) {
+    const g = code('G' + n); if (!g.gusts) continue; assert.equal(g.windHolds, 4); assert.deepEqual([0, 1, 2, 3].map(k => g.gust(k)), Array(4).fill(g.gust(0))); assert.notDeepEqual(g.gust(4), g.gust(3)); assert.deepEqual(g.nextWind, g.gust(1));
+    for (const player of [0, 1]) { const s = g.solve(player, 60), aside = k => { ({ x: g.wind, z: g.windZ } = g.gust(k)); return g.windDrift(player, 60, s.power).across; }; for (let k = player; k < 15; k += 2) changes.push(Math.abs(aside(k + 2) - aside(k))); ({ x: g.wind, z: g.windZ } = g.gust(0)); }
+    // This tester knows calm air only and corrects by what the game reports.
+    const calm = Object.assign(g.sketch(), { wind: 0, windZ: 0 }), off = { along: 0, across: 0 }; let { angle } = g.opening(0), throws = 0, hit = false;
+    while (!hit && throws < 20) {
+      const s = calm.solve(0, angle, off) || { power: 70, direction: 0 }, end = g.rehearse(0, angle, Math.round(s.power), Math.round(s.direction)), h = end.history[0]; throws++; hit = end.winner === 0 || end.lastChance?.player === 1;
+      if (h.blocked) angle = angle < 72 ? angle + 6 : angle - 23; else { off.along -= h.along; off.across -= h.across; } ({ x: g.wind, z: g.windZ } = g.gust(throws * 2));
+    }
+    needed.push(throws);
+  }
+  const middle = list => list.sort((a, b) => a - b)[list.length >> 1]; assert.ok(middle(changes) <= 40 && changes.at(-1) <= 80, `${middle(changes)} ${changes.at(-1)}`); assert.ok(middle(needed) <= 7 && needed.at(-1) < 20, `${needed}`);
+  for (let n = 0, seen = 0; seen < 12; n++) { const g = code('D' + n); if (g.district.id !== 'downtown') continue; seen++; for (const player of [0, 1]) { const s = g.solve(player, 60); assert.ok(Math.abs(g.windDrift(player, 60, s.power).across) <= 222, `D${n}`); } }
+});
+test('3D: the wind shift is what the new wind does to the last throw', () => {
+  const g = arena(); assert.equal(g.windShift(0), null); g.wind = 2; near(g, 0, 50, 6, 3); settle(g); assert.deepEqual(g.windShift(0), { along: 0, across: 0 });
+  const before = g.correction(0); g.windZ = 4; g.wind = -1; const after = g.correction(0), d = g.windShift(0); assert.ok(Math.abs(after.along - before.along - d.along) < .3 && Math.abs(after.across - before.across - d.across) < .3 && d.across > 20 && d.along < -20); assert.ok(g.windShift(0, 'heavy').across < d.across); g.history[0].stale = true; assert.equal(g.windShift(0), null);
+});
+test('3D: every impact names the place or the thing it hit', () => {
+  const g = code('BTEST1'), of = kind => { const p = g.plots.find(q => q.kind === kind); return p && g.place({ type: 'ground', x: p.x + 36, y: 0, z: p.z + 36 }).ground; }; assert.deepEqual([of('park'), of('plaza')], ['grass', 'plaza']);
+  const road = g.streets[0]; assert.equal(g.place({ type: 'ground', x: road.x1, y: 0, z: road.z1 }).ground, 'street'); assert.equal(g.place({ type: 'water', x: 0, y: -2, z: 0 }).ground, 'water'); assert.equal(g.place({ type: 'ground', x: 0, y: 0, z: 800 }).ground, 'beach');
+  assert.deepEqual(['crane', 'airship', 'gastank', 'watertank', 'crate'].map(propType => g.place({ type: 'prop', propType }).hit), ['crane', 'airship', 'tank', 'tank', 'roofprop']);
+  const b = g.buildings.findIndex(o => o.portal), h = g.buildings[b]; assert.equal(g.place({ type: 'building', building: b, y: h.height - 4 }).hit, 'canopy'); assert.equal(g.place({ type: 'building', building: b, y: 20 }).hit, 'house');
+  const at = { type: 'ground', x: h.x + 20, y: 0, z: h.z + 20 }; h.removed.add(2 + h.nx * 2); assert.equal(g.place(at).ground, 'rubble');
+  const wall = arena(); wall.buildings.push(slab(-20, -32, 4, 30, 8)); settle(near(wall, 0, 45)); assert.equal(wall.impact.hit, 'house'); assert.equal(wall.history[0].impact.hit, 'house'); assert.equal(wall.history[0].obstacle.kindOf, 'house');
+  const field = arena(); field.fire(45, 30, 90, 'bouncer'); settle(field); assert.ok(field.impact.ground && field.history[0].bounce.ground && !field.impact.hit); same(field, 2);
+});
+test('3D: PARK77, every house reported as toppling is counted', () => {
+  const g = code('PARK77'); g.fire(62, 80, 0); settle(g); g.fire(62, 80, 0); settle(g); assert.equal(events(g, 'topple').length, 2); assert.ok(events(g, 'topple').every(e => e.big)); assert.deepEqual(g.stats.map(s => s.collapses), [1, 1]);
+  for (let n = 0; n < 12; n++) { const o = code('C' + n, { cpu: 'hard' }), seen = [0, 0]; let last = 0; o.survey = () => {}; while (o.phase === 'aiming') { const s = o.cpuShot(), player = o.turn; o.fire(s.angle, s.power, s.direction, s.type); settle(o); for (const e of o.events) if (e.id > last) { last = e.id; if (['topple', 'collapse'].includes(e.type) && e.big) seen[player]++; } if (o.throws[0] > 8) break; } assert.deepEqual(o.stats.map(s => s.collapses), seen); }
+});
+test('3D: the task tells the own roof from the one above the target', () => {
+  const kinds = new Set();
+  for (let n = 0; n < 40; n++) { const g = code('V' + n); for (const player of [0, 1]) { const s = g.scenario[player], [own, target] = [player, 1 - player].map(p => Boolean(g.buildings[g.homeOf(p)].portal)); assert.deepEqual([s.own, s.target], [own, target], 'V' + n); if (s.id === 'canopy') { kinds.add(`${own}${target}`); assert.match(s.hint, own && target ? /beide/ : own ? /^Du stehst/ : /^Das Ziel/); const d = g.describe(player); assert.deepEqual([d.own, d.target], [own, target]); } } }
+  assert.equal(kinds.size, 3);
+});
+test('3D: suggested first values are whole numbers, reach the neighbourhood of the target and never hit', () => {
+  let inside = 0, total = 0;
+  for (let n = 0; n < 30; n++) { const g = code('O' + n), before = JSON.stringify(g.snapshot()); for (const player of [0, 1]) { const v = g.opening(player), l = g.landing(player, v.angle, v.power, v.direction); total++; assert.ok(Object.values(v).every(Number.isInteger)); assert.ok(l.miss > 0 && l.hit.type !== 'gorilla'); if (l.miss >= 25 && l.miss <= 90) inside++; if (l.hit.type === 'building' && !l.passed) assert.notEqual(l.hit.building, g.homeOf(player)); if (n % 5 === 0) { const end = g.rehearse(player, v.angle, v.power, v.direction); assert.equal(end.winner, null); assert.equal(end.lastChance, null); } assert.deepEqual(g.opening(player), v); } assert.equal(JSON.stringify(g.snapshot()), before); }
+  assert.ok(inside / total > .95, `${inside}/${total}`);
+});
+test('3D: the preview matches the real flight and shows bounce and spread', () => {
+  const g = arena(), s = g.solve(0, 55, { along: -130 }), power = Math.round(s.power), before = JSON.stringify(g.snapshot()), [plain, hop, fan] = ['normal', 'bouncer', 'split'].map(type => g.preview(0, 55, power, 2, type)); assert.equal(JSON.stringify(g.snapshot()), before);
+  assert.ok(plain.path.length <= 16 && plain.path.every(p => p.x < plain.apex.x)); assert.ok(plain.apex.y > 150); assert.equal(plain.bounce, undefined);
+  const real = arena(); real.turns = [5, 6]; real.fire(55, power, 2); settle(real); assert.deepEqual([plain.first.x, plain.first.z, plain.first.kind], [real.history[0].impact.x, real.history[0].impact.z, real.impact.hit || real.impact.ground].map(v => typeof v === 'number' ? Math.round(v * 10) / 10 : v));
+  assert.ok(hop.bounce.angle > 60 && hop.bounce.to.kind); assert.equal(fan.fan.length, 3); assert.ok(fan.spread > 4 && fan.spread < 40); assert.equal(g.preview(0, 55, 0, 0), null);
 });

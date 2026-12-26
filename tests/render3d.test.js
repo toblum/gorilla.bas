@@ -2,13 +2,13 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const lab=require('./render-lab.js'),{engine,view}=lab,window=lab.load(),{Mesh,BuildingModel,Landscape,MAT,STRIDE}=window.GorillaCity3D.parts;
 const DISTRICTS=Object.keys(engine.DISTRICTS),FX=window.GorillaEffects3D;
 const finite=m=>{for(let i=0;i<m.count;i++)for(let k=0;k<3;k++)if(!Number.isFinite(m.f32[i*7+k]))return false;return true;};
-test('Every district stays within 600k static vertices and has its own landmark and building mix',()=>{
+test('Every district stays within 620k static vertices and has its own landmark and building mix',()=>{
  const mixes=new Set(),landmarks=new Set();
  for(const district of DISTRICTS){
   const game=lab.game(district),ground=new Mesh(4e5),land=new Landscape(ground,game).build();let houses=0;const styles={};
   for(const b of game.buildings){const m=new BuildingModel(new Mesh(9000),b,game,[]).build();assert.equal(m.count%3,0);assert.ok(finite(m));houses+=m.count;styles[b.style]=(styles[b.style]||0)+1;if(b.landmark)landmarks.add(b.landmark);}
   assert.equal(ground.count%3,0);assert.ok(finite(ground));assert.ok(land.ponds.length>0);
-  assert.ok(ground.count+houses<=600000,`${district}: ${ground.count}+${houses}`);
+  assert.ok(ground.count+houses<=620000,`${district}: ${ground.count}+${houses}`);
   mixes.add(Object.entries(styles).sort((a,b)=>b[1]-a[1]).slice(0,2).map(e=>e[0]).join());
  }
  assert.deepEqual([...landmarks].sort(),[...DISTRICTS].sort());assert.ok(mixes.size>=4,[...mixes].join(' / '));
@@ -224,4 +224,32 @@ test('A house across a street closes it: barriers stand, traffic turns round and
   game.newRound();draw();assert.ok(!city.closures?.gates.length);assert.ok(city.life.actors.every(a=>!a.buried));
  }
  assert.ok(tried>0,'one house at least falls into a street');
+});
+test('Twelve garden cities and samples of the other districts stay within 620k vertices, hedges and suburbs included',()=>{
+ for(const district of DISTRICTS)for(let k=1;k<=(district==='garden'?12:3);k++){
+  const game=lab.game(district,k*(district==='garden'?22:31)*(k%2?1:3)),ground=new Mesh(4e5);new Landscape(ground,game).build();let houses=0;for(const b of game.buildings)houses+=new BuildingModel(new Mesh(9000),b,game,[]).build().count;
+  assert.ok(ground.count+houses<=620000,`${district} ${k}: ${ground.count}+${houses}`);
+ }
+});
+test('Suburbs grow along crooked lanes and the fields have no common grid',()=>{
+ for(const [district,seed] of [['downtown',3],['garden',8],['harbor',5]]){
+  const game=lab.game(district,seed),land=new Landscape(new Mesh(4e5),game).build(),{homes,lanes,fields,bounds}=land;assert.ok(homes.length>50,`${district} ${homes.length} homes`);assert.ok(lanes.length>8);
+  const turns=new Set(homes.map(h=>Math.round(((h.turn%Math.PI)+Math.PI)%Math.PI*8)));assert.ok(turns.size>12,'houses stand at many angles');
+  for(const [i,h] of homes.entries()){assert.ok(!land.city(h.x,h.z,10),'outside the city');assert.ok(land.dry(h.x,h.z,20));for(let k=0;k<i;k++)assert.ok(Math.hypot(h.x-homes[k].x,h.z-homes[k].z)>=22,'houses keep apart');for(const l of lanes)for(const p of l.line)assert.ok(Math.hypot(h.x-p[0],h.z-p[1])>=13,'nothing stands on a lane');}
+  let bent=0;for(const {line} of lanes)for(let i=1;i<line.length-1;i++){const a=Math.atan2(line[i][0]-line[i-1][0],line[i][1]-line[i-1][1]),b=Math.atan2(line[i+1][0]-line[i][0],line[i+1][1]-line[i][1]);if(Math.abs(Math.atan2(Math.sin(b-a),Math.cos(b-a)))>.03)bent++;}assert.ok(bent>30,`${bent} bends`);
+  const areas=fields.map(f=>(f.u1-f.u0)*(f.v1-f.v0)).sort((a,b)=>a-b);assert.ok(fields.length>250&&fields.length<1200,`${fields.length} fields`);assert.ok(areas[Math.floor(areas.length*.9)]>areas[Math.floor(areas.length*.1)]*3,'large and small fields');
+  const again=new Landscape(new Mesh(4e5),lab.game(district,seed)).build();assert.deepEqual(again.homes,homes);assert.equal(again.m.count,land.m.count);assert.ok(bounds.right>bounds.left);
+ }
+});
+test('A hit moves the city: people flee and gather, patrol cars arrive, the block goes dark, also after a reload',()=>{
+ const {city}=lab.renderer(window),game=lab.game('oldtown',4);game.setDayHour(22);let t=0;const draw=(ms=50,reduced=false)=>city.draw(game,t+=ms,lab.AIM,reduced);draw();draw();
+ assert.ok(city.globals.uDark.every(v=>v===9e5),'light everywhere at first');const saved=()=>JSON.stringify(game.snapshot()),b=game.buildings.filter(q=>q.player===undefined&&!q.landmark&&q.ny>5)[3],x=b.x+b.width/2,z=b.z+b.depth;
+ game.blast(x,20,z,14);game.emit('explosion',x,20,z,{radius:14});const state=saved();draw();
+ const crowd=()=>city.life.actors.filter(a=>a.kind==='crowd'&&!a.inside),far=()=>crowd().reduce((s,a)=>s+Math.hypot(a.pose[0]-x,a.pose[2]-z),0)/crowd().length;for(let i=0;i<30;i++)draw();const first=far();assert.ok(crowd().length>=40);
+ for(let i=0;i<150;i++)draw();assert.ok(far()>first+25,`from ${first} to ${far()}`);assert.ok(crowd().every(a=>!game.terrainAt(a.pose[0],6,a.pose[2])),'nobody runs through a house');
+ const [x0,z0,x1,z1]=city.globals.uDark;assert.ok(x>x0&&x<x1&&z>z0&&z<z1,'the struck block is dark');assert.ok(city.globals.uDark.length===16&&city.globals.uDark[12]===9e5,'not the whole city');
+ assert.equal(city.life.squad.length,2);for(let i=0;i<500&&!city.life.squad.every(c=>c.arrived);i++)draw();for(const c of city.life.squad){assert.ok(c.arrived);assert.ok(Math.hypot(c.pose[0]-x,c.pose[2]-z)<150);}
+ for(let i=0;i<900;i++)city.life.update(t+=50,false);assert.equal(city.life.actors.filter(a=>a.kind==='crowd').length,0,'they go home');assert.equal(saved(),state,'the game knows nothing of it');
+ const other=lab.renderer(window).city;other.draw(game,0,lab.AIM,false);assert.deepEqual([...other.globals.uDark],[...city.globals.uDark],'a reload shows the same dark block');
+ game.newRound();draw();assert.ok(city.globals.uDark.every(v=>v===9e5));assert.equal(city.life.actors.filter(a=>a.kind==='crowd').length,0);
 });

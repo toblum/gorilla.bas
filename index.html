@@ -7,25 +7,25 @@
   <meta name="description" content="Zwei Gorillas, eine Skyline und explosive Bananen. Der lokale Retro-Klassiker für zwei – direkt im Browser.">
   <title>GORILLAS — Das Duell über den Dächern</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=1.8.0">
-  <link rel="stylesheet" href="start-dialog.css?v=1.8.0">
-  <script src="engine.js?v=1.8.0" defer></script>
-  <script src="engine3d.js?v=1.8.0" defer></script>
-  <script src="view3d.js?v=1.8.0" defer></script>
-  <script src="gorilla3d.js?v=1.8.0" defer></script>
-  <script src="sky3d.js?v=1.8.0" defer></script>
-  <script src="effects3d.js?v=1.8.0" defer></script>
-  <script src="city3d.js?v=1.8.0" defer></script>
-  <script src="sound.js?v=1.8.0" defer></script>
-  <script src="visuals.js?v=1.8.0" defer></script>
-  <script src="scenery.js?v=1.8.0" defer></script>
-  <script src="finale.js?v=1.8.0" defer></script>
-  <script src="classic-font.js?v=1.8.0" defer></script>
-  <script src="classic.js?v=1.8.0" defer></script>
-  <script src="classic-sound.js?v=1.8.0" defer></script>
-  <script src="classic-ui.js?v=1.8.0" defer></script>
-  <script src="welcome.js?v=1.8.0" defer></script>
-  <script src="game.js?v=1.8.0" defer></script>
+  <link rel="stylesheet" href="style.css?v=1.9.0">
+  <link rel="stylesheet" href="start-dialog.css?v=1.9.0">
+  <script src="engine.js?v=1.9.0" defer></script>
+  <script src="engine3d.js?v=1.9.0" defer></script>
+  <script src="view3d.js?v=1.9.0" defer></script>
+  <script src="gorilla3d.js?v=1.9.0" defer></script>
+  <script src="sky3d.js?v=1.9.0" defer></script>
+  <script src="effects3d.js?v=1.9.0" defer></script>
+  <script src="city3d.js?v=1.9.0" defer></script>
+  <script src="sound.js?v=1.9.0" defer></script>
+  <script src="visuals.js?v=1.9.0" defer></script>
+  <script src="scenery.js?v=1.9.0" defer></script>
+  <script src="finale.js?v=1.9.0" defer></script>
+  <script src="classic-font.js?v=1.9.0" defer></script>
+  <script src="classic.js?v=1.9.0" defer></script>
+  <script src="classic-sound.js?v=1.9.0" defer></script>
+  <script src="classic-ui.js?v=1.9.0" defer></script>
+  <script src="welcome.js?v=1.9.0" defer></script>
+  <script src="game.js?v=1.9.0" defer></script>
 </head>
 <body>
   <main class="page">
@@ -59,9 +59,8 @@
         <div class="briefing" id="briefing" hidden>
           <div class="place-card"><div class="wind-compass" id="wind-3d" role="img" aria-label="Wind" hidden><svg viewBox="-20 -20 40 40" aria-hidden="true"><circle r="18"/><path class="compass-front" d="M-3 -14L0 -18L3 -14Z"/><path id="wind-next" d="M0 10V-9M-5 -4L0 -10L5 -4" style="display:none"/><path id="wind-needle" d="M0 12V-11M-6 -4L0 -12L6 -4"/><circle id="wind-calm" r="3"/></svg><div><b id="wind-speed">WIND 0</b><small id="wind-detail">windstill</small><small id="wind-then" hidden></small></div></div>
           <button type="button" id="district-label" aria-expanded="false" aria-controls="round-brief" title="Aufgabe und Viertel-Regel dieser Runde"><span></span> <i aria-hidden="true">?</i></button></div>
-          <div class="round-brief" id="round-brief" hidden><p id="brief-task" hidden></p><p id="brief-tip" class="brief-tip" hidden></p><p id="brief-rule" hidden></p><p id="brief-weather" hidden></p><button type="button" id="brief-code" title="Code kopieren und im Startdialog eingeben" hidden></button></div>
-          <div class="intro-card" id="intro" role="group" aria-label="Kurze Einführung" hidden><p role="status"><b><span id="intro-step"></span> <span id="intro-title"></span></b> <span id="intro-text"></span></p><div><button type="button" id="intro-next">Weiter</button><button type="button" id="intro-skip" aria-label="Einführung überspringen"><span class="wide">Überspringen</span><span class="slim" aria-hidden="true">×</span></button></div></div>
         </div>
+        <div class="round-brief" id="round-brief" hidden><p id="brief-task" hidden></p><p id="brief-tip" class="brief-tip" hidden></p><p id="brief-rule" hidden></p><p id="brief-weather" hidden></p><button type="button" id="brief-code" title="Code kopieren und im Startdialog eingeben" hidden></button></div>
         <div class="field-notes" id="field-notes" hidden><div id="event-toast" class="event-toast" role="status" aria-live="polite"></div><div id="miss-note" class="miss-note" aria-hidden="true" hidden></div></div>
         <div class="result" id="result" hidden>
           <div class="result-card" id="result-card"><canvas id="winner-portrait" width="144" height="144" role="img" aria-label="Der Sieger jubelt"></canvas><canvas id="winner-portrait-3d" width="144" height="144" role="img" aria-label="Der Sieger jubelt" hidden></canvas><span class="eyebrow" id="result-eyebrow">VOLLTREFFER</span><h2 id="result-title">Punkt für Spieler 1!</h2><p id="result-description"></p><ul class="badges" id="result-awards" aria-label="Auszeichnungen" hidden></ul><table class="match-stats" id="match-stats" hidden><caption>Matchstatistik</caption><thead></thead><tbody></tbody></table><button class="primary-button" id="continue" type="button">Nächste Runde <span aria-hidden="true">→</span></button></div>
@@ -77,11 +76,12 @@
         </form>
       </div>
       <div class="control-deck">
+        <div class="intro-card" id="intro" role="group" aria-label="Kurze Einführung" hidden><p role="status"><b><span id="intro-step"></span> <span id="intro-title"></span></b> <span id="intro-text"></span></p><div><button type="button" id="intro-next">Weiter</button><button type="button" id="intro-skip" aria-label="Einführung überspringen"><span class="wide">Überspringen</span><span class="slim" aria-hidden="true">×</span></button></div></div>
         <div class="turn-copy"><span class="eyebrow" id="turn-label">SPIELER 1 IST DRAN</span><p id="message" role="status" aria-live="polite">Die Stadt gehört euch. Legt los!</p><span id="last-shot" class="last-shot">Dein erster Wurf wartet.</span></div>
         <form id="shot-form" class="shot-form">
           <label class="shot-field" for="angle"><span>WINKEL</span><div class="number-wrap"><button type="button" class="step" data-step="-1" data-for="angle" tabindex="-1" aria-label="Winkel verringern" hidden>−</button><input id="angle" name="angle" type="number" min="0" max="360" step="1" value="45" required inputmode="numeric"><span>°</span><button type="button" class="step" data-step="1" data-for="angle" tabindex="-1" aria-label="Winkel erhöhen" hidden>+</button></div></label>
           <label class="shot-field" id="direction-field" for="direction" hidden><span>RICHTUNG</span><div class="number-wrap"><button type="button" class="step" data-step="-1" data-for="direction" tabindex="-1" aria-label="Richtung verringern" hidden>−</button><input id="direction" name="direction" type="number" min="-180" max="180" step="1" value="0" required inputmode="text" aria-describedby="direction-help"><span>°</span><button type="button" class="step" data-step="1" data-for="direction" tabindex="-1" aria-label="Richtung erhöhen" hidden>+</button></div></label>
-          <label class="shot-field" for="power"><span>STÄRKE</span><div class="number-wrap"><button type="button" class="step" data-step="-1" data-for="power" tabindex="-1" aria-label="Stärke verringern" hidden>−</button><input id="power" name="power" type="number" min="0" max="360" step="1" value="65" required inputmode="numeric"><span>↗</span><button type="button" class="step" data-step="1" data-for="power" tabindex="-1" aria-label="Stärke erhöhen" hidden>+</button></div></label>
+          <label class="shot-field" for="power"><span>STÄRKE <small id="power-scale" class="key-3d" title="So viel weiter fliegt die Banane mit einer Stufe mehr" hidden></small></span><div class="number-wrap"><button type="button" class="step" data-step="-1" data-for="power" tabindex="-1" aria-label="Stärke verringern" hidden>−</button><input id="power" name="power" type="number" min="0" max="360" step="1" value="65" required inputmode="numeric"><span>↗</span><button type="button" class="step" data-step="1" data-for="power" tabindex="-1" aria-label="Stärke erhöhen" hidden>+</button></div></label>
           <div class="ammo" id="ammo" role="group" aria-label="Bananensorte" hidden>
             <span class="ammo-label">BANANE <kbd class="key">B</kbd></span>
             <div><button type="button" data-type="normal" aria-pressed="true" title="Normale Banane, unbegrenzt (Taste 1)"><b>Normal</b><small>∞</small></button><button type="button" data-type="heavy" aria-pressed="false" title="Abrissbirne: riesiger Krater, kaum Windeinfluss (Taste 2)"><b>Schwer</b><small>1×</small></button><button type="button" data-type="split" aria-pressed="false" title="Teilt sich am höchsten Punkt in drei, kleine Krater (Taste 3)"><b>Split</b><small>1×</small></button><button type="button" data-type="bouncer" aria-pressed="false" title="Prallt einmal ab, für Würfe um die Ecke (Taste 4)"><b>Flummi</b><small>1×</small></button></div>
@@ -106,7 +106,7 @@
       <span><b>02 Werfen</b>Gebäude nehmen Bananen persönlich.</span>
       <span><b>03 Punkte</b>Wer zuerst das Ziel erreicht, fliegt zum Mond.</span>
     </section>
-    <footer><span>EINE HOMMAGE AN QBASIC GORILLAS · 1990</span><a href="https://github.com/pmachapman/basic-samples/blob/master/QBASIC/GORILLA.BAS" target="_blank" rel="noopener noreferrer">Das Original <span aria-hidden="true">↗</span></a><span id="build-version">VERSION 1.8.0 · lokal</span></footer>
+    <footer><span>EINE HOMMAGE AN QBASIC GORILLAS · 1990</span><a href="https://github.com/pmachapman/basic-samples/blob/master/QBASIC/GORILLA.BAS" target="_blank" rel="noopener noreferrer">Das Original <span aria-hidden="true">↗</span></a><span id="build-version">VERSION 1.9.0 · lokal</span></footer>
   </main>
   <dialog id="settings" aria-labelledby="settings-title">
     <div class="welcome-scene"><span class="welcome-kicker">GORILLAS / EST. 1990</span><h2 id="welcome-title">Eine Skyline.<br>Euer Duell.</h2><canvas id="welcome-art" width="400" height="230" aria-hidden="true"></canvas><canvas id="welcome-3d" width="400" height="230" aria-hidden="true" hidden></canvas><span class="welcome-caption" id="welcome-caption">2D · WINKEL + STÄRKE</span></div>
