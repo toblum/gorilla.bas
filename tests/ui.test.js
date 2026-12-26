@@ -61,6 +61,58 @@ test('A bouncing banana is judged by its first contact', () => {
   assert.equal(report.missNote(entry), 'Erster Aufprall 84 m zu kurz');
   assert.equal(report.shortMiss(entry), 'erster Aufprall 84 m zu kurz');
 });
+test('A hint says which banana it is calculated for', () => {
+  // T36: heavy banana, 8 m left; the estimate for the normal one points further left.
+  const entry = { angle: 66, type: 'heavy', along: 20, across: -8, miss: 22, impact: { type: 'building', building: 3 } }, estimate = { along: 64, across: 139 };
+  assert.equal(report.correctionText(entry, 494, { estimate, banana: 'normal' }), 'Mit Normal: 14° nach links, weniger Stärke.');
+  assert.match(report.correctionText(entry, 494, { estimate: { along: 20, across: -8 }, banana: 'heavy' }), /^Tipp: 1° nach rechts/);
+});
+test('Hints about a tower end with the tower', () => {
+  // B114: after two towers have fallen the engine reports a free line.
+  const entry = { angle: 20, type: 'heavy', along: -177, across: 0, miss: 177, impact: { type: 'building', building: 3 } };
+  assert.match(report.correctionText(entry, 558, { strength: .4, scenario: 'tower' }), /wackelt/);
+  assert.equal(report.correctionText(entry, 558, { strength: .4, scenario: 'open' }), 'Haus im Weg: steiler werfen.');
+  assert.doesNotMatch(report.correctionText(entry, 558, { strength: 0, scenario: 'tower' }), /wackelt/, 'a fallen house does not shake');
+  assert.equal(report.correctionText(entry, 558, { cleared: true, banana: 'heavy', estimate: { along: -90, across: 30 } }), 'Weg frei: 4° nach links, mehr Stärke.');
+  assert.equal(report.correctionText(entry, 558, { cleared: true, banana: 'normal', estimate: { along: 2, across: 1 } }), 'Weg frei. Mit Normal: Jetzt passt derselbe Wurf fast.');
+  assert.equal(report.correctionText(entry, 558, { cleared: true }), 'Der Weg ist jetzt frei.');
+});
+test('A deciding throw is never called a miss, and a falling house postpones the verdict', () => {
+  const entry = { along: 70, across: 0, miss: 70, impact: { type: 'building' }, finished: 'demolition' };
+  assert.equal(report.missText(entry), ''); assert.equal(report.missNote(entry), ''); assert.ok(Number.isNaN(report.missDistance(entry)));
+  assert.equal(report.unsettled([{ type: 'topple' }, { type: 'throw' }, { type: 'explosion' }]), false, 'the fall of an earlier throw');
+  assert.equal(report.unsettled([{ type: 'throw' }, { type: 'explosion' }, { type: 'topple' }]), true);
+  // T35: the banana passes by, the tower it hits comes down on the opponent.
+  const { Game3D } = require('../engine3d.js'), game = new Game3D({ seed: 'T35' });
+  game.fire(75, 91, -4); let hidden = true;
+  for (let n = 0; n < 4000 && ['flying', 'impact'].includes(game.phase); n++) { game.update(.05); if (game.phase === 'impact') hidden &&= report.unsettled(game.events) || game.decided; }
+  assert.ok(game.lastChance || game.winner !== null, 'the throw of the report still wins'); assert.equal(hidden, true); assert.equal(report.missText(game.history[0]), '');
+});
+test('Only throws that came down freely count as near misses', () => {
+  const entry = { along: -30, across: 10, miss: 31.6, impact: { type: 'ground' } };
+  assert.equal(report.missDistance(entry), 31.6);
+  for (const other of [{ impact: null }, { impact: { type: 'gorilla' } }, { blocked: true }, { obstacle: { kind: 'own' }, along: -537 }]) assert.ok(Number.isNaN(report.missDistance({ ...entry, ...other })));
+  // T23: stuck on the own roof, 537 m from the target.
+  const { Game3D } = require('../engine3d.js'), game = new Game3D({ seed: 'T23' });
+  game.fire(62, 71, -25); for (let n = 0; n < 4000 && ['flying', 'impact'].includes(game.phase); n++) game.update(.05);
+  assert.ok(Number.isNaN(report.missDistance(game.history[0]))); assert.equal(report.throwFacts(game.events).topples, game.stats[0].collapses, 'announced and counted collapses agree');
+});
+test('A first throw in a crosswind gets advice instead of "straight ahead"', () => {
+  assert.equal(report.windAdvice(-36, 520, true), 'Wind trägt ~35 m nach links: etwa 4° nach rechts halten.');
+  assert.equal(report.windAdvice(36, 520, false), 'Wind trägt nach rechts.', 'degrees belong to the aiming aid');
+  for (const calm of [0, 8, -14, NaN, undefined]) assert.equal(report.windAdvice(calm, 520, true), '');
+});
+test('Short texts: tasks for phones, recommended means, falling houses', () => {
+  const { Game3D } = require('../engine3d.js'), task = report.shortTask({ name: 'Haus vor der Nase', hint: 'Direkt vor dir steht ein höheres Haus. Sehr steil hinaus oder abreißen, aber Vorsicht: Es kippt zur getroffenen Seite.' });
+  assert.equal(task, 'Haus vor der Nase: Sehr steil hinaus oder abreißen.'); assert.equal(report.shortTask(null), '');
+  for (let i = 0; i < 12; i++) { const game = new Game3D({ seed: `K${i}` }); for (const p of [0, 1]) assert.ok(report.shortTask(game.scenario[p]).length < 90, report.shortTask(game.scenario[p])); }
+  assert.equal(report.tipText({ banana: 'bouncer' }), 'Lohnt sich hier: Flummi.'); assert.match(report.tipText({ jump: true }), /springen/); assert.equal(report.tipText(null), '');
+  const names = ['Ada', 'Ben'];
+  assert.equal(report.fallText({ dangerTo: [1], falls: true }, 0, names), 'Das rissige Haus kippt auf Ben!');
+  assert.equal(report.fallText({ dangerTo: [0, 1], falls: false }, 0, names), 'Achtung: Das rissige Haus würde auf dich kippen.');
+  assert.equal(report.fallText({ dangerTo: [], falls: false }, 0, names), ''); assert.equal(report.fallText(null, 0, names), '');
+  assert.ok(report.eventNote({ type: 'double' }).grand); assert.ok(CITY.double);
+});
 test('Roofs in reach are listed from left to right and described for the jumper', () => {
   const from = { x: 0, y: 80, z: 0 }, foe = { x: 500, y: 80, z: 0 };
   const targets = [{ x: 0, y: 96, z: 90 }, { x: 100, y: 80, z: 0 }, { x: 10, y: 72, z: -94 }], ordered = report.orderJumps(targets, from, foe);
@@ -216,7 +268,8 @@ test('The report understands the real engine: a full match against the computer'
     for (let n = 0; n < 4000 && ['flying', 'impact'].includes(game.phase); n++) game.update(.05);
     const player = game.events.findLast(e => e.type === 'throw').player;
     report.recordThrow(stats, player, { round: game.round, miss: game.winner === null ? game.history[player].miss : NaN });
-    if (game.winner === null) assert.notEqual(report.missText(game.history[player]), '');
+    // A throw that decided something is no miss, even while the last banana is still to come.
+    if (game.winner === null && !game.history[player].finished) assert.notEqual(report.missText(game.history[player]), '');
   }
   assert.notEqual(game.winner, null);
   assert.equal(report.decidingThrow(game.finisher, game.winner, game.history, game.lastShots).label, game.finisher.kind === 'own' ? 'Letzter Wurf' : 'Siegwurf');

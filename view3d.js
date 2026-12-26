@@ -171,12 +171,14 @@
   const rect=(x,y,width,height)=>({x,y,width,height,left:x,top:y,right:x+width,bottom:y+height});
   const overlap=(a,b)=>Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
   /* Fixed places on the right: replay above, city map below. The height profile stands next to the map on wide
-     windows, otherwise both share one place. Where a column is too low the replay borrows that place as well. */
+     windows, otherwise both share one place. Below 700 px both stay small (at most 38 % by 22 % of the picture) and
+     only a strip of tabs shows until one is chosen. 'strip' is what remains of folded panels. */
   function panelLayout(w,h,profile=true) {
-    const phone=w<500,margin=phone?8:14,wide=w>=1100&&h>=480&&profile,shared=profile&&!wide,bar=shared?26:17,low=phone?50:margin;
-    const mw=Math.round(phone?Math.min(200,w*.54):shared?212:184),mh=Math.round(Math.min(phone?124:140,h*(phone?.32:.40)-(shared?8:0))),map=rect(w-mw-margin,h-mh-bar-low,mw,mh+bar);
-    const rw=Math.min(330,w*.3,(map.top-22-30)/.62),stacked=!phone&&rw>=150,pw=Math.min(400,map.left-14-320),tall=Math.round(Math.min(124,h*.23));
-    return {map,profile:!profile?null:shared?map:rect(map.left-12-pw,map.bottom-tall-15,pw,tall+15),replay:stacked?rect(w-rw-margin,12,rw,rw*.62+30):map,shared,stacked,bar};
+    const phone=w<500,narrow=w<700,margin=phone?8:14,wide=w>=1100&&h>=480&&profile,shared=profile&&!wide,bar=shared||narrow?26:17,low=phone?50:margin;
+    const mw=Math.round(narrow?Math.min(230,w*.38):shared?212:168),mh=Math.floor(narrow?Math.min(150,h*.22)-bar:Math.min(shared?140:124,h*.40-(shared?8:0))),map=rect(w-mw-margin,h-mh-bar-low,mw,mh+bar);
+    const rw=Math.min(330,w*.3,(map.top-22-30)/.62),stacked=!phone&&rw>=150,pw=Math.min(320,map.left-14-320),tall=Math.round(Math.min(105,h*.2)),sw=wide||!profile?Math.min(mw,profile?132:80):mw,sh=wide?24:26;
+    const small=Math.min(190,w*.5),replay=stacked?rect(w-rw-margin,12,rw,rw*.62+30):rect(w-small-margin,h-low-small*.62-30,small,small*.62+30);
+    return {map,profile:!profile?null:shared?map:rect(map.left-12-pw,map.bottom-tall-15,pw,tall+15),replay,strip:rect(map.right-sw,map.bottom-sh,sw,sh),shared,stacked,narrow,wide,bar};
   }
   // Pixels of a world point for a pose, exactly as the renderer's own matrix gives them.
   function lens(pose,w,h) {
@@ -193,6 +195,28 @@
       if(d<130&&(dx*fx+dz*fz>-20))sum+=(1-d/130)*1.6;
     }
     return sum;
+  }
+  /* Share of the picture filled by each house that stands nearer than the thrower: Map index -> 0…1. A coarse net of
+     rays is enough; holes and broken tops count as open. Houses that cannot fill 'least' are left out. */
+  function foreground(game,pose,w,h,least=.05) {
+    const me=game.gorillas[game.turn],eye=eyeOf({...pose,distance:pose.distance*stretch(w/h)}),z=eye.map((v,i)=>v-pose.target[i]),l=Math.hypot(...z),f=z.map(v=>-v/l),n=Math.hypot(f[0],f[2])||1,x=[-f[2]/n,0,f[0]/n],y=[x[1]*f[2]-x[2]*f[1],x[2]*f[0]-x[0]*f[2],x[0]*f[1]-x[1]*f[0]],reach=((me.x-eye[0])*f[0]+(me.y+14-eye[1])*f[1]+(me.z-eye[2])*f[2])*.92,out=new Map(),near=[],home=g=>b=>g.x>=b.x&&g.x<=b.x+b.width&&g.z>=b.z&&g.z<=b.z+b.depth;
+    const room=4*LENS*LENS*w/h*least,sides=[1,-1].map(s=>[0,1,2].map(k=>f[k]*LENS*w/h+x[k]*s));
+    game.buildings.forEach((b,i)=>{
+      const dx=clamp(eye[0],b.x,b.x+b.width)-eye[0],dz=clamp(eye[2],b.z,b.z+b.depth)-eye[2],drop=Math.max(0,eye[1]-b.height),d2=dx*dx+dz*dz+drop*drop;if(d2>reach*reach||(Math.hypot(b.width,b.depth)*b.height+b.width*b.depth)<d2*room||home(me)(b))return;
+      // Entirely beside the picture?
+      for(const s of sides){const X=(s[0]>0?b.x+b.width:b.x)-eye[0],Y=(s[1]>0?b.height:0)-eye[1],Z=(s[2]>0?b.z+b.depth:b.z)-eye[2];if(X*s[0]+Y*s[1]+Z*s[2]<0)return;}
+      near.push([b,i]);
+    });if(!near.length)return out;
+    const cols=20,rows=11,part=1/cols/rows;
+    for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+      const u=((i+.5)/cols*2-1)*LENS*w/h,v=(1-(j+.5)/rows*2)*LENS,d=[0,1,2].map(k=>f[k]+x[k]*u+y[k]*v);let first=reach,who=-1;
+      for(const [b,index] of near){
+        let t0=0,t1=first;for(const [o,q,a,c] of [[eye[0],d[0],b.x,b.x+b.width],[eye[2],d[2],b.z,b.z+b.depth],[eye[1],d[1],0,b.height]]){if(Math.abs(q)<1e-7){if(o<a||o>c)t1=-1;continue;}const m=(a-o)/q,r=(c-o)/q;t0=Math.max(t0,Math.min(m,r));t1=Math.min(t1,Math.max(m,r));if(t1<=t0)break;}
+        if(t1<=t0)continue;for(let t=t0+.4;t<t1;t+=7)if(!game.terrainAt||game.terrainAt(eye[0]+d[0]*t,Math.max(.5,eye[1]+d[1]*t),eye[2]+d[2]*t)){first=t;who=index;break;}
+      }
+      if(who>=0)out.set(who,(out.get(who)||0)+part);
+    }
+    return out;
   }
   // An ape with its name tag as a rectangle on screen.
   function figure(view,g,small){const p=view.at(g.x,g.y,g.z),top=view.at(g.x,g.y+34,g.z).y,sign=view.at(g.x,g.y+64,g.z).y-26,half=Math.max(small?58:92,p.scale*15);return {depth:p.depth,size:p.y-top,left:p.x-half,right:p.x+half,top:Math.min(sign,top-30),bottom:p.y+p.scale*4};}
@@ -228,6 +252,7 @@
       // Shoulders as well: pillars of a gateway may leave no more than the middle line free.
       const cx=Math.cos(v.start.yaw)*11,cz=-Math.sin(v.start.yaw)*11;for(const s of [-1,1])for(const y of [9,20])if(obstacle(game,[a.x+cx*s,a.y+y,a.z+cz*s],eye,3))cost+=.8;if(best&&cost>=best.cost)continue;
       for(const y of [10,26])if(obstacle(game,[b.x,b.y+y,b.z],eye))cost+=.45;if(best&&cost>=best.cost)continue;
+      let wall=0;for(const share of foreground(game,v.start,w,h,.08).values())wall=Math.max(wall,share);cost+=Math.max(0,wall-.08)*14+(wall>.11?3.2:0);if(best&&cost>=best.cost)continue;
       best={cost,start:v.start,spot:spot||{x:0,y:0},A,B};
     }
     if(!best)return wish;
@@ -239,14 +264,31 @@
     }
     return pose;
   }
-  // Raised view of all roofs within reach; the free part of the picture holds them and the ape.
+  /* Raised view of all roofs within reach. Every roof, its badge (which grows when chosen) and the ape lie in the free
+     part of the picture; among such views the one nearest to the usual look wins, preferably with no house in between. */
+  const BADGE=62;
   function surveyPose(game,frame,yaw,places) {
-    const g=game.gorillas[game.turn],points=[g,...places].map(p=>[p.x,p.y,p.z]),mid=[0,1,2].map(i=>(Math.min(...points.map(p=>p[i]))+Math.max(...points.map(p=>p[i])))/2),w=frame?.width||1280,h=frame?.height||640,small=w<500,blocked=frame?.blocked||[];
-    const pose={yaw,pitch:.98,distance:300,target:mid};let best=null;
-    for(let distance=260;distance<=900;distance*=1.14)for(const [dx,dy] of [[0,0],[-.14,0],[.14,0],[0,.14],[-.14,.14],[0,-.14],[-.22,.05],[.2,.12]]){
-      const c=Math.cos(yaw),s=Math.sin(yaw),k=distance*2*Math.tan(Math.PI/8)*stretch(w/h),X=-dx*k*Math.min(1.6,w/h),Y=dy*k/Math.sin(pose.pitch),target=[mid[0]+X*c-Y*s,mid[1],mid[2]-X*s-Y*c],view=lens({...pose,distance,target},w,h);let cost=distance*.004;
-      for(const [x,y,z] of points){const q=view.at(x,y,z),r=small?16:24,box=rect(q.x-r,q.y-r*2.2,r*2,r*3);if(q.depth<20||box.left<4||box.right>w-4||box.top<4||box.bottom>h-4)cost+=60;for(const b of blocked)if(overlap(box,b)>0)cost+=25;}
-      if(!best||cost<best.cost)best={cost,pose:{...pose,distance,target}};
+    const g=game.gorillas[game.turn],w=frame?.width||1280,h=frame?.height||640,small=w<500,blocked=frame?.survey||frame?.blocked||[],points=[g,...places].map(p=>[p.x,p.y,p.z]),mid=[0,1,2].map(i=>(Math.min(...points.map(p=>p[i]))+Math.max(...points.map(p=>p[i])))/2),k=stretch(w/h),R=small?17:19,gap=4;
+    const top=34+Math.max(26,h*.05);let best=null;
+    for(let distance=240;distance<=2100;distance*=1.13){
+      if(best&&distance*.004>=best.cost)break;
+      for(const pitch of [.98,.82,1.14,1.3,.66])for(const turn of [0,.35,-.35,.7,-.7,1.1,-1.1,1.6,-1.6]){
+        const base=distance*.004+Math.abs(pitch-.98)*1.6+Math.abs(turn)*1.1;if(best&&base>=best.cost)continue;
+        const c=Math.cos(yaw+turn),s=Math.sin(yaw+turn),span=distance*k*2*LENS;
+        for(const [dx,dy] of [[0,0],[.1,0],[-.1,0],[0,.1],[0,-.1],[.1,.1],[-.1,.1],[.1,-.1],[-.1,-.1],[.2,0],[-.2,0],[0,.2],[0,-.2],[.2,.12],[-.2,.12],[.2,-.12],[-.2,-.12],[.3,0],[-.3,0],[.3,.12],[-.3,.12]]){
+          let cost=base+(Math.abs(dx)+Math.abs(dy))*.8;if(best&&cost>=best.cost)continue;
+          // Positive dx and dy move the roofs to the right and up on screen.
+          const X=-dx*span*w/h,Y=dy*span/Math.sin(pitch),target=[mid[0]+X*c+Y*s,mid[1],mid[2]-X*s+Y*c],pose={yaw:yaw+turn,pitch,distance,target},view=lens(pose,w,h);
+          for(let i=0;i<points.length&&!(best&&cost>=best.cost);i++){
+            const [x,y,z]=points[i],foot=view.at(x,y,z),head=view.at(x,y+(i?BADGE:34),z),r=i?R:14;if(foot.depth<20||head.depth<20){cost+=99;continue;}
+            const box=rect(Math.min(foot.x,head.x)-r-gap,Math.min(foot.y,head.y)-r-gap-(i?0:top-34),Math.abs(foot.x-head.x)+2*(r+gap),Math.abs(foot.y-head.y)+2*(r+gap)+(i?0:top-34));
+            if(box.left<0||box.right>w||box.top<0||box.bottom>h)cost+=40;for(const q of blocked)if(overlap(box,q)>0)cost+=i?20:9;
+          }
+          if(best&&cost>=best.cost)continue;if(lensLift(game,view.eye))cost+=12;
+          for(const [x,y,z] of points)if(!(best&&cost>=best.cost)&&obstacle(game,[x,y+9,z],view.eye,8))cost+=.55;
+          if(!best||cost<best.cost)best={cost,pose};
+        }
+      }
     }
     return best.pose;
   }
@@ -267,6 +309,23 @@
     const b=game.buildings?.[q.building],{x,y,z}=q.pivot;if(!b)return {x,y,z};
     return q.dir.x?{x,y,z:b.z+b.depth/2}:{x:b.x+b.width/2,y,z};
   }
+  // The whole fall of a house in one picture, seen from the side; a hit close by stays in view as well.
+  function towerView(game,tower,hit) {
+    const p=breakLine(game,tower),{dir:d,height:h}=tower,reach=h*.42,at=[p.x+d.x*reach,Math.max(12,p.y*.55+h*.30),p.z+d.z*reach],away=hit?[hit.x,hit.y,hit.z].map((n,i)=>(n-at[i])*.4):[0,0,0],gap=Math.hypot(...away),near=gap<200?1:0;
+    return {key:'topple'+tower.id,x:at[0]+away[0]*near,y:at[1]+away[1]*near,z:at[2]+away[2]*near,lift:0,distance:clamp((p.y+h)*1.6+190+gap*2.6*near,330,1000),pitch:.56,side:Math.atan2(-d.z,d.x),extra:[[p.x,p.y+h*.7,p.z],[p.x+d.x*h*.9,8,p.z+d.z*h*.9],[p.x+d.x*h*.4,8,p.z+d.z*h*.4],...(hit&&near?[[hit.x,hit.y,hit.z]]:[])]};
+  }
+  /* The fall a replay should show: the one that brought the loser down, otherwise the greatest of this throw.
+     Null when the banana itself decided, or while houses are still coming down and nothing is settled. */
+  function decisiveFall(game) {
+    const falls=(game.topples||[]).filter(q=>q.height>=40);if(!falls.length||game.impact?.type==='gorilla')return null;
+    const beaten=game.finisher?1-game.finisher.player:game.lastChance&&!game.lastChance.ready?game.lastChance.player:null;
+    if(beaten===null)return game.phase==='impact'&&game.topples.some(q=>q.age<(q.duration||0))?null:falls.reduce((a,q)=>q.height*q.count>a.height*a.count?q:a);
+    if((game.finisher||game.lastChance.finisher)?.kind==='hit')return null;
+    // Rider first, then whoever's house lost its top, then the fall that came down nearest to the ape.
+    const g=game.gorillas[beaten],on=q=>{const b=game.buildings[q.building];return b&&g.x>=b.x&&g.x<=b.x+b.width&&g.z>=b.z&&g.z<=b.z+b.depth;};
+    const far=q=>{if(q.rider===beaten)return -2;if(on(q))return -1;const p=breakLine(game,q),t=clamp((g.x-p.x)*q.dir.x+(g.z-p.z)*q.dir.z,0,q.height);return Math.hypot(p.x+q.dir.x*t-g.x,p.z+q.dir.z*t-g.z);};
+    return falls.reduce((a,q)=>far(q)<far(a)?q:a);
+  }
   class CameraRig {
     constructor(){
       this.pose={yaw:.42,pitch:.6,distance:1080,target:[0,55,30]};this.views=[null,null];this.player=null;this.round=null;this.game=null;this.time=0;
@@ -275,7 +334,7 @@
       // Size of the picture and the places covered by panels; set by the renderer.
       this.frame=null;this.framed=null;
       // While a roof for a jump is being chosen: the regular view to come back to.
-      this.scout=null;
+      this.scout=null;this.wanted=null;
     }
     get following(){return Boolean(this.chase);}
     setMode(mode){if(mode!=='free'&&mode!=='follow')return;this.mode=mode;if(mode==='free')this.release();}
@@ -303,9 +362,11 @@
     home(){return this.chase?.home||this.scout?.home||this.transition?.to||this.pose;}
     // Shows every roof within reach and the ape itself, from above and clear of the panels.
     survey(game,places){
-      if(!places?.length){if(this.scout){const {home}=this.scout;this.scout=null;this.moveTo(home);}return;}
-      if(this.scout)return;
-      const home=copy(this.home());this.release();this.scout={home};this.moveTo(surveyPose(game,this.frame,home.yaw,places));
+      this.wanted=places?.length?places:null;
+      if(!this.wanted){if(this.scout){const {home}=this.scout;this.scout=null;this.moveTo(home);}return;}
+      // Before the camera knows whose turn it is the choice waits; update() comes back to it.
+      if(this.scout&&this.scout.places===places||this.game!==game||this.round!==game.round||this.player!==game.turn||game.phase!=='aiming')return;
+      const home=copy(this.home());this.release();this.scout={home,places};this.moveTo(surveyPose(game,this.frame,home.yaw,places));
     }
     // The impact phase is short; the camera stays long enough to see what the hit has done.
     lingers(game){
@@ -328,10 +389,7 @@
       if(game.winner!==null&&game.phase!=='impact'&&!(game.topples||[]).some(q=>q.age<(q.duration||0)+1.2))return {key:'hero',...game.gorillas[game.winner],lift:14,distance:210,pitch:.3};
       const tower=(game.topples||[]).filter(q=>q.age<(q.duration||0)+2.2).reduce((a,q)=>!a||q.height>a.height?q:a,null);
       if(tower){
-        // The whole fall fits into the frame, seen from the side.
-        const p=breakLine(game,tower),{dir:d,height:h}=tower,reach=h*.42;
-        const at=[p.x+d.x*reach,Math.max(12,p.y*.55+h*.30),p.z+d.z*reach],hit=chase.hit||game.impact,away=hit?[hit.x,hit.y,hit.z].map((n,i)=>(n-at[i])*.4):[0,0,0],gap=Math.hypot(...away),near=gap<200?1:0;
-        return {key:'topple'+tower.id,x:at[0]+away[0]*near,y:at[1]+away[1]*near,z:at[2]+away[2]*near,lift:0,distance:clamp((p.y+h)*1.6+190+gap*2.6*near,330,1000),pitch:.56,side:Math.atan2(-d.z,d.x),extra:[[p.x,p.y+h*.7,p.z],[p.x+d.x*h*.9,8,p.z+d.z*h*.9],[p.x+d.x*h*.4,8,p.z+d.z*h*.4],...(hit&&near?[[hit.x,hit.y,hit.z]]:[])]};
+        return towerView(game,tower,chase.hit||game.impact);
       }
       const heap=(game.collapses||[]).filter(q=>q.cells?.length>40&&q.age<2.6).reduce((a,q)=>!a||q.cells.length>a.cells.length?q:a,null);
       if(heap){const hit=chase.hit||game.impact||heap,gap=Math.hypot(hit.x-heap.x,hit.z-heap.z),k=gap<260?.4:0;return {key:'collapse'+heap.building,x:heap.x+(hit.x-heap.x)*k,y:heap.y*.6+(hit.y-heap.y*.6)*k,z:heap.z+(hit.z-heap.z)*k,lift:0,distance:clamp(240+heap.y*.9+gap,300,620),pitch:.44,extra:[[heap.x,heap.y,heap.z],...(k?[[hit.x,hit.y,hit.z]]:[])]};}
@@ -401,7 +459,7 @@
       const fresh=this.game!==game,framed=this.framed,reframed=!fresh&&Boolean(this.frame)&&framed!==this.frame.key;this.framed=this.frame?.key??null;
       if(reframed&&this.player===game.turn&&this.round===game.round){
         // The window or its panels have changed: the same view, fitted anew.
-        this.remember(this.home());const pose=this.destination(game);if(this.chase)this.chase.home=pose;else this.moveTo(pose,framed===null||reduced);
+        this.remember(this.home());const pose=this.destination(game);if(this.chase)this.chase.home=pose;else if(this.scout){this.scout.home=pose;this.moveTo(surveyPose(game,this.frame,pose.yaw,this.scout.places),reduced);}else this.moveTo(pose,framed===null||reduced);
       } else if(fresh||this.round!==game.round||(game.phase==='aiming'&&this.player!==game.turn)){
         if(!fresh)this.remember(this.home());
         else if(this.game)this.views=[null,null];
@@ -423,6 +481,7 @@
       }
       const leap=game.phase==='jumping'&&!reduced&&this.mode==='follow'&&game.gorillas.find(g=>g.leap)?.leap;
       if(leap&&!this.chase&&this.skipped!==leap){this.chase={leap,home:copy(this.home()),yaw:0,pitch:0,zoom:1,raise:0,heading:Math.atan2(leap.from.x-leap.to.x,leap.from.z-leap.to.z)};this.transition=null;}
+      if(game.phase!=='aiming')this.wanted=null;else if(this.wanted&&!this.scout)this.survey(game,this.wanted);
       if(this.chase)this.follow(game,elapsed);
       else if(this.transition){
         const {from,to,start}=this.transition,t=reduced?1:clamp((time-start)/1400,0,1),s=t*t*t*(t*(t*6-15)+10);
@@ -474,7 +533,13 @@
       this.eye=[hit.x-velocity[0]/speed*125,hit.y+85-velocity[1]/speed*70,hit.z-velocity[2]/speed*125];
       if(Math.hypot(this.eye[0]-hit.x,this.eye[2]-hit.z)<30)this.eye[2]+=65;
     }
+    /* Second act: after the explosion the picture moves on to a falling house and shows it from its first crack.
+       at = moment in this clip at which the fall begins; the house stands for a breath before it goes. */
+    follow(fall,elapsed=0){
+      this.fall=fall;this.cut=Math.max(this.approach+1.15,elapsed);this.duration=this.cut+.4+(fall.duration||1)/.85+1.5;return this;
+    }
     frame(elapsed){
+      if(this.fall&&elapsed>=this.cut)return {fallAge:(elapsed-this.cut-.4)*.85,impactAge:2,point:{x:this.hit.x,y:this.hit.y,z:this.hit.z},done:elapsed>=this.duration,progress:clamp(elapsed/this.duration,0,1)};
       const t=clamp(elapsed/Math.max(.001,this.approach),0,1);
       const point=spatial.pointAt(this.shot,this.start+(this.shot.time-this.start)*t,this.wind,this.gravity,this.windZ);
       // Physics may stop at a sub-step collision point; use that exact point at contact.
@@ -692,6 +757,6 @@
       return this.actors;
     }
   }
-  const api={daylight,explosionLight,streetLayout,coastline,weathers,hash,smoothstep,obstacle,eyeOf,clearPose,stretch,rect,overlap,panelLayout,lens,lensLift,frameDuel,surveyPose,forecast,strain,breakLine,circuits,CameraRig,ImpactReplay,AmbientLife};
+  const api={daylight,explosionLight,streetLayout,coastline,weathers,hash,smoothstep,obstacle,eyeOf,clearPose,stretch,rect,overlap,panelLayout,lens,lensLift,frameDuel,surveyPose,foreground,towerView,decisiveFall,forecast,strain,breakLine,circuits,CameraRig,ImpactReplay,AmbientLife};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.GorillaView3D=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

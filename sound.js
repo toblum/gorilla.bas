@@ -49,6 +49,8 @@
     landed: { tones: [[120, 46, .16], [70, 32, .2]], noise: [['lowpass', 1100, 140, .4, .3], ['bandpass', 1800, 600, .5, .07, .08]] },
     lastchance: { tones: [[98, 98, .16], [98, 98, .16], [98, 98, .16], [131, 131, .16], [156, 156, .16], [196, 208, .6]], noise: [['lowpass', 260, 80, .3, .3], ['lowpass', 260, 80, .3, .3, .52], ['bandpass', 900, 3200, 1.1, .08, .3]], delay: .35 },
     draw: { tones: [[523, 523, .16], [392, 392, .16], [523, 523, .16], [392, 392, .16], [330, 311, .3], [262, 247, .55]], noise: [], delay: .5 },
+    // A round for two points: the bell rings twice, the second time higher.
+    double: { tones: [[523, 523, .09], [784, 784, .2], [659, 659, .09], [1047, 1047, .34]], noise: [['bandpass', 1600, 4200, .5, .07, .3]], delay: .15 },
     select: { tones: [[420, 560, .035]], noise: [], volume: .025 },
     tick: { tones: [[300, 300, .012]], noise: [], volume: .016 }
   };

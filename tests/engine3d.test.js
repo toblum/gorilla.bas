@@ -104,7 +104,7 @@ test('Reject invalid spatial inputs and incomplete or incompatible snapshots', (
   const g=make();for(const args of [[45,65,181],[45,65,-181],[NaN,65,0],[45,Infinity,0],[45,65,NaN],[-1,65,0],[45,361,0]])assert.equal(g.fire(...args),false);
   assert.equal(g.restore({version:1}),false);assert.equal(g.restore({version:5,mode:'3d',phase:'aiming'}),false);
   const s=g.snapshot();s.buildings[0].removed=[Infinity];assert.equal(g.restore(s),false);
-  for(const spoil of [s=>{s.version=5},s=>{s.jumps=[1]},s=>{s.landscape='moon'},s=>{s.draw=null},s=>{s.lastChance={player:3}},s=>{s.gorillas[0].leap={}},s=>{s.phase='jumping'},s=>{s.topples=[{id:1}]},s=>{s.streets=null},s=>{s.stats=[]},s=>{s.buildings[0].wear=[]},s=>{s.layout='maze'},s=>{s.scenario={}},s=>{s.gorillas[0].push={}},s=>{s.props=[{type:'crane'}]},s=>{s.ammo=[{}]},s=>{s.events=null},s=>{s.phase='flying'},s=>{s.phase='impact'},s=>{s.district={id:'moon',name:'x'}},s=>{s.plots.pop()},s=>{s.history=[1,2]}]){const bad=g.snapshot();spoil(bad);assert.equal(g.restore(bad),false);}
+  for(const spoil of [s=>{s.version=6},s=>{s.jumps=[1]},s=>{s.landscape='moon'},s=>{s.draw=null},s=>{s.lastChance={player:3}},s=>{s.gorillas[0].leap={}},s=>{s.phase='jumping'},s=>{s.topples=[{id:1}]},s=>{s.streets=null},s=>{s.stats=[]},s=>{s.buildings[0].wear=[]},s=>{s.layout='maze'},s=>{s.scenario={}},s=>{s.gorillas[0].push={}},s=>{s.props=[{type:'crane'}]},s=>{s.ammo=[{}]},s=>{s.events=null},s=>{s.phase='flying'},s=>{s.phase='impact'},s=>{s.district={id:'moon',name:'x'}},s=>{s.plots.pop()},s=>{s.history=[1,2]}]){const bad=g.snapshot();spoil(bad);assert.equal(g.restore(bad),false);}
   assert.ok(g.restore(g.snapshot()));
 });
 

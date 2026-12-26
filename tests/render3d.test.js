@@ -106,7 +106,10 @@ test('A toppling house turns as one body, breaks up and leaves rubble for the ro
  const {city,log}=lab.renderer(window),game=lab.game('downtown',8);let t=0;const draw=(ms=16)=>city.draw(game,t+=ms,lab.AIM,false);draw();
  tower(game);const q=game.topples[0];assert.ok(q,'a house falls');draw();const falling=city.towers[0];assert.ok(falling.shown&&falling.mesh.count>1000);
  const F=falling.mesh.f32,O=falling.mesh.outF,gap=(a,i,j)=>Math.hypot(a[i*7]-a[j*7],a[i*7+1]-a[j*7+1],a[i*7+2]-a[j*7+2]);
- q.age=q.duration*.8;draw();const far=falling.mesh.count-7;assert.ok(Math.abs(gap(F,3,far)-gap(O,3,far))<.05,'the falling part stays rigid');assert.ok(Math.abs(falling.up[1]-Math.cos(q.angle*.64))<.01&&falling.up[1]<.99,'the facade turns with it');
+ // One to three joints: every part stays rigid in itself, the upper ones lag behind, and at the end all are back in line.
+ const {part,sections,joints}=falling.mesh,ends=k=>{const l=[];for(let i=0;i<falling.mesh.count;i++){const s=sections[part[i]];if(!s.panel&&s.segment===k)l.push(i);}return [l[0],l.at(-1)];},parts=Array.from({length:joints.length+1},(_,k)=>ends(k)),far=parts.at(-1)[1];assert.ok(joints.length>=1&&joints.length<=3);
+ q.age=q.duration*.72;draw();for(const [i,j] of parts)assert.ok(Math.abs(gap(F,i,j)-gap(O,i,j))<.05,'every part stays rigid');assert.ok(Math.abs(gap(F,3,far)-gap(O,3,far))>.4,'the parts come apart');
+ q.age=q.duration*.9999;draw();assert.ok(Math.abs(gap(F,3,far)-gap(O,3,far))<.3,'back on the line of the engine');q.age=q.duration*.8;draw();assert.ok(Math.abs(falling.up[1]-Math.cos(q.angle*.64))<.01&&falling.up[1]<.99,'the facade turns with it');
  const saved=JSON.stringify(game.snapshot().topples);q.age=q.duration+1;q.landed=true;draw();assert.ok(Math.abs(gap(F,3,far)-gap(O,3,far))>.5,'it breaks up');for(let i=0;i<falling.mesh.count;i++)assert.ok(Number.isFinite(O[i*7+1])&&O[i*7+1]>2);
  q.age=q.duration+3;draw();assert.ok(falling.settled&&!falling.shown);const rubble=city.buffers.debris.count;assert.ok(rubble>falling.mesh.count,'crushed storeys and loose pieces stay');assert.ok(saved.length>10);
  q.cells=[];q.age=q.duration+20;draw();assert.equal(city.buffers.debris.count,rubble);
@@ -122,8 +125,8 @@ test('Houses in front of the action turn to glass and come back',()=>{
 test('The height profile follows the line of throw, can be switched off and fits narrow screens',()=>{
  const game=lab.game('downtown');
  for(const width of [1200,390]){
-  const {city,text}=lab.renderer(window,{width,height:520});city.draw(game,0,lab.AIM,false);const [x0,y0,x1,y1]=city.profileBox,{map}=city.hudRects();
-  assert.ok(x0>=0&&y0>=0&&x1<=width&&y1<=520);assert.ok(x1<=map.left||!map.visible,'panel and map do not overlap');assert.equal(text.some(s=>/PROFIL/.test(s)),width>1100);assert.ok(text.includes('45°'));
+  const {city,text}=lab.renderer(window,{width,height:520});city.setPanels('open');city.draw(game,0,lab.AIM,true);const [x0,y0,x1,y1]=city.profileBox,{map}=city.hudRects();
+  assert.ok(x0>=0&&y0>=0&&x1<=width&&y1<=520);assert.ok(!map||x1<=map.left,'panel and map do not overlap');assert.equal(text.some(s=>/PROFIL/.test(s)),width>1100);assert.ok(text.includes('45°'));
   const before=city.section;city.draw(game,16,{...lab.AIM,direction:20},false);assert.notEqual(city.section,before);assert.ok(Math.abs(city.section.heading-before.heading)>.2);
   game.options.profile=false;city.draw(game,32,lab.AIM,false);assert.equal(city.profileBox,null);delete game.options.profile;
  }
@@ -174,4 +177,51 @@ test('Neighbouring houses share draw calls: well below 200 by day, by night, in 
   const {city}=lab.renderer(window),game=lab.game(district,5);game.weather=weather;game.setDayHour(hour);let t=0,most=0;const draw=()=>{city.draw(game,t+=50,lab.AIM,false);most=Math.max(most,city.drawCalls);};
   for(let i=0;i<24;i++)draw();assert.ok(most<130,`${most} while aiming`);game.fire(50,70,0);for(let i=0;i<110;i++){game.update(.05);draw();}assert.ok(most<200,`${most} at most`);
  }
+});
+test('Every material has several designs of its own, told apart by form and never deeper than the walls allow',()=>{
+ const game=lab.game('downtown'),found={};
+ for(const [style,least] of [['office',5],['brick',5],['deco',5],['block',5],['tower',5],['warehouse',3]]){
+  const names=found[style]=new Map();
+  for(let seed=0;seed<60&&names.size<8;seed++){
+   const b={x:0,z:0,nx:6,nz:6,ny:16,width:48,depth:48,height:128,color:0,style,seed:seed*37,removed:new Set()},model=new BuildingModel(new Mesh(9000),b,game,[]);if(names.has(model.design.name))continue;
+   const m=model.build();let deep=0;const forms=new Set();
+   for(let i=0;i<m.count;i++){const o=i*STRIDE;if(m.u8[o+24]>=MAT.facade){assert.ok(m.i8[o+15]>=0&&m.i8[o+15]<4*18,'a side and a form');forms.add(m.i8[o+15]>>2);}
+    if(m.f32[i*7+1]>12&&m.f32[i*7+1]<b.height-2)deep=Math.max(deep,-m.f32[i*7],m.f32[i*7]-48,-m.f32[i*7+2],m.f32[i*7+2]-48);}
+   assert.ok(deep<7,`${style} ${model.design.name} stands out ${deep}`);names.set(model.design.name,[...forms].sort().join()+'/'+m.count);
+  }
+  assert.ok(names.size>=least,`${style}: ${[...names.keys()]}`);assert.equal(new Set(names.values()).size,names.size,'each has its own build');
+ }
+});
+test('Each district shows one of two landmarks, whose crown goes with the roof',()=>{
+ for(const district of DISTRICTS){
+  const game=lab.game(district),b=game.buildings.find(q=>q.landmark),kinds=new Map();
+  for(let seed=0;seed<40&&kinds.size<2;seed++){const copy={...b,seed,removed:new Set(b.removed)},model=new BuildingModel(new Mesh(9000),copy,game,[]);if(kinds.has(model.second))continue;
+   const m=model.build();assert.ok(finite(m)&&m.count<30000,`${district} ${m.count}`);let top=0;for(let i=0;i<m.count;i++){const [x,y,z]=m.f32.subarray(i*7,i*7+3);top=Math.max(top,y);if(y>12&&m.u8[i*STRIDE+24]!==MAT.pool)assert.ok(x>b.x-7&&x<b.x+b.width+7&&z>b.z-7&&z<b.z+b.depth+7,`${district} ${model.second} ${x-b.x},${z-b.z}`);}
+   kinds.set(model.second,m.count);assert.ok(top>b.height+(district==='garden'&&model.second?25:14),`${district} crown ${top-b.height}`);
+   copy.removed.add(2+b.nx*(2+b.nz*(b.ny-1)));const hit=new BuildingModel(new Mesh(9000),copy,game,[]).build();let left=0;for(let i=0;i<hit.count;i++)left=Math.max(left,hit.f32[i*7+1]);assert.ok(left<b.height+9,`${district}: nothing hovers above a broken roof (${left-b.height})`);}
+  assert.equal(kinds.size,2);assert.notEqual(kinds.get(true),kinds.get(false));
+ }
+});
+test('Trees of seven builds and palms: several masses each, small enough to line every street',()=>{
+ const game=lab.game('garden'),land=new Landscape(new Mesh(4e5),game),shapes=new Set();
+ for(let kind=0;kind<8;kind++){
+  const m=land.m=new Mesh(2000);let masses=0;const lump=m.lump;m.lump=function(...a){masses++;return lump.apply(this,a);};
+  if(kind<7)land.leafy(100,100,1,kind,3);else land.palm(100,100,1,3);
+  assert.ok(finite(m)&&m.count%3===0&&m.count>120&&m.count<=560,`${kind}: ${m.count}`);if(kind!==5&&kind<7)assert.ok(masses>=3,`${kind} has ${masses} masses`);
+  let wide=0,high=0,leaves=0;for(let i=0;i<m.count;i++){if(m.u8[i*STRIDE+24]!==MAT.leaf)continue;leaves++;assert.equal(m.u8[i*STRIDE+25],kind<7?1:2);wide=Math.max(wide,Math.abs(m.f32[i*7]-100));high=Math.max(high,m.f32[i*7+1]);}
+  assert.ok(leaves>90);shapes.add(Math.round(high/wide*4));
+ }
+ assert.ok(shapes.size>=4,[...shapes].join());
+});
+test('A house across a street closes it: barriers stand, traffic turns round and nobody drives through the rubble',()=>{
+ let tried=0;for(let seed=8;seed<20&&tried<2;seed++){
+  const {city}=lab.renderer(window),game=lab.game('downtown',seed);let t=0;const draw=(ms=50)=>city.draw(game,t+=ms,lab.AIM,false);draw();tower(game,1);const q=game.topples[0];if(!q||q.angle<1.2)continue;
+  for(let i=0;i<4;i++)draw();q.age=q.duration+3;q.landed=true;draw();draw();if(!city.closures?.gates.length)continue;tried++;
+  const {areas,gates}=city.closures,inside=(x,z,e)=>areas.some(a=>x>a.x0+e&&x<a.x1-e&&z>a.z0+e&&z<a.z1-e);for(const g of gates)assert.ok(!inside(g.x,g.z,0),'barriers stand outside the rubble');
+  const cars=()=>city.life.actors.filter(a=>['car','taxi','van','bus','truck'].includes(a.kind)&&!a.buried),before=cars().map(a=>a.travel);
+  for(let i=0;i<160;i++){city.life.update((t+=50)/1000,false);for(const a of cars())assert.ok(!inside(a.pose[0],a.pose[2],4),`${a.kind} in the rubble at step ${i}`);}
+  assert.ok(cars().some((a,i)=>a.travel!==before[i]),'the rest of the city drives on');const saved=JSON.stringify(game.snapshot());draw();assert.equal(JSON.stringify(game.snapshot()),saved);
+  game.newRound();draw();assert.ok(!city.closures?.gates.length);assert.ok(city.life.actors.every(a=>!a.buried));
+ }
+ assert.ok(tried>0,'one house at least falls into a street');
 });

@@ -53,6 +53,21 @@ Jeder Push auf `main` löst über die vorhandene GitHub-App einen Build in Cooli
 
 Der Build benötigt Node.js 22 oder neuer und kopiert nur die einundzwanzig Spieldateien. Die Version aus `package.json` und die kurze Commit-ID erscheinen im Footer; `/version.json` enthält beide Werte maschinenlesbar. Dafür muss in Coolify unter **Advanced → Source commit availability** die Option **Available during build** gesetzt sein. Lokal lässt sich die Ausgabe mit `npm run build` erzeugen. Ohne Build bleibt der direkte Dateistart möglich.
 
+## Neu in Version 1.8: Doppelrunde und klare Hinweise
+
+Dieser Abschnitt beschreibt den 3D-Modus und geht älteren Abschnitten vor. 2D und Classic spielen sich unverändert.
+
+- **Doppelrunde:** Nach einem Unentschieden zählt die nächste Runde zwei Punkte, bis jemand punktet. Das Punktfeld zeigt dann **DOPPELT ×2**. Der Punktestand endet am Siegziel.
+- **Letzte Banane:** Der Getroffene wirft benommen. Nur ein Treffer am Körper zählt, Streifschüsse an den Armen nicht.
+- **Windhilfe beim ersten Wurf:** Bei spürbarem Seitenwind steht in der Bedienleiste, wohin er trägt. Mit Zielhilfe kommen Meter und Grad zum Gegenhalten dazu.
+- **Rissige Häuser** (mit Zielhilfe): Zielst du auf ein angeknackstes Haus, sagt die Bedienleiste, auf wen es kippt oder kippen würde.
+- **Tipps nennen die Banane,** wenn du eine andere gewählt hast als beim letzten Wurf: „Mit Normal: 14° nach links“. Ist das Hindernis gefallen, steht dort „Weg frei“.
+- **Ehrliche Meldungen:** Solange etwas einstürzt, nennt das Spiel keine Fehlweite, denn der Wurf kann noch gewinnen. „Knappster Fehlwurf“ zählt nur Würfe, die kein Hindernis aufgehalten hat.
+- **Wetter wirkt ein wenig:** Bei Regen springt der Flummi schwächer. Nebel nimmt nur Sicht. Was gilt, steht im Hinweis zum Viertel (**?**).
+- **Empfehlung:** Hilft ein bestimmtes Mittel bei der Aufgabe wirklich besser, nennt der Hinweis es, und ein Stern markiert den Knopf.
+- **Karten:** Plan und Profil klappen während Flug und Replay ein. Unter **Ansicht** schaltet **Karten** zwischen auto, ein und aus um.
+- **Handy:** Die Bedienleiste ist niedriger, die Einführung eine schmale Zeile. Die Wurftaste bleibt im Bild.
+
 ## Neu in Version 1.7: Springen und die letzte Banane
 
 Dieser Abschnitt beschreibt den 3D-Modus und geht älteren Abschnitten vor. 2D und Classic spielen sich unverändert.

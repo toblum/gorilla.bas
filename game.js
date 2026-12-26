@@ -28,7 +28,8 @@
   const capital = text => text && text[0].toUpperCase() + text.slice(1);
   // Where the last throw came down, seen by the thrower. Empty when nothing is known.
   function missText(entry) {
-    if (!entry) return '';
+    // A throw that decided the round was no miss, wherever the banana itself came down.
+    if (!entry || entry.finished) return '';
     const blocked = blockText(entry); if (blocked) return blocked;
     if (!entry.impact) return entry.along >= 3 ? `${meters(entry.along)} m zu weit, aus der Stadt geflogen` : 'aus der Stadt geflogen';
     if (!Number.isFinite(entry.along) || !Number.isFinite(entry.across)) return '';
@@ -38,6 +39,10 @@
     // A bouncing banana is judged by its first contact, the only part of the flight that was aimed.
     if (entry.type === 'bouncer' && entry.bounce) return parts.length ? `erster Aufprall ${parts.join(' · ')}` : 'erster Aufprall genau am Ziel';
     return parts.length ? parts.join(' · ') : 'haarscharf daneben';
+  }
+  // Distance for the statistics. A throw that an obstacle caught early says nothing about the aim.
+  function missDistance(entry) {
+    return !entry?.impact || entry.finished || entry.blocked || entry.impact.type === 'gorilla' || blockText(entry) ? NaN : entry.miss;
   }
   // One statement per throw: a close call is an emphasis of the measured miss, never a second number.
   function missNote(entry) {
@@ -61,25 +66,59 @@
     if (type === 'prop') return 'Dachaufbau erwischt.';
     return '';
   }
+  // Something in the city ended this throw well before the target.
+  const hindered = entry => entry.obstacle?.kind === 'own' || entry.obstacle?.kind !== 'target' && ['building', 'prop'].includes(entry.impact?.type) && entry.along < -45;
   /* Only shown with the aiming aid: a direction to try, never a finished solution. `estimate` is where the same
      throw would land now, with the present wind and the chosen banana; without it the measured miss has to do. */
-  function correctionText(entry, distance, { estimate = null, scenario = '', strength = 1, overhead = false } = {}) {
-    if (!entry?.impact || !Number.isFinite(entry.along) || !(distance > 0)) return '';
+  function correctionText(entry, distance, { estimate = null, scenario = '', strength = 1, overhead = false, banana = '', cleared = false } = {}) {
+    if (!entry?.impact || entry.finished || !Number.isFinite(entry.along) || !(distance > 0)) return '';
     if (entry.stale) return 'Der Gegner steht woanders: neu anpeilen.';
     const steepness = entry.angle > 90 ? 180 - entry.angle : entry.angle, kind = entry.obstacle?.kind;
-    if (kind === 'own') return entry.portal || overhead ? 'Dein Vordach ist im Weg: flacher werfen.' : 'Dein eigenes Haus ist im Weg: steiler werfen.';
-    if (kind === 'target' && overhead) return 'Dach über dem Ziel: flacher oder abreißen.';
-    if (kind !== 'target' && ['building', 'prop'].includes(entry.impact.type) && entry.along < -45) {
-      if (strength < .6) return 'Der Turm im Weg wackelt schon: noch einmal drauf.';
-      if (scenario === 'canopy' && steepness >= 50 && entry.along > -90) return 'Dach über dem Ziel: flacher oder abreißen.';
-      return steepness >= 66 ? 'Turm im Weg: abreißen oder seitlich vorbei.' : 'Turm im Weg: steiler oder abreißen.';
+    // The hint belongs to the banana in hand; it says so when the last throw used another one.
+    const other = banana && entry.type && banana !== entry.type ? BANANAS[banana] : '';
+    const lead = [cleared && 'Weg frei', other ? `Mit ${other}` : !cleared && 'Tipp'].filter(Boolean).join('. ');
+    if (cleared && !Number.isFinite(estimate?.along)) return 'Der Weg ist jetzt frei.';
+    if (!cleared) {
+      if (kind === 'own') return entry.portal || overhead ? 'Dein Vordach ist im Weg: flacher werfen.' : 'Dein eigenes Haus ist im Weg: steiler werfen.';
+      if (kind === 'target' && overhead) return 'Dach über dem Ziel: flacher oder abreißen.';
+      if (hindered(entry)) {
+        // With a free line of fire there is no tower to work on, only a roof on a poor path.
+        if (scenario === 'open') return steepness >= 66 ? 'Haus im Weg: seitlich vorbei.' : 'Haus im Weg: steiler werfen.';
+        if (strength < .6 && strength > .02) return 'Der Turm im Weg wackelt schon: noch einmal drauf.';
+        if (scenario === 'canopy' && steepness >= 50 && entry.along > -90) return 'Dach über dem Ziel: flacher oder abreißen.';
+        return steepness >= 66 ? 'Turm im Weg: abreißen oder seitlich vorbei.' : 'Turm im Weg: steiler oder abreißen.';
+      }
     }
     const now = Number.isFinite(estimate?.along) && Number.isFinite(estimate?.across) ? estimate : entry;
     const hints = [], degrees = Math.round(Math.atan2(now.across, Math.max(60, distance + now.along)) * 180 / Math.PI);
     if (degrees) hints.push(`${Math.abs(degrees)}° nach ${degrees > 0 ? 'links' : 'rechts'}`);
     if (Math.abs(now.along) >= 8) hints.push(now.along > 0 ? 'weniger Stärke' : 'mehr Stärke');
-    if (hints.length) return `Tipp: ${hints.join(', ')}.`;
-    return now !== entry && Math.hypot(entry.along, entry.across) >= 20 ? 'Tipp: Jetzt passt derselbe Wurf fast.' : '';
+    if (hints.length) return `${lead}: ${hints.join(', ')}.`;
+    return now !== entry && Math.hypot(entry.along, entry.across) >= 20 ? `${lead}: Jetzt passt derselbe Wurf fast.` : '';
+  }
+  /* First throw in a crosswind: "0° points straight at him" would mislead. `across` is the drift at the target;
+     the correction in degrees belongs to the aiming aid. Empty when the wind hardly matters. */
+  function windAdvice(across, distance, aid) {
+    if (!Number.isFinite(across) || Math.abs(across) < 15 || !(distance > 0)) return '';
+    const [way, back] = across > 0 ? ['rechts', 'links'] : ['links', 'rechts'], degrees = Math.round(Math.atan2(Math.abs(across), distance) * 180 / Math.PI);
+    return aid && degrees ? `Wind trägt ~${Math.round(Math.abs(across) / 5) * 5} m nach ${way}: etwa ${degrees}° nach ${back} halten.` : `Wind trägt nach ${way}.`;
+  }
+  // The advice of a task in one sentence, for narrow screens.
+  function shortTask(task) {
+    const hint = String(task?.hint ?? '').replace(/, aber\b.*$/, '.'), sentences = hint.match(/[^.!?]+[.!?]+/g) || [hint];
+    return task ? `${task.name}: ${sentences.at(-1).trim()}` : '';
+  }
+  // The engine recommends a means only when it has proved better.
+  function tipText(tip) {
+    return tip?.jump ? 'Lohnt sich hier: erst springen.' : tip?.banana && BANANAS[tip.banana] ? `Lohnt sich hier: ${BANANAS[tip.banana]}.` : '';
+  }
+  // A cracked house in the line of fire: on whom would it come down?
+  function fallText(forecast, player, names) {
+    const danger = forecast?.dangerTo; if (!Array.isArray(danger)) return '';
+    // falls: this very throw would bring it down; otherwise it takes another hit.
+    const whom = danger.includes(player) ? 'dich' : danger.includes(1 - player) ? names[1 - player] : '', falls = forecast.falls !== false;
+    if (!whom) return falls ? 'Das Haus kippt ins Leere.' : '';
+    return `${whom === 'dich' ? 'Achtung: ' : ''}Das rissige Haus ${falls ? `kippt auf ${whom}!` : `würde auf ${whom} kippen.`}`;
   }
   // One roof in reach, described from where the jumper stands and looks.
   function jumpText(target, from, foe) {
@@ -131,9 +170,12 @@
     return Boolean(stats) && Number.isFinite(stats.round) && Array.isArray(stats.awards) && stats.awards.every(id => Object.hasOwn(AWARDS, id)) && Array.isArray(stats.players) && stats.players.length === 2 &&
       stats.players.every(p => p && (p.best === null || Number.isFinite(p.best)) && Boolean(p.awards) && Object.entries(p.awards).every(([id, count]) => Object.hasOwn(AWARDS, id) && Number.isInteger(count)));
   }
+  const sinceThrow = (events = []) => events.slice(events.findLastIndex(e => e.type === 'throw') + 1);
+  // While something falls or burns the throw may still win: no verdict before the dust settles.
+  const unsettled = events => sinceThrow(events).some(e => ['topple', 'collapse', 'gastank', 'fall', 'push', 'crash'].includes(e.type));
   // What the latest throw set off, read from the engine's own event list.
   function throwFacts(events = []) {
-    const own = events.slice(events.findLastIndex(e => e.type === 'throw') + 1), count = type => own.filter(e => e.type === type).length;
+    const own = sinceThrow(events), count = type => own.filter(e => e.type === type).length;
     return { gas: count('gastank'), topples: own.filter(e => e.type === 'topple' && e.big !== false).length, bounced: count('bounce') > 0, charged: count('sun') > 0 };
   }
   function recordThrow(stats, player, { round, miss }) {
@@ -200,6 +242,7 @@
       // A handful of loose bricks is no news.
       case 'collapse': return isBigCollapse(event) ? { text: 'EINSTURZ!', priority: 5 } : null;
       case 'lastchance': return { text: 'LETZTE BANANE!', priority: 11, grand: true };
+      case 'double': return { text: 'DOPPELRUNDE ×2!', priority: 10, grand: true };
       case 'draw': return { text: 'UNENTSCHIEDEN!', priority: 12, grand: true };
       case 'watertank': return { text: 'WASSERTANK GEPLATZT!', priority: 4 };
       case 'crane': return { text: 'KRAN GEFÄLLT!', priority: 4 };
@@ -207,7 +250,7 @@
       default: return null;
     }
   }
-  const api = { DISTRICTS, WEATHER, BANANAS, BANANA_INFO, AWARDS, isBigCollapse, half, number, shotLabel, missText, missNote, shortMiss, impactText, blockText, correctionText, jumpText, orderJumps, overlapArea, placeNote, windParts, windText, windRotation, emptyStats, validStats, throwFacts, recordThrow, roundAwards, grantAwards, statRows, finisherText, decidingThrow, cleanCode, dailyCode, eventNote };
+  const api = { DISTRICTS, WEATHER, BANANAS, BANANA_INFO, AWARDS, isBigCollapse, half, number, shotLabel, missText, missNote, missDistance, shortMiss, impactText, blockText, correctionText, windAdvice, shortTask, tipText, fallText, hindered, sinceThrow, unsettled, jumpText, orderJumps, overlapArea, placeNote, windParts, windText, windRotation, emptyStats, validStats, throwFacts, recordThrow, roundAwards, grantAwards, statRows, finisherText, decidingThrow, cleanCode, dailyCode, eventNote };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GorillaReport = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 if (typeof window !== 'undefined' && window.document) (() => {
@@ -233,12 +276,14 @@ if (typeof window !== 'undefined' && window.document) (() => {
   const report = window.GorillaReport;
   const coarsePointer = matchMedia('(pointer: coarse)').matches;
   // View preferences outlive a single match; follow is off when the system asks for less motion.
-  const prefs = { trace: true, follow: !reducedMotion, profile: true, panel: false, replay: true, fast: false };
+  const prefs = { trace: true, follow: !reducedMotion, profile: true, panel: false, replay: true, fast: false, cards: 'auto' };
+  const CARDS = { auto: 'auto', open: 'ein', closed: 'aus' };
   const FIELDS = ['angle', 'direction', 'power'];
   let bananaType = 'normal', cpuPlan = null, stats = report.emptyStats(), lastEventId = 0, eventGame = null, ambienceTimer = 0;
   // Which city was asked for: a fresh one, today's shared one or one from a friend's code.
   let city3d = { kind: 'random', code: '' };
-  const narrow = matchMedia('(max-width: 820px)');
+  // On the smallest phones the last values are only shown where they already stand: in the number fields.
+  const narrow = matchMedia('(max-width: 820px)'), tiny = matchMedia('(max-width: 360px)');
   let weakHouses = 0;
   let briefAge = Infinity, briefPinned = false, briefFor = '';
   let toasts = [], toastAge = 0, toastDuration = 0, missNoteAge = Infinity, missEntry = null, eventCounts = {}, sirenRound = '';
@@ -258,7 +303,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
       sound.enabled = saved.sound !== false;
       savedCamera = saved.camera;
       if (report.validStats(saved.stats)) stats = saved.stats;
-      if (saved.prefs) { prefs.trace = saved.prefs.trace !== false; prefs.follow = saved.prefs.follow === true; prefs.profile = saved.prefs.profile !== false; prefs.panel = saved.prefs.panel === true; prefs.fast = saved.prefs.fast === true; prefs.replay = saved.prefs.replay ?? game.options.replay !== false; }
+      if (saved.prefs) { prefs.trace = saved.prefs.trace !== false; prefs.follow = saved.prefs.follow === true; prefs.profile = saved.prefs.profile !== false; prefs.panel = saved.prefs.panel === true; prefs.fast = saved.prefs.fast === true; if (Object.hasOwn(CARDS, saved.prefs.cards)) prefs.cards = saved.prefs.cards; prefs.replay = saved.prefs.replay ?? game.options.replay !== false; }
       if (['random', 'daily', 'code'].includes(saved.city3d?.kind)) city3d = { kind: saved.city3d.kind, code: report.cleanCode(saved.city3d.code) };
       if (Object.hasOwn(report.BANANAS, saved.banana)) bananaType = saved.banana;
       // A reload must not hand the computer a second look at its throw.
@@ -315,7 +360,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
       if (renderer3d?.lost) throw new Error('Die 3D-Grafik wurde unterbrochen. Bitte lade die Seite neu oder wähle 2D.');
       if (!renderer3d) renderer3d = new window.GorillaCity3D($('game3d'), $('hud3d'));
       if (savedCamera) { renderer3d.camera.restore(savedCamera); savedCamera = null; }
-      renderer3d.setFollow?.(prefs.follow);
+      renderer3d.setFollow?.(prefs.follow); renderer3d.setPanels?.(prefs.cards);
       rendererError = ''; return true;
     }
     catch (error) { rendererError = error.message; $('mode-description').textContent = rendererError; return false; }
@@ -330,6 +375,8 @@ if (typeof window !== 'undefined' && window.document) (() => {
     // Half steps belong to the 3D mode; whole numbers stay the rule everywhere else.
     for (const id of FIELDS) { $(id).step = spatial ? 'any' : '1'; $(id).inputMode = !spatial ? id === 'direction' ? 'text' : 'numeric' : id === 'direction' ? 'text' : 'decimal'; }
     $('wind').hidden = spatial;
+    // Leaving a 3D match must not leave its controls behind.
+    if (!spatial) { $('jump-field').hidden = true; skipShown = null; $('throw').classList.remove('skip'); $('throw-label').textContent = 'Banane werfen'; }
     $('game').hidden = spatial || mode === 'classic'; $('direction').disabled = !spatial;
     $('game').setAttribute('aria-label', 'Zwei Gorillas auf Hochhäusern. Winkel und Stärke bestimmen den Wurf.');
   }
@@ -343,9 +390,13 @@ if (typeof window !== 'undefined' && window.document) (() => {
     $('trace-toggle').setAttribute('aria-pressed', String(prefs.trace));
     $('follow-toggle').setAttribute('aria-pressed', String(prefs.follow));
     $('profile-toggle').setAttribute('aria-pressed', String(prefs.profile));
+    $('cards-toggle').textContent = `Karten: ${CARDS[prefs.cards]}`; renderer3d?.setPanels?.(prefs.cards);
   }
   for (const [id, key] of [['trace-toggle', 'trace'], ['follow-toggle', 'follow'], ['profile-toggle', 'profile']]) $(id).addEventListener('click', () => {
     prefs[key] = !prefs[key]; syncPrefs(); saveSession();
+  });
+  $('cards-toggle').addEventListener('click', () => {
+    const states = Object.keys(CARDS); prefs.cards = states[(states.indexOf(prefs.cards) + 1) % states.length]; syncPrefs(); notePlace = null; saveSession();
   });
   function setViewPanel(open) { $('view-panel').hidden = !open; $('view-toggle').setAttribute('aria-expanded', String(open)); }
   $('view-toggle').addEventListener('click', () => { prefs.panel = $('view-panel').hidden; setViewPanel(prefs.panel); saveSession(); });
@@ -544,7 +595,10 @@ if (typeof window !== 'undefined' && window.document) (() => {
       $(`state-${p}`).textContent = tie ? 'ERWISCHT' : last === 1 - p && aiming ? 'ZITTERT' : last === p && aiming ? 'LETZTER WURF' : game.phase === 'jumping' && p === game.turn ? 'SPRINGT' : ended ? (game.winner === p ? 'GEWONNEN' : spatial && { fall: 'ABGESTÜRZT', crushed: 'ZERQUETSCHT' }[game.winReason] || 'GETROFFEN') : p === game.turn ? (cpuTurn ? 'ZIELT …' : aiming ? 'AM WURF' : 'WIRFT') : 'WARTET';
     }
     $('round').textContent = `RUNDE ${String(game.round).padStart(2, '0')}`;
-    $('target-label').textContent = `ZUERST ${game.options.target} ${game.options.target === 1 ? 'PUNKT' : 'PUNKTE'}`;
+    // After a draw the next point counts twice, until somebody scores.
+    const double = spatial && game.roundValue === 2 && !tie && !ended;
+    $('target-label').textContent = double ? 'DOPPELT ×2' : `ZUERST ${game.options.target} ${game.options.target === 1 ? 'PUNKT' : 'PUNKTE'}`;
+    $('target-label').classList.toggle('double', double);
     $('wind-label').textContent = game.wind === 0 ? 'WINDSTILLE' : `WIND ${Math.abs(game.wind)}`;
     $('wind').setAttribute('aria-label', `Wind: ${Math.abs(game.wind)}, ${game.wind < 0 ? 'nach links' : game.wind > 0 ? 'nach rechts' : 'windstill'}`);
     if (spatial) {
@@ -568,28 +622,28 @@ if (typeof window !== 'undefined' && window.document) (() => {
       const last = game.lastShots[game.turn];
       // New matches and untouched turns use a neutral horizontal direction.
       $('angle').value = last?.angle ?? 45; $('power').value = last?.power ?? 65; $('direction').value = last?.direction ?? 0;
-      $('last-shot').textContent = last ? `Dein letzter Wurf: ${last.angle}° / ${mode === '3d' ? `Richtung ${last.direction}° / ` : ''}Stärke ${last.power}` : 'Dein erster Wurf wartet.';
+      if (!spatial) $('last-shot').textContent = last ? `Dein letzter Wurf: ${last.angle}° / ${mode === '3d' ? `Richtung ${last.direction}° / ` : ''}Stärke ${last.power}` : 'Dein erster Wurf wartet.';
       $('message').textContent = game.lastEvent === 'building' ? 'Nur Beton erwischt. Der nächste Versuch zählt.' : game.lastEvent === 'miss' ? 'Vorbei! Jetzt bist du am Zug.' : 'Die Stadt gehört euch. Legt los!';
       if (spatial) describeTurn(last);
       if (focus && !cpuTurn && !(spatial && coarsePointer) && !$('settings').open) { $('angle').focus({ preventScroll: true }); $('angle').select(); }
     } else if (tie) {
       const names = game.options.names;
       $('result-eyebrow').textContent = 'BEIDE ERWISCHT'; $('result-title').textContent = 'Unentschieden!';
-      $('result-description').textContent = `${names[0]} und ${names[1]} haben sich in derselben Runde getroffen. Niemand bekommt einen Punkt.`;
+      $('result-description').textContent = `${names[0]} und ${names[1]} haben sich in derselben Runde getroffen. ${game.roundValue ? 'Die nächste Runde zählt doppelt.' : 'Niemand bekommt einen Punkt.'}`;
       $('result-awards').replaceChildren(); $('result-awards').hidden = true; $('match-stats').hidden = false; fillStats('match-stats');
-      $('continue').textContent = 'Neue Stadt →'; $('message').textContent = 'Unentschieden! Niemand bekommt einen Punkt.'; $('last-shot').textContent = `Es bleibt beim ${game.scores[0]} : ${game.scores[1]}.`;
+      $('continue').textContent = game.roundValue ? 'Zur Doppelrunde →' : 'Neue Stadt →'; $('message').textContent = `Unentschieden! ${game.roundValue ? 'Die nächste Runde zählt doppelt.' : 'Niemand bekommt einen Punkt.'}`; tellShot(`Es bleibt beim ${game.scores[0]} : ${game.scores[1]}.`);
       if (!$('result').hidden && !$('settings').open) $('continue').focus({ preventScroll: true });
     } else if (ended) {
       const name = game.options.names[game.winner], matchOver = game.phase === 'matchOver';
       $('result-eyebrow').textContent = matchOver ? 'DIE DÄCHER HABEN EINEN CHAMPION' : 'VOLLTREFFER';
-      $('result-title').textContent = matchOver ? `${name} gewinnt!` : `Punkt für ${name}!`;
+      $('result-title').textContent = matchOver ? `${name} gewinnt!` : `${spatial && game.scored === 2 ? '2 Punkte' : 'Punkt'} für ${name}!`;
       const selfHit = spatial ? finisher().reason === 'self' : game.impact?.player === 1 - game.turn, decided = spatial ? finisher() : null;
       if (spatial) {
         $('result-eyebrow').textContent = matchOver ? 'DIE DÄCHER HABEN EINEN CHAMPION' : { fall: 'IN DIE TIEFE GESTÜRZT', self: 'EIGENTOR', gas: 'GASEXPLOSION', crushed: 'VOM TURM BEGRABEN' }[decided.reason] || 'VOLLTREFFER';
         fillStats('match-stats');
         $('result-awards').replaceChildren(...stats.awards.map(id => badge(report.AWARDS[id][0], game.winner, report.AWARDS[id][1], true)));
         const deciding = report.decidingThrow(selfHit ? { ...decided, reason: 'self' } : decided, game.winner, game.history, game.lastShots);
-        $('last-shot').textContent = deciding.shot ? `${deciding.label}: ${report.shotLabel(deciding.shot)}` : '';
+        tellShot(deciding.shot ? `${deciding.label}: ${report.shotLabel(deciding.shot)}` : '');
       }
       $('match-stats').hidden = $('result-awards').hidden = !spatial;
       $('result-description').textContent = `${spatial ? `${report.finisherText(decided, game.options.names[1 - game.winner])} ` : selfHit ? 'Oh nein, ein Selbsttreffer! ' : ''}${matchOver ? `Endstand ${game.scores[0]} : ${game.scores[1]}. Zeit für eine Revanche?` : spatial ? '' : 'Neue Skyline, neuer Wind. Auf in die nächste Runde.'}`;
@@ -601,7 +655,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     } else if (spatial) {
       $('message').textContent = flightText();
       const shot = game.lastShots[game.turn];
-      if (shot) $('last-shot').textContent = `Dieser Wurf: ${report.shotLabel(shot)}`;
+      if (shot) tellShot(`Dieser Wurf: ${report.shotLabel(shot)}`);
     } else {
       $('message').textContent = game.phase === 'impact' ? (game.winner !== null ? 'Treffer! Das gibt einen Punkt.' : 'Die Fassade hat jetzt ein Fenster mehr.') : game.shot?.charged ? 'Sonnenladung! Diese Banane hat jetzt mehr Wumms.' : 'Banane unterwegs …';
     }
@@ -623,14 +677,17 @@ if (typeof window !== 'undefined' && window.document) (() => {
   function flightText() {
     if (game.phase === 'flying') return game.shot?.charged ? 'Sonnenladung! Diese Banane reißt einen größeren Krater.' : { heavy: 'Schwere Banane unterwegs …', split: 'Splitbanane unterwegs …', bouncer: 'Flummibanane unterwegs …' }[game.shot?.type] || 'Banane unterwegs …';
     if (game.phase === 'jumping') return `${game.options.names[game.turn]} springt aufs Nachbardach …`;
-    if (game.winner !== null) return 'Treffer! Das gibt einen Punkt.';
+    if (game.draw) return 'Auch getroffen! Unentschieden.';
+    if (game.winner !== null) return `Treffer! ${game.scored === 2 ? 'Das gibt zwei Punkte.' : 'Das gibt einen Punkt.'}`;
     if (game.impact?.type === 'gorilla') return 'Volltreffer!';
-    if (game.topples?.some(t => !t.landed)) return 'Der Turm kippt …';
-    const entry = throwOf(game.turn);
+    const falling = report.sinceThrow(game.events).filter(e => e.type === 'topple' && e.big !== false).map(e => e.topple);
+    if (game.topples?.some(t => !t.landed && falling.includes(t.id))) return 'Der Turm kippt …';
+    if (game.decided) return 'Das hat gesessen!';
+    const entry = throwOf(game.turn), open = report.unsettled(game.events);
     const type = game.impact?.type;
     const prop = { watertank: 'Wassertank erwischt.', gastank: 'Gastank erwischt.', crane: 'Kran erwischt.', crate: 'Kiste erwischt.', airship: 'Luftschiff erwischt.' }[game.impact?.propType];
     if (report.blockText(entry)) return report.impactText(entry);
-    return [prop || report.impactText(entry) || { building: 'Fassade getroffen.', ground: 'Auf der Straße eingeschlagen.', water: 'Ins Wasser geplumpst.', prop: 'Dachaufbau erwischt.' }[type] || 'Einschlag!', report.missText(entry)].filter(Boolean).join(' ');
+    return [prop || report.impactText(entry) || { building: 'Fassade getroffen.', ground: 'Auf der Straße eingeschlagen.', water: 'Ins Wasser geplumpst.', prop: 'Dachaufbau erwischt.' }[type] || 'Einschlag!', !open && report.missText(entry)].filter(Boolean).join(' ');
   }
   // The last throw of a player; hitting the own canopy is told apart from hitting the own house.
   function throwOf(player) {
@@ -647,20 +704,55 @@ if (typeof window !== 'undefined' && window.document) (() => {
     const opponent = game.gorillas[foe], self = game.gorillas[game.turn], distance = Math.hypot(opponent.x - self.x, opponent.z - self.z);
     // After a jump the remembered values are void for both sides; who jumped decides the wording.
     const moved = own?.stale && jumperOf() === foe, landed = own?.stale && !moved, before = previous?.impact?.type === 'gorilla' ? 'Treffer' : report.missText(previous) || 'daneben';
-    if (jumpChoice) { $('message').textContent = 'Sprung statt Wurf: einmal je Runde, danach ist der Gegner dran.'; $('last-shot').textContent = `Von dort zielst du neu. Die alten Wurfwerte von ${names[foe]} passen dann nicht mehr.`; return; }
-    if (game.lastChance) $('message').textContent = cpu ? `Treffer! ${names[1]} hat noch eine letzte Banane …` : 'Getroffen! Ein Wurf bleibt dir: Triffst du auch, steht es unentschieden.';
+    if (jumpChoice) { $('message').textContent = 'Sprung statt Wurf: einmal je Runde, danach ist der Gegner dran.'; tellShot(`Danach passen die alten Werte von ${names[foe]} nicht mehr.`); return; }
+    const aid = game.options.aimAssist, wind = own || cpu ? '' : report.windAdvice(typicalDrift(), distance, aid), first = `Ziel in ${Math.round(distance)} m. ${wind || '0° zeigt genau hin.'}`;
+    if (game.lastChance) $('message').textContent = cpu ? `Treffer! ${names[1]} hat noch eine letzte Banane …` : narrow.matches ? `Letzte Banane fürs Unentschieden. ${String(game.lastChance.note || '').replace(/,.*$/, '.')}` : `Letzte Banane: Triffst du auch, steht es unentschieden. ${game.lastChance.note || ''}`;
     else if (cpu) $('message').textContent = `${previous && !moved ? `Dein Wurf: ${before}. ` : ''}${names[1]} rechnet …`;
     else if (bananaType !== 'normal') $('message').textContent = report.BANANA_INFO[bananaType];
     else if (moved) $('message').textContent = `${names[foe]} ist gesprungen und steht jetzt ${Math.round(distance)} m entfernt.`;
-    else if (narrow.matches && !own && task()) $('message').textContent = `${task().name}: ${task().hint}`;
-    else $('message').textContent = previous ? `${names[foe]}: ${before}. Jetzt du!` : `Ziel in ${Math.round(distance)} m. 0° zeigt genau hin.`;
-    $('last-shot').textContent = cpu ? 'Gleich bist du wieder dran.' : moved ? `Zuletzt ${report.shotLabel(own)}. Alte Werte passen nicht mehr.` : landed ? `Neues Dach: Ziel jetzt in ${Math.round(distance)} m. Neu anpeilen.` : own ? `Zuletzt ${report.shotLabel(own)}: ${report.shortMiss(own)}. ${game.options.aimAssist ? correctionHint(own, distance) : ''}` : 'Werte einstellen oder den Gorilla ziehen, dann werfen.';
+    else if (narrow.matches && !own && task()) $('message').textContent = report.shortTask(task());
+    else $('message').textContent = previous ? `${names[foe]}: ${before}. ${own || !wind ? 'Jetzt du!' : wind}` : first;
+    tellShot(cpu ? 'Gleich bist du wieder dran.' : moved ? `Zuletzt ${report.shotLabel(own)}. Alte Werte passen nicht mehr.` : landed ? `Neues Dach: Ziel jetzt in ${Math.round(distance)} m. Neu anpeilen.` : own ? `Zuletzt${tiny.matches ? '' : ` ${report.shotLabel(own)}`}${own.type && own.type !== 'normal' ? ` (${report.BANANAS[own.type]})` : ''}:${lastResult(own, aid ? correctionHint(own, distance) : '')}` : narrow.matches && task() && bananaType === 'normal' ? wind || first : 'Werte einstellen oder den Gorilla ziehen, dann werfen.');
+  }
+  // A tip that names the obstacle, or says it has gone, needs no second sentence about it.
+  function lastResult(entry, tip) { return `${tip && report.blockText(entry) ? '' : ` ${report.shortMiss(entry)}.`} ${tip}`; }
+  // The wind's sideways push on an ordinary throw that would reach the target.
+  function typicalDrift() {
+    if (typeof game.windDrift !== 'function') return NaN;
+    try { return game.windDrift(game.turn, 45, game.solve?.(game.turn, 45)?.power ?? 65, 'normal')?.across ?? NaN; } catch { return NaN; }
+  }
+  // The small line next to the controls. A cracked house in the line of fire takes it over while somebody aims at it.
+  let shotLine = '', fallLine = '', fallKey = '', fallAge = 0;
+  function tellShot(text) { shotLine = text; if (!fallLine) $('last-shot').textContent = text; }
+  function setFall(forecast) {
+    renderer3d?.setFallHint?.(forecast); // A mere possibility does not hide the report on the own last throw.
+    const line = !(forecast?.falls !== false && forecast?.dangerTo?.length) && throwOf(game.turn) ? '' : report.fallText(forecast, game.turn, game.options.names);
+    if (line === fallLine) return;
+    fallLine = line; $('last-shot').textContent = fallLine || shotLine; $('last-shot').classList.toggle('warn', Boolean(fallLine)); fitCopy();
+  }
+  // At most five forecasts a second, and only when the aim or the city has changed.
+  function updateFallHint(dt) {
+    if (typeof game.fallForecast !== 'function') return;
+    if (!game.options.aimAssist || !canAim()) { if (fallKey) { fallKey = ''; setFall(null); } return; }
+    if ((fallAge += dt) < .2) return;
+    const [angle, direction, power] = FIELDS.map(id => $(id).valueAsNumber), key = [angle, direction, power, bananaType, game.turn, game.round, game.revision].join('|');
+    if (key === fallKey) return;
+    fallKey = key; fallAge = 0; let forecast = null;
+    if ([angle, direction, power].every(Number.isFinite)) try { forecast = game.fallForecast(game.turn, angle, power, direction, bananaType) ?? null; } catch { /* Then without a hint. */ }
+    setFall(forecast);
   }
   function jumperOf() { return game.events?.findLast(e => e.type === 'jump')?.player ?? 1 - game.turn; }
   function correctionHint(entry, distance) {
     let estimate = null; try { estimate = game.correction?.(game.turn, bananaType) ?? null; } catch { /* The measured miss still helps. */ }
-    const id = entry.obstacle?.building ?? entry.impact?.building, house = game.buildings[id] ?? houseAt(entry.impact), foe = game.gorillas[1 - game.turn];
-    return report.correctionText(entry, distance, { estimate, scenario: game.scenario?.[game.turn]?.id, strength: house?.strength, overhead: Boolean(house?.portal) && entry.impact.y > (entry.obstacle?.kind === 'own' ? house.portal.y : foe.y) + 4 });
+    // Does the obstacle still stand? The same throw through the present city knows.
+    let id = entry.obstacle?.building ?? entry.impact?.building, cleared = false;
+    if (report.hindered(entry) && !entry.stale && typeof game.simulate === 'function') try {
+      const me = game.gorillas[game.turn], hit = game.simulate(entry.angle, entry.power, entry.direction, bananaType, game.turn), solid = ['building', 'prop'].includes(hit?.type);
+      cleared = Boolean(hit) && !(solid && Math.hypot(hit.x - me.x, hit.z - me.z) < distance - 45) && !(hit.type === 'gorilla' && hit.player === game.turn);
+      if (solid && hit.building !== undefined) id = hit.building;
+    } catch { /* Then the old obstacle has to do. */ }
+    const house = game.buildings[id] ?? houseAt(entry.impact), foe = game.gorillas[1 - game.turn];
+    return report.correctionText(entry, distance, { estimate, cleared, banana: bananaType, scenario: game.scenario?.[game.turn]?.id, strength: house?.strength, overhead: Boolean(house?.portal) && entry.impact.y > (entry.obstacle?.kind === 'own' ? house.portal.y : foe.y) + 4 });
   }
   function houseAt(point) {
     return point && game.buildings.find(b => point.x > b.x - 2 && point.x < b.x + b.width + 2 && point.z > b.z - 2 && point.z < b.z + b.depth + 2);
@@ -671,7 +763,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     for (const size of ['dense', 'denser']) if (copy.scrollHeight > copy.clientHeight + 1) copy.classList.add(size);
   }
   window.addEventListener('resize', () => { if (mode === '3d') { fitCopy(); notePlace = null; } });
-  narrow.addEventListener('change', () => { if (game.phase !== 'aiming') uiDirty = true; });
+  for (const width of [narrow, tiny]) width.addEventListener('change', () => { if (mode !== '3d') return; if (game.phase !== 'aiming') uiDirty = true; else { describeTurn(); syncBriefing(); fitCopy(); } });
 
   /* Round briefing: rule of the district and the task on the line of fire. Opens by itself, then waits behind a chip. */
   function task(player = isCpuTurn() || game.options.cpu ? 0 : game.turn) { return game.scenario?.[player] ?? null; }
@@ -681,7 +773,9 @@ if (typeof window !== 'undefined' && window.document) (() => {
       const name = document.createElement('b'); name.textContent = `${item.name}:`; $(id).replaceChildren(name, ` ${text}`);
     };
     // Phones show the task next to the controls first, so the city stays visible.
-    line('brief-task', briefPinned || !narrow.matches ? own : null, own?.hint); line('brief-rule', rule, rule?.text);
+    line('brief-task', briefPinned || !narrow.matches ? own : null, briefPinned || arena.clientHeight >= 480 ? own?.hint : report.shortTask(own).slice((own?.name.length ?? 0) + 2)); line('brief-rule', rule, rule?.text);
+    // Fog changes nothing about a throw: it is explained on request only.
+    const weather = briefPinned || game.weather !== 'fog' ? game.weatherRule : '', tip = report.tipText(own?.tip); $('brief-weather').textContent = weather || ''; $('brief-weather').hidden = !weather; $('brief-tip').textContent = tip; $('brief-tip').hidden = !tip;
     $('brief-code').hidden = !briefPinned || !game.seed; if (!$('brief-code').dataset.copied) $('brief-code').textContent = `Stadt-Code ${game.seed}`;
   }
   function showBriefing(open, pinned = false) {
@@ -693,7 +787,9 @@ if (typeof window !== 'undefined' && window.document) (() => {
     if (game.phase !== 'aiming') { if (briefAge < Infinity) showBriefing(false); return; }
     // A new round, or a different task for the second player's first throw.
     if (introStep !== null) return;
-    if (briefFor !== key && !notesVisible() && !isCpuTurn() && !game.history?.[game.turn] && !renderer3d?.replay) { briefFor = key; syncBriefing(); if (arena.clientHeight >= 380) showBriefing(true); }
+    // Never a briefing and a message at once.
+    if (briefAge < Infinity && notesVisible()) { showBriefing(false); return; }
+    if (briefFor !== key && !notesVisible() && !isCpuTurn() && !game.history?.[game.turn] && !renderer3d?.replay) { briefFor = key; syncBriefing(); if (arena.clientHeight >= 330) showBriefing(true); }
     else if (briefAge < Infinity && !briefPinned && (briefAge += dt) > 9) showBriefing(false);
   }
   $('district-label').addEventListener('click', () => { if (introStep !== null) endIntro(); showBriefing($('round-brief').hidden, true); });
@@ -705,9 +801,9 @@ if (typeof window !== 'undefined' && window.document) (() => {
   });
 
   /* Three short cards before the very first throw. They use the briefing's place and never block a control. */
-  const INTRO = [['Triff den anderen Gorilla.', 'Richtung 0° zeigt genau auf ihn. Der Pfeil oben links zeigt den Wind.', ''],
-    ['Stell deinen Wurf ein.', 'Winkel: wie steil. Stärke: wie weit. Nimm + und − oder die Pfeiltasten.', 'fields'],
-    ['Wirf und bessere nach.', 'Du erfährst, wie weit du daneben lagst. Haus im Weg? Drüber, vorbei oder umwerfen.', 'throw']];
+  const INTRO = [['Triff den Gorilla.', 'Richtung 0° zeigt genau auf ihn, der Wind lenkt die Banane aber ab. Der Pfeil oben links zeigt, wohin.', '', '0° zeigt auf ihn, der Wind lenkt ab.'],
+    ['Stell den Wurf ein.', 'Winkel: wie steil. Stärke: wie weit. Nimm + und − oder die Pfeiltasten.', 'fields', 'Winkel = Höhe, Stärke = Weite.'],
+    ['Wirf und korrigiere.', 'Du erfährst, wie weit du daneben lagst. Haus im Weg? Drüber, vorbei oder umwerfen.', 'throw', 'Danach siehst du den Abstand.']];
   const deck = document.querySelector('.control-deck');
   function syncIntro() {
     const visible = introStep !== null && mode === '3d' && started && game.phase === 'aiming' && !isCpuTurn();
@@ -715,8 +811,8 @@ if (typeof window !== 'undefined' && window.document) (() => {
     // Small screens keep the city free and show the card in place of the turn text.
     const home = narrow.matches ? deck : $('briefing'); if ($('intro').parentElement !== home) home[narrow.matches ? 'prepend' : 'append']($('intro')); $('shot-form').dataset.point = visible ? INTRO[introStep][2] : '';
     if (!visible) return;
-    const [title, text] = INTRO[introStep];
-    if ($('intro-title').textContent !== title) { $('intro-title').textContent = title; $('intro-text').textContent = text; }
+    const [title, long, , short] = INTRO[introStep], text = narrow.matches ? short : long;
+    if ($('intro-title').textContent !== title) $('intro-title').textContent = title; if ($('intro-text').textContent !== text) $('intro-text').textContent = text;
     $('intro-step').textContent = `${introStep + 1}/${INTRO.length}`; $('intro-next').textContent = introStep < INTRO.length - 1 ? 'Weiter' : 'Los!';
   }
   function endIntro() {
@@ -732,7 +828,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     if (jumpChoice) { closeJump(); return; }
     if (!canJump()) return;
     const from = game.gorillas[game.turn], foe = game.gorillas[1 - game.turn], targets = report.orderJumps(game.jumpTargets(game.turn) || [], from, foe);
-    if (!targets.length) { $('last-shot').textContent = 'Kein tragfähiges Dach in Reichweite. Wirf lieber.'; fitCopy(); return; }
+    if (!targets.length) { tellShot('Kein tragfähiges Dach in Reichweite. Wirf lieber.'); fitCopy(); return; }
     if (introStep !== null) endIntro();
     // Start with a sound roof close to straight ahead; ◀ ▶ then walk through the rest.
     const start = targets.findIndex(t => !(game.buildings[t.building]?.strength < .6));
@@ -832,14 +928,14 @@ if (typeof window !== 'undefined' && window.document) (() => {
   }
   function syncAmmo() {
     if (ammoLeft(bananaType) <= 0) bananaType = 'normal';
-    const locked = game.phase !== 'aiming' || isCpuTurn();
+    const locked = game.phase !== 'aiming' || isCpuTurn(), advised = game.scenario?.[game.turn]?.tip;
     for (const button of $('ammo').querySelectorAll('[data-type]')) {
       const type = button.dataset.type, left = ammoLeft(type);
       button.disabled = locked || left <= 0;
-      button.setAttribute('aria-pressed', String(type === bananaType));
+      button.setAttribute('aria-pressed', String(type === bananaType)); button.classList.toggle('advised', !locked && left > 0 && advised?.banana === type);
       button.lastElementChild.textContent = left === Infinity ? '∞' : `${left}×`;
     }
-    $('jump-field').hidden = typeof game.jumpTargets !== 'function'; $('jump').disabled = !canJump(); $('jump').lastElementChild.textContent = `${game.jumps?.[game.turn] ?? 0}×`;
+    $('jump-field').hidden = typeof game.jumpTargets !== 'function'; $('jump').disabled = !canJump(); $('jump').classList.toggle('advised', Boolean(advised?.jump) && canJump()); $('jump').lastElementChild.textContent = `${game.jumps?.[game.turn] ?? 0}×`;
   }
   $('ammo').addEventListener('click', event => {
     const button = event.target.closest('[data-type]');
@@ -854,6 +950,8 @@ if (typeof window !== 'undefined' && window.document) (() => {
     renderer3d?.closeReplay(); clearNotes(); sound.play('throw', 0, soundAt(game.shot)); bananaType = 'normal'; cpuPlan = null;
     uiDirty = true; syncUI(); return true;
   }
+  // While something flies, falls or is being chosen, the city has the stage: instruments shrink.
+  function syncQuiet() { arena.classList.toggle('quiet', game.phase !== 'aiming' || Boolean(jumpChoice) || Boolean(renderer3d?.replay) && isCpuTurn()); }
   let needleAngle = null, windLabel = '', nextAngle = null;
   function syncWind() {
     const from = game.gorillas[game.turn], to = game.gorillas[1 - game.turn];
@@ -907,7 +1005,9 @@ if (typeof window !== 'undefined' && window.document) (() => {
   function showSmallNote(text) { $('miss-note').textContent = text; $('miss-note').hidden = false; $('miss-note').style.order = 1; missNoteAge = 0; placeNotes(0); }
   function showMissNote() {
     const player = game.phase === 'impact' ? game.turn : 1 - game.turn, raw = game.history?.[player], entry = throwOf(player), text = report.missNote(entry);
-    if (!text || game.winner !== null || game.lastChance || isDraw() || entry.impact?.type === 'gorilla' || raw === missEntry) return;
+    // A falling house can still turn a miss into a win: then the note waits for the end.
+    if (game.phase === 'impact' && report.unsettled(game.events)) return;
+    if (!text || game.decided || game.winner !== null || game.lastChance || isDraw() || entry.impact?.type === 'gorilla' || raw === missEntry) return;
     missEntry = raw; showSmallNote(text);
   }
   // Everything on the field a message must stay clear of, as [left, top, right, bottom].
@@ -918,8 +1018,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
       const box = element.getBoundingClientRect(); if (box.width && box.height) taken.push([box.left - host.left, box.top - host.top, box.right - host.left, box.bottom - host.top]);
     }
     const rects = renderer3d?.hudRects?.();
-    // The replay's place stays free even before it opens.
-    if (rects) taken.push(...[game.options.replay !== false && rects.replay, rects.map, rects.profile].map(boxOf).filter(box => box?.every(Number.isFinite) && box[2] > box[0]));
+    if (rects) taken.push(...[rects.replay, rects.map, rects.profile, rects.tabs].map(boxOf).filter(box => box?.every(Number.isFinite) && box[2] > box[0]));
     else taken.push(...(renderer3d?.panels || []));
     // Apes with their name tags as drawn; without that knowledge at least the bodies.
     const figures = renderer3d?.figureRects?.();
@@ -987,6 +1086,8 @@ if (typeof window !== 'undefined' && window.document) (() => {
       if ((event.type === 'gastank' || event.type === 'topple' && event.big !== false || event.type === 'collapse' && report.isBigCollapse(event)) && sirenRound !== `${game.round}:${game.turn}`) { sirenRound = `${game.round}:${game.turn}`; sound.play('siren', 0, soundAt(event)); }
     }
     for (const note of [...notes.values()].sort((a, b) => b.priority - a.priority).slice(0, 2)) pushToast(note.text, note.priority, note);
+    // The line next to the controls follows what is happening.
+    if (game.phase === 'impact') uiDirty = true;
     if (played.has('landed') && !isCpuTurn()) { const jumper = jumperOf(); showSmallNote(`${game.options.names[jumper]} ist gesprungen. ${game.history?.[1 - jumper] ? 'Alte Werte passen nicht mehr.' : 'Neu anpeilen.'}`); }
   }
   function syncAmbience(dt) {
@@ -1209,7 +1310,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
   $('finale').addEventListener('cancel', event => { event.preventDefault(); finale?.skip(); });
   $('continue').addEventListener('click', () => {
     sound.stop();
-    if (game.continue()) { if (mode === '3d') { weakHouses = countWeak(); firstBlow = null; renderer3d?.closeReplay(); } drawnTerrain = -1; clearNotes(); if (mode === '3d') syncPrefs(); syncUI(true); }
+    if (game.continue()) { if (mode === '3d') { weakHouses = countWeak(); firstBlow = null; renderer3d?.closeReplay(); } drawnTerrain = -1; clearNotes(); if (mode === '3d') syncPrefs(); syncUI(true); if (mode === '3d' && game.roundValue === 2) { const note = report.eventNote({ type: 'double' }); pushToast(note.text, note.priority, note); sound.play('double'); } }
   });
   $('settings-open').addEventListener('click', () => {
     closeJump();
@@ -1238,7 +1339,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
   // Also the rematch: same players and rules, score back to 0 : 0.
   function startMatch(options) {
     const spatial = mode === '3d';
-    renderer3d?.closeReplay(); jumpChoice = null; $('jump-bar').hidden = true; $('shot-form').hidden = false; drawAge = 0; firstBlow = null;
+    renderer3d?.closeReplay(); fallKey = ''; setFall(null); jumpChoice = null; $('jump-bar').hidden = true; $('shot-form').hidden = false; drawAge = 0; firstBlow = null;
     if (spatial) {
       game = new window.Gorillas3D.Game3D({ ...options, seed: { daily: report.dailyCode(), code: city3d.code }[city3d.kind] || null });
       syncPrefs();
@@ -1247,7 +1348,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     // Reset the camera before saving, including a reload before the first animation frame.
     if (spatial) renderer3d.camera.update(game, renderer3d.clock, reducedMotion);
     savedInputs = savedCamera = null;
-    started = true; $('settings-close').hidden = false;
+    started = true; $('settings-close').hidden = false; if (spatial) window.scrollTo(0, 0);
     if ($('settings').open) $('settings').close();
     if (mode === 'classic') {
       classic.start({ names: options.names, target: options.target, gravity: options.gravity }); game.options = { ...game.options, ...classic.game.options };
@@ -1260,7 +1361,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     if (['flying', 'impact'].includes(before) && ['aiming', 'celebrating', 'roundOver'].includes(game.phase)) {
       const player = game.events?.findLast?.(e => e.type === 'throw')?.player ?? 1 - game.turn, entry = game.history?.[player];
       const facts = report.throwFacts(game.events), decided = game.winner !== null ? finisher() : null;
-      report.recordThrow(stats, player, { round: game.round, miss: decided || isDraw() || game.lastChance || !entry?.impact || entry.impact.type === 'gorilla' ? NaN : entry.miss });
+      report.recordThrow(stats, player, { round: game.round, miss: decided || isDraw() || game.lastChance ? NaN : report.missDistance(entry) });
       // With a last banana in between, the awards still belong to the throw that struck first.
       if (game.lastChance) firstBlow = { player, facts, throws: game.throws?.[player] };
       if (decided) {
@@ -1295,7 +1396,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
           // A draw first says so in large letters, then opens its card.
           if (isDraw()) { if (drawAge < DRAW_PAUSE && (drawAge += dt) >= DRAW_PAUSE) uiDirty = true; } else drawAge = 0;
           if (prefs.fast && game.phase === 'celebrating' && game.celebrationAge > .9) game.update(10);
-          updateNotes(dt); syncIntro(); updateBriefing(dt); syncAmbience(dt); syncSkip();
+          updateNotes(dt); updateFallHint(dt); syncQuiet(); syncIntro(); updateBriefing(dt); syncAmbience(dt); syncSkip();
         } else game.update(dt);
         updateAmbientLights(dt);
         if (mode !== '3d' && !wasCharged && game.shot?.charged && game.phase === 'flying') {
