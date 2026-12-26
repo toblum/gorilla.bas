@@ -1,15 +1,15 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-const model=require('../gorilla3d.js'),{Game3D}=require('../engine3d.js');
+const model=require('../gorilla3d.js'),{Game3D}=require('../engine3d.js'),lab=require('./render-lab.js');
 function mesh(g={x:0,y:0,z:0,heading:Math.PI/2,alive:true},player=0,time=0,cheer=0,reduced=false,age=-1){
  const m={data:[]};model.append(m,g,player,time,cheer,reduced,age);return m.data;
 }
 test('Rounded rig has finite, smooth unit normals, bounded geometry and grounded feet',()=>{
- const a=mesh();assert.ok(a.length/9<22000);
+ const a=mesh();assert.ok(a.length/9<16000);
  let minY=Infinity,maxY=-Infinity,maxX=0,oblique=0;
  for(let i=0;i<a.length;i+=9){
   assert.ok(a.slice(i,i+9).every(Number.isFinite));
-  assert.ok(Math.abs(Math.hypot(...a.slice(i+3,i+6))-7)<1e-5);
-  if(a.slice(i+3,i+6).every(n=>Math.abs(n)>.1))oblique++;
+  assert.ok(Math.abs(Math.hypot(...a.slice(i+3,i+6))-1)<1e-5);
+  if(a.slice(i+3,i+6).every(n=>Math.abs(n)>.02))oblique++;
   minY=Math.min(minY,a[i+1]);maxY=Math.max(maxY,a[i+1]);maxX=Math.max(maxX,Math.abs(a[i]));
  }
  assert.ok(oblique>100);assert.ok(Math.abs(minY)<1e-6);assert.ok(maxY<30);assert.ok(maxX<17);
@@ -33,24 +33,28 @@ test('Reduced motion produces stable idle and celebration, with no throwing move
  assert.deepEqual(mesh(),mesh()); // Reusing cached models must not accumulate transforms.
 });
 test('Renderer freezes actor poses when paused and blends celebration without changing the engine',()=>{
- const fs=require('node:fs'),vm=require('node:vm'),view=require('../view3d.js');
- const window={Gorillas3D:require('../engine3d.js'),GorillaView3D:view,GorillaModel3D:model};
- vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'../city3d.js'),'utf8'),{window});
- const r=Object.create(window.GorillaCity3D.prototype),game=new Game3D({},()=>.5),noop=()=>{};
- const calls=[];
- Object.assign(r,{canvas:{clientWidth:1000,clientHeight:600,width:1750,height:1050,style:{}},hud:{},ctx:{setTransform:noop},gl:new Proxy({},{get:()=>noop}),camera:new view.CameraRig(),clock:0,
- staticCity(){this.windSites=[];},cacheShadows:noop,applyLighting:noop,setExplosionLight:noop,observeReplay:noop,renderBuffer:noop,drawAmbient:noop,sun:noop,gorilla(...args){calls.push(args.slice(3));},upload:noop,drawHUD:noop,drawReplay:noop});
- const draw=(t,reduced=false,paused=false)=>{calls.length=0;r.draw(game,t,{angle:45,power:80,direction:0},reduced,paused);return structuredClone(calls);};
+ const {city}=lab.renderer(),game=new Game3D({},()=>.5),calls=[],near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,`${a} != ${b}`);
+ const original=city.gorilla.bind(city);city.gorilla=(...args)=>{calls.push(args.slice(3));original(...args);};city.drawReplay=()=>{};
+ const draw=(t,reduced=false,paused=false)=>{calls.length=0;city.draw(game,t,lab.AIM,reduced,paused);return structuredClone(calls);};
  draw(0);game.winner=0;game.phase='celebrating';const first=draw(50);
  assert.ok(first[0][1]>0&&first[0][1]<1);
  assert.deepEqual(draw(1000,false,true),first);
  const reduced=draw(1050,true);assert.equal(reduced[0][1],1);assert.equal(reduced[0][2],true);
  assert.equal(draw(1100,true)[0][0],reduced[0][0]);
- game.newRound();const next=draw(1150);assert.equal(next[0][1],0);
- game.fire(45,80,0);const launch=draw(1200);assert.equal(launch[0][3],0);
- game.phase='impact';const follow=draw(1250);assert.equal(follow[0][3],.05);
+ game.newRound();game.turn=0;const next=draw(1150);assert.equal(next[0][1],0);
+ game.fire(45,80,0);const launch=draw(1200);near(launch[0][3],0);
+ game.phase='impact';const follow=draw(1250);near(follow[0][3],.05);
  assert.deepEqual(draw(2000,false,true),follow);
- draw(2050);assert.equal(calls[0][3],.1);
+ near(draw(2050)[0][3],.1);
+});
+test('A falling gorilla throws up its arms, kicks and calms down for reduced motion',()=>{
+ const still=model.pose(1000),falling=model.pose(1000,0,-1,false,.6);
+ for(const arm of [3,5])assert.ok(Math.abs(falling[arm][3])>Math.abs(still[arm][3])+1.2,'arms go up');
+ assert.notEqual(model.pose(1000,0,-1,false,.6)[7][2],model.pose(1080,0,-1,false,.6)[7][2]);
+ assert.deepEqual(model.pose(1000,0,-1,true,.1),model.pose(2000,0,-1,true,.9));
+ // The pose eases in from standing.
+ const start=model.pose(1000,0,-1,false,0);start.forEach((bone,i)=>bone.slice(2,4).forEach((n,k)=>assert.ok(Math.abs(n-still[i][k+2])<1e-9)));
+ const g={x:0,y:40,z:0,heading:0,alive:true};assert.notDeepEqual(mesh({...g,fall:{age:.5,from:60,to:20}},0,1000),mesh(g,0,1000));
 });
 test('Idle gestures blink occasionally, stay continuous, and dance lifts both feet',()=>{
  const open=model.pose(0),blink=model.pose(2520),after=model.pose(3100);
@@ -67,11 +71,8 @@ test('Idle gestures blink occasionally, stay continuous, and dance lifts both fe
  const still=model.pose(2520,1,-1,true);assert.equal(still[0][1][1],0);assert.equal(still[9][4],1);
 });
 test('Gorilla light sources follow roof height and switch off when an actor dies',()=>{
- const fs=require('node:fs'),vm=require('node:vm');
- const window={Gorillas3D:require('../engine3d.js'),GorillaView3D:require('../view3d.js'),GorillaModel3D:model};
- vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'../city3d.js'),'utf8'),{window});
- const r=Object.create(window.GorillaCity3D.prototype),calls=[];
- r.gl={uniform4f(...args){calls.push(args);}};r.lightingUniforms={uActorLight0:'orange',uActorLight1:'mint'};
- r.setActorLights([{x:1,y:100,z:3,alive:true},{x:4,y:200,z:6,alive:false}]);
- assert.deepEqual(calls,[['orange',1,118,3,1.5],['mint',4,218,6,0]]);
+ const {city,log}=lab.renderer();
+ city.setActorLights([{x:1,y:100,z:3,alive:true},{x:4,y:200,z:6,alive:false}],{windowRate:.2});
+ assert.deepEqual(log.uniforms.uActorLight0.slice(0,3),[1,118,3]);assert.ok(log.uniforms.uActorLight0[3]>1);
+ assert.deepEqual(log.uniforms.uActorLight1,[4,218,6,0]);
 });

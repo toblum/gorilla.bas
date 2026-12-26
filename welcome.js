@@ -27,6 +27,9 @@
           this.spatialRenderer = new root.GorillaCity3D(this.spatialCanvas, document.createElement('canvas'));
           this.spatialRenderer.drawHUD = () => {};
           this.spatialRenderer.drawReplay = () => {};
+          // The preview is a still life: no flight traces and no travelling camera.
+          if (this.spatialGame.options) this.spatialGame.options.trace = false;
+          this.spatialRenderer.setFollow?.(false);
         } catch { this.spatialFailed = true; }
       }
       const show3d = mode === '3d' && Boolean(this.spatialRenderer);

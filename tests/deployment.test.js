@@ -15,3 +15,12 @@ test('Self-hosting manifest includes every local script and linked asset', () =>
   assert.equal(new Set(files).size, files.length);
   for (const file of files) assert.ok(fs.existsSync(path.join(root, file)), `${file} exists`);
 });
+test('The build publishes exactly the documented files', () => {
+  const root = path.join(__dirname, '..');
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  const documented = readme.split('## Selbst hosten')[1].match(/```text\n([\s\S]*?)```/)[1].trim().split('\n');
+  const build = fs.readFileSync(path.join(root, 'scripts/build.mjs'), 'utf8');
+  const published = [...build.match(/const files = \[([^\]]+)\]/)[1].matchAll(/'([^']+)'/g)].map(match => match[1]);
+  assert.deepEqual([...published].sort(), [...documented].sort());
+  assert.equal(published.length, 21);
+});

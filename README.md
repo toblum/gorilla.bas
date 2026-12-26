@@ -1,6 +1,6 @@
 # GORILLAS .BAS
 
-Eine spielbare, deutsche Web-Hommage an QBasic Gorillas mit wählbarem Classic-, 2D- und 3D-Modus: zwei lokale Spieler, eine zufällige Hochhaus-Skyline und explosive Bananen. HTML, CSS und JavaScript, ohne Framework, Installation, externe Schriftarten oder Build-Schritt.
+Eine spielbare, deutsche Web-Hommage an QBasic Gorillas mit wählbarem Classic-, 2D- und 3D-Modus: zwei lokale Spieler (in 3D auch gegen den Computer), eine zufällige Hochhaus-Skyline und explosive Bananen. HTML, CSS und JavaScript, ohne Framework, Installation, externe Schriftarten oder Build-Schritt.
 
 ## Starten
 
@@ -17,7 +17,7 @@ Dann [http://127.0.0.1:8080](http://127.0.0.1:8080) öffnen. Der lokale Server e
 
 ## Selbst hosten
 
-Diese neunzehn Dateien gemeinsam in einen Ordner auf einem beliebigen statischen Webserver hochladen:
+Diese einundzwanzig Dateien gemeinsam in einen Ordner auf einem beliebigen statischen Webserver hochladen:
 
 ```text
 index.html
@@ -27,6 +27,8 @@ welcome.js
 engine.js
 engine3d.js
 view3d.js
+sky3d.js
+effects3d.js
 city3d.js
 gorilla3d.js
 sound.js
@@ -49,7 +51,27 @@ Die öffentliche Adresse ist [gorillas.sparebytes.dev](https://gorillas.sparebyt
 
 Jeder Push auf `main` löst über die vorhandene GitHub-App einen Build in Coolify aus. Nixpacks führt `npm test && npm run build` aus; anschließend liefert Nginx ausschließlich das Verzeichnis `/dist` über HTTPS aus. Für Pull Requests von Repository-Inhabern, Mitgliedern und Collaborators erstellt Coolify automatisch eine isolierte Vorschau unter `https://<PR-NUMMER>.gorillas.sparebytes.dev`; Fork-PRs fremder Personen werden nicht automatisch ausgeführt.
 
-Der Build benötigt Node.js 22 oder neuer und kopiert nur die neunzehn Spieldateien. Die Version aus `package.json` und die kurze Commit-ID erscheinen im Footer; `/version.json` enthält beide Werte maschinenlesbar. Dafür muss in Coolify unter **Advanced → Source commit availability** die Option **Available during build** gesetzt sein. Lokal lässt sich die Ausgabe mit `npm run build` erzeugen. Ohne Build bleibt der direkte Dateistart möglich.
+Der Build benötigt Node.js 22 oder neuer und kopiert nur die einundzwanzig Spieldateien. Die Version aus `package.json` und die kurze Commit-ID erscheinen im Footer; `/version.json` enthält beide Werte maschinenlesbar. Dafür muss in Coolify unter **Advanced → Source commit availability** die Option **Available during build** gesetzt sein. Lokal lässt sich die Ausgabe mit `npm run build` erzeugen. Ohne Build bleibt der direkte Dateistart möglich.
+
+## Neu in Version 1.5: Die Stadt spielt mit
+
+Dieser Abschnitt beschreibt den 3D-Modus. 2D und Classic spielen sich unverändert. Wo ältere Abschnitte zu 3D abweichen, gilt dieser.
+
+- **Jede Runde ein anderes Viertel:** Innenstadt, Hafen, Altstadt, Gartenstadt oder Industriegebiet, mit eigener Bebauung und eigenem Wetter. Das Wetter ist nur Optik. Startdächer und Abstand wechseln; meist steht ein Turm im Weg.
+- **Statik:** Unterhöhlte Türme stürzen ein. Ein Gorilla ohne Dach fällt; ab sechs Etagen verliert er die Runde, sonst spielt er tiefer weiter.
+- **Dächer und Höfe:** Gastanks explodieren in Ketten, Wassertanks reißen Etagen auf, Kräne kippen um. Kisten und das Luftschiff bringen Spezialbananen. Kran und Luftschiff rücken nach jedem Wurf um einen festen Schritt weiter.
+- **Drei Bananen:** Normal (unbegrenzt), **Schwer** (großer Krater, halber Windeinfluss) und **Split** (teilt sich am höchsten Punkt in drei). Von beiden Spezialbananen gibt es pro Runde eine. **B** wechselt die Sorte, **1–3** wählt sie außerhalb der Zahlenfelder.
+- **Richtung 0° zeigt genau zum Gegner.** Plus ist rechts, minus links, aus Sicht des Werfers.
+- **Klare Rückmeldung:** Nach einem Fehlwurf steht im Spielfeld und in der Bedienleiste zum Beispiel „38 m zu kurz · 12 m nach links“ (Meter = Einheiten der Spielwelt). Mit Zielhilfe kommt ein Korrekturtipp dazu. **Flugspur** zeigt die letzte eigene Flugbahn, **Verfolger** lässt die Kamera der Banane folgen; beides ist abschaltbar.
+- **Wind** erscheint als Pfeil relativ zur Kamera, dazu als Rücken- oder Gegenwind und Seitenwind entlang der Linie zum Gegner.
+- **Direktes Zielen:** **+ / −** gedrückt halten, auf einer Zahl seitlich ziehen oder den eigenen Gorilla greifen und ziehen (seitlich Richtung, hoch und runter Winkel). Tastatur und Zahleneingabe bleiben.
+- **Computergegner** in drei Stärken, wählbar im Startdialog. Er übernimmt Spieler 2, denkt kurz nach und stellt seine Werte sichtbar ein; Eingaben sind so lange gesperrt. Ein Neuladen setzt seinen Zug fort.
+- **Matchstatistik** nach jeder Runde: Würfe, bester Beinahetreffer, zerstörte Etagen.
+- **Klang:** Explosionen, Einstürze, Wasser, Gas und Kran klingen räumlich, dazu eine leise Umgebung aus Wind, Verkehr, Meer und Regen. **Ton aus** schaltet alles ab.
+- **Größeres Spielfeld:** Die Stadt füllt die Fensterhöhe, die Bedienleiste bleibt sichtbar. Auf dem Handy liegen Uhrzeit und Kamera unter **Ansicht**.
+- Der Uhrzeitregler ändert nur Licht und Himmel, nie den Flug. Die Physik rechnet in festen Schritten und läuft auch bei niedriger Bildrate in Echtzeit. Gespeicherte 3D-Matches älterer Versionen beginnen neu.
+
+`sky3d.js` zeichnet Himmel und Wetter, `effects3d.js` Einstürze, Rauch und Partikel. `tests/ui.test.js` prüft Rückmeldungen, Windanzeige, Statistik und Klänge.
 
 ## Neu in Version 1.4: Classic
 
@@ -102,7 +124,7 @@ Die 3D-Version zeigt ein dreidimensionales Stadtviertel im Diorama-Stil: untersc
 Gebäude und Gorillas sind echte räumliche Geometrie; die Kamera lässt sich frei um die Stadt drehen. Fassaden tragen wechselnde Leuchtreklamen mit verschiedenen Namen und Farben, auch an Seitenwänden und in unterschiedlichen Höhen. Unbesetzte Dächer zeigen je nach Haus Glasaufbauten, Dachgärten, Solarpaneele, Wassertanks oder Lüftungsanlagen.
 
 - **Winkel** bestimmt die Höhe des Wurfs, **Stärke** die Geschwindigkeit. Beide behalten ihren bisherigen Bereich von 0 bis 360.
-- **Richtung** ist der zusätzliche horizontale Winkel von −180° bis +180°. Bei 0° wirft Spieler 1 nach Osten, Spieler 2 nach Westen. Positive Werte drehen aus der Ausgangsrichtung des jeweiligen Gorillas nach rechts, negative nach links. Die Kamera ändert diese Bezugspunkte nicht. Beispiel: Spieler 1 wirft mit +90° nach Süden, Spieler 2 mit +90° nach Norden.
+- **Richtung** ist der zusätzliche horizontale Winkel von −180° bis +180°. Seit Version 1.5 zeigt 0° genau zum Gegner. Positive Werte drehen aus der Ausgangsrichtung des jeweiligen Gorillas nach rechts, negative nach links. Die Kamera ändert diese Bezugspunkte nicht.
 - **Q / E** verändern die Richtung; **Shift** vergrößert den Schritt auf 5°. Mausrad und direkte Zahleneingabe funktionieren für alle drei Wurffelder. Die bestehenden Pfeiltasten sowie Enter und Leertaste bleiben erhalten.
 - **Linksziehen** mit Maus oder Ziehen mit Finger dreht die Kamera, das Mausrad zoomt. **Rechtsziehen** oder **Shift + Linksziehen** verschiebt den Blickpunkt über die Stadt; **I / J / K / L** bewegen ihn bei fokussiertem Spielfeld vorwärts, links, rückwärts und rechts. Die Verschiebung bleibt pro Spieler und nach Neuladen gespeichert. **Übersicht** setzt die Kamera zurück, **Am Wurf** zeigt die Stadt aus Richtung des aktiven Gorillas. Die Schaltflächen **+ / −** zoomen auch auf Touchscreens. Bei fokussiertem Spielfeld funktionieren **A / D**, **+ / −** und **Pos1**.
 - Der **Stadtplan** hat Norden oben. Er zeigt beide Gorillas, die Banane und die gewählte horizontale Richtung. Er bleibt von der Kamera unabhängig. Bei eingeschalteter Zielhilfe zeigt zusätzlich ein räumlicher Pfeil am Gorilla Winkel, Richtung und Stärke.
@@ -176,7 +198,7 @@ Als Primärquelle dient der [Microsoft-Originalquelltext GORILLA.BAS (1990), arc
 
 Übernommen sind zufällige Gebäude, Gorillas auf dem zweiten oder dritten Haus vom Rand, Wind pro Skyline, Gravitation mit Erdstandard 9,8, gespiegelte Winkel des rechten Spielers, rotierende Banane, Gebäudekrater, Selbsttreffer und die durchfliegbare Sonne mit überrascht reagierendem Gesicht. Die Fluggleichungen entsprechen dem Originalprinzip: horizontale Beschleunigung durch `Wind / 5`, vertikale Beschleunigung durch Gravitation.
 
-Die erweiterten Modi 2D und 3D sind neu implementiert und keine pixelgenaue Emulation; für die originalgetreue EGA-Variante steht Classic zur Verfügung. Sie nutzt eine eigene Palette und eigene Pixelgrafik, eine bildratenunabhängige Flugberechnung sowie durchgehende Kollisionsprüfung gegen eine Terrainmaske. Gebäude und Gorillas fallen nach Zerstörungen nicht herunter. Das gewünschte Matchziel bedeutet **„zuerst N Punkte“**; das Original spielte eine feste Anzahl von Runden. Netzwerkspiel, KI und zusätzliche Waffen sind nicht Bestandteil dieser ersten Version.
+Die erweiterten Modi 2D und 3D sind neu implementiert und keine pixelgenaue Emulation; für die originalgetreue EGA-Variante steht Classic zur Verfügung. Sie nutzt eine eigene Palette und eigene Pixelgrafik, eine bildratenunabhängige Flugberechnung sowie durchgehende Kollisionsprüfung gegen eine Terrainmaske. In 2D fallen Gebäude und Gorillas nach Zerstörungen nicht herunter. Das gewünschte Matchziel bedeutet **„zuerst N Punkte“**; das Original spielte eine feste Anzahl von Runden. Netzwerkspiel, KI und zusätzliche Waffen sind nicht Bestandteil dieser ersten Version.
 
 Pfeiltasten und Leertaste sind eine Komfortbedienung dieser Web-Version. Im recherchierten QBasic-Quelltext werden Winkel und Stärke als Zahlen eingegeben und mit Enter bestätigt. Die neuen Soundeffekte orientieren sich am PC-Lautsprecher-Klang, ohne die Originalmelodien exakt nachzuspielen.
 

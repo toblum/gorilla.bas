@@ -7,7 +7,7 @@
   const smooth = x => { x=clamp(x); return x*x*(3-2*x); };
   // Analytic ellipsoid normals keep the silhouette soft without a dense mesh.
   function ellipsoid(out, center, radius, color) {
-    const large=Math.max(...radius)>=3, slices=large?12:8, stacks=large?8:6;
+    const large=Math.max(...radius)>=3, slices=large?11:7, stacks=large?7:5;
     const point=(u,v)=>{
       const n=[Math.sin(v)*Math.cos(u),Math.cos(v),Math.sin(v)*Math.sin(u)];
       const normal=n.map((x,i)=>x/radius[i]),length=Math.hypot(...normal);
@@ -101,27 +101,30 @@
     const phase=((t%period)+period)%period;
     return phase>start&&phase<start+duration?Math.sin((phase-start)/duration*Math.PI)**2:0;
   }
-  function pose(time=0, celebration=0, throwAge=-1, reduced=false) {
-    const t=reduced?0:time/1000,c=clamp(celebration),motion=reduced?0:1;
-    const release=!reduced&&throwAge>=0 ? 1-smooth(throwAge/.72) : 0;
-    const idle=(1-c)*(1-release)*motion;
+  function pose(time=0, celebration=0, throwAge=-1, reduced=false, fallAge=-1) {
+    const t=reduced?0:time/1000,motion=reduced?0:1;
+    // Losing the roof: arms shoot up and paddle, legs kick, the body tips back a little.
+    const fall=fallAge>=0?(reduced?1:smooth(fallAge/.22)):0,paddle=Math.sin(t*19)*fall*motion;
+    const c=clamp(celebration)*(1-fall);
+    const release=!reduced&&throwAge>=0 ? (1-smooth(throwAge/.72))*(1-fall) : 0;
+    const idle=(1-c)*(1-release)*(1-fall)*motion;
     const breath=Math.sin(t*2.1)*.55*motion;
     const look=pulse(t,5.5,2.3,11)*idle,scratch=pulse(t,8,2.4,15)*idle;
     const hop=Math.max(0,Math.sin(t*5))**2*2.8*c*motion;
     const sway=(Math.sin(t*2)*.035*idle+Math.sin(t*3.6)*.055*c)*motion;
     const bones=[[-1,[0,hop,0],0,0],
-      [0,[Math.sin(t*2)*.45*idle,breath,0],.018*Math.sin(t*1.4)*idle,sway],
-      [1,[0,24,-.1],-.035+breath*.06+look*.12,look*.12]];
+      [0,[Math.sin(t*2)*.45*idle,breath,0],.018*Math.sin(t*1.4)*idle-.2*fall,sway+paddle*.06],
+      [1,[0,24,-.1],-.035+breath*.06+look*.12-.22*fall,look*.12]];
     for(let arm=0;arm<2;arm++){
       const side=arm===0?-1:1;
       const cheer=c*(1.95+.3*Math.sin(t*4.5+side*.7)*motion);
       const follow=arm===1?release:0,gesture=arm===0?scratch:0;
-      bones.push([1,[side*8,19,-.5],-.08-follow*2.65-gesture*1.1+.055*Math.sin(t*2+side)*idle,side*(.12+cheer+gesture*.2)]);
-      bones.push([3+arm*2,[0,-6.1,0],-.14-c*.5-follow*.35-gesture*1.7,0]);
+      bones.push([1,[side*8,19,-.5],-.08-follow*2.65-gesture*1.1+.055*Math.sin(t*2+side)*idle+side*paddle*.5,side*(.12+cheer+gesture*.2+fall*2.05)]);
+      bones.push([3+arm*2,[0,-6.1,0],-.14-c*.5-follow*.35-gesture*1.7-fall*(.35+.25*Math.sin(t*19+side)*motion),0]);
     }
     for(const side of [-1,1]){
       const step=Math.max(0,Math.sin(t*5+side*Math.PI/2))*c*motion;
-      const pitch=step*.32;
+      const pitch=step*.32+side*(.35*fall+paddle*.4);
       bones.push([0,[side*4.6,6+step*1.2+Math.sin(pitch)*4.7,-.6],pitch,0]);
     }
     const blink=(pulse(t,2.4,.24,4.7)+pulse(t,2.77,.18,9.4))*motion;
@@ -141,7 +144,7 @@
   }
   function append(destination,g,player,time,celebration=0,reduced=false,throwAge=-1) {
     if(!g.alive)return;
-    const bones=transforms(pose(time+player*1370,celebration,throwAge,reduced));
+    const bones=transforms(pose(time+player*1370,celebration,throwAge,reduced,g.fall?Math.max(0,g.fall.age||0):-1));
     const co=Math.sin(g.heading??player*Math.PI),si=Math.cos(g.heading??player*Math.PI);
     for(let bone=0;bone<bones.length;bone++){
       const data=models[player][bone],{r,p,sy}=bones[bone];
@@ -150,11 +153,13 @@
         const y=p[1]+r[3]*data[i]+r[4]*data[i+1]*sy+r[5]*data[i+2];
         const z=p[2]+r[6]*data[i]+r[7]*data[i+1]*sy+r[8]*data[i+2];
         const normalScale=sy===1?1:1/Math.hypot(data[i+3],data[i+4]/sy,data[i+5]);
-        const nx=r[0]*data[i+3]+r[1]*data[i+4]/sy+r[2]*data[i+5];
-        const ny=r[3]*data[i+3]+r[4]*data[i+4]/sy+r[5]*data[i+5];
-        const nz=r[6]*data[i+3]+r[7]*data[i+4]/sy+r[8]*data[i+5];
-        destination.data.push(g.x+x*co+z*si,g.y+y,g.z-x*si+z*co,
-          (nx*co+nz*si)*7*normalScale,ny*7*normalScale,(-nx*si+nz*co)*7*normalScale,data[i+6],data[i+7],data[i+8]);
+        const nx=(r[0]*data[i+3]+r[1]*data[i+4]/sy+r[2]*data[i+5])*normalScale;
+        const ny=(r[3]*data[i+3]+r[4]*data[i+4]/sy+r[5]*data[i+5])*normalScale;
+        const nz=(r[6]*data[i+3]+r[7]*data[i+4]/sy+r[8]*data[i+5])*normalScale;
+        const X=g.x+x*co+z*si,Y=g.y+y,Z=g.z-x*si+z*co,NX=nx*co+nz*si,NZ=-nx*si+nz*co;
+        // The city uses compact typed vertices, the portrait a plain list.
+        if(destination.vertex)destination.vertex(X,Y,Z,NX,ny,NZ,data[i+6],data[i+7],data[i+8]);
+        else destination.data.push(X,Y,Z,NX,ny,NZ,data[i+6],data[i+7],data[i+8]);
       }
     }
   }
