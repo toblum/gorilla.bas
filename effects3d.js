@@ -119,12 +119,12 @@
     }
   }
   // Slow column that leans with the wind and never pops: puffs recycle at zero opacity.
-  function smokeColumn(out,place,time,light,{strength=1,wind=0,windZ=0,count=11,height=95,tone=.25}={}) {
+  function smokeColumn(out,place,time,light,{strength=1,wind=0,windZ=0,count=11,height=95,tone=.25,glow=0}={}) {
     for(let i=0;i<count;i++){
       const h=hash(i*7+place.x*.13+place.z*.07),k=(time*(.075+.02*strength)+i/count+h*.05)%1,rise=k*height*(.75+.35*strength);
       const lean=k*k*height*.075,sway=Math.sin(time*.6+i*1.9)*k*4;
       out.puff(place.x+wind*lean+sway,place.y+2+rise,place.z+windZ*lean+Math.cos(time*.5+i)*k*3,(3.4+k*17)*(.6+.5*strength),
-        scale([tone,tone*.97,tone*.96].map(v=>v+k*.26),light),.60*strength*smooth(k*7)*(1-k)**1.25,{seed:h,spin:h*6.28+time*(h-.5)*.4});
+        scale([tone,tone*.97,tone*.96].map(v=>v+k*.26),light).map((v,c)=>v+[.95,.36,.10][c]*glow*(1-k)**4),.60*strength*smooth(k*7)*(1-k)**1.25,{seed:h,spin:h*6.28+time*(h-.5)*.4});
     }
   }
   function flames(out,place,time,strength=1) {

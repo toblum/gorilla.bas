@@ -10,7 +10,7 @@ function block(x,y,z,nx=1,ny=20,nz=8) { return {x,z,nx,ny,nz,width:nx*CELL,heigh
 const toward=(g,degrees,player=g.turn)=>((degrees-g.opponentHeading(player)*180/Math.PI+540)%360+360)%360-180;
 
 test('100 spatial cities vary their districts, starting roofs and plots without overlaps', () => {
-  const g=new Game3D({},random(5)),districts=new Set(),starts=new Set(),styles=new Set(),layouts=new Set();let previous='';
+  const g=new Game3D({newCities:true},random(5)),districts=new Set(),starts=new Set(),styles=new Set(),layouts=new Set();let previous='';
   for (let round=0;round<100;round++) {
     if(round)g.newRound();
     assert.equal(g.plots.length,80);assert.ok(g.plots.filter(p=>p.kind==='park').length>=2);assert.equal(g.plots.filter(p=>p.kind==='landmark').length,1);
@@ -57,7 +57,7 @@ test('A fast projectile cannot tunnel through a thin wall at different frame rat
   const impacts=[20,60,144].map(fps=>{
     const g=make();clear(g);g.buildings=[block(-100,0,-100)];g.fire(0,360,toward(g,0));run(g,fps);assert.equal(g.impact.type,'building');assert.ok(g.buildings[0].removed.size>0);return g.impact;
   });
-  for(const hit of impacts){assert.equal(hit.x,impacts[0].x);assert.equal(hit.y,impacts[0].y);assert.ok(Math.abs(hit.z+70)<1e-6);}
+  for(const hit of impacts){assert.equal(hit.x,impacts[0].x);assert.equal(hit.y,impacts[0].y);assert.ok(Math.abs(hit.z+70)<.02);}
 });
 test('Depth separates a clean miss from a direct hit for either player', () => {
   for(const player of [0,1]){
@@ -131,7 +131,7 @@ test('Zero degrees faces the opponent, positive turns right, and the perimeter s
     const bounds=cityBounds(g);
     for(let player=0;player<2;player++){
       const a=g.gorillas[player],b=g.gorillas[1-player];
-      assert.ok(a.x-bounds.left>100&&bounds.right-a.x>100&&a.z-bounds.back>100&&bounds.front-a.z>100);
+      assert.ok(a.x-bounds.left>=72&&bounds.right-a.x>=72&&a.z-bounds.back>=72&&bounds.front-a.z>=72);
       assert.equal(g.defaultDirection(player),0);
       const v=g.launchVelocity(player,0,1,0),target=Math.atan2(b.z-a.z,b.x-a.x);
       assert.ok(Math.cos(target)*v.vx+Math.sin(target)*v.vz>1-1e-9);

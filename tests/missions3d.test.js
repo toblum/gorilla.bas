@@ -2,7 +2,7 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const Missions3D = require('../missions3d.js'), { Game3D } = require('../engine3d.js');
 const run = g => { for (let i = 0; i < 9000 && ['flying', 'impact', 'jumping'].includes(g.phase); i++) g.update(1 / 20); return g; };
 // One stored solution per mission. A last throw is repeated until the task is decided.
-const SOLUTIONS = { first: [[45, 64, -2, 'normal']], roof: [[25, 65, -2, 'normal']], moon: [[55, 24, 22, 'normal']], bounce: [[60, 69, 8, 'bouncer']], tower: [[64, 75, -5, 'normal']], topple: [[50, 71, -3, 'heavy']], fall: [[20, 70, 1, 'heavy']], storm: [[45, 64, -9, 'normal']], jump: [{ jump: 23 }, [45, 70, 1, 'normal']], double: [[65, 83, 7, 'heavy']], pair: [[55, 69, -4, 'normal']], master: [[48, 66, 5, 'normal']] };
+const SOLUTIONS = { first: [[55, 76, -6, 'normal']], roof: [[25, 77, 4, 'normal']], moon: [[55, 26, -21, 'normal']], bounce: [[60, 69, 8, 'bouncer']], tower: [[64, 69, 9, 'normal']], topple: [[50, 71, -3, 'heavy']], fall: [[20, 79, -1, 'heavy']], storm: [[45, 62, -5, 'normal']], jump: [{ jump: 18 }, [55, 69, 2, 'normal']], double: [[45, 24, 2, 'heavy']], pair: [[55, 71, 13, 'normal']], master: [[48, 63, 1, 'normal']] };
 const play = (g, m, turns) => { let r = Missions3D.track(g, m); for (let i = 0; r.status === 'open' && i < 12; i++) { const t = turns[Math.min(i, turns.length - 1)]; if (!(t.jump === undefined ? g.fire(...t) : g.jump(t.jump))) break; run(g); r = Missions3D.track(g, m); } return r; };
 
 test('Twelve missions are complete and in a fixed order', () => {
@@ -30,9 +30,9 @@ test('The opponent never throws, and the last throw ends the mission', () => {
 test('A hit in the wrong way, an own goal and a jump are told apart', () => {
   const g = Missions3D.create('topple'), s = g.solve(0, 55); assert.equal(play(g, 'topple', [[55, Math.round(s.power), Math.round(s.direction), 'normal']]).status, 'failed'); assert.match(Missions3D.track(g).text, /nicht wie verlangt/);
   const own = Missions3D.create('first'); own.fire(45, 1); run(own); const r = Missions3D.track(own); assert.deepEqual([r.status, r.text], ['failed', 'Selbst getroffen.']);
-  const hop = Missions3D.create('jump'); hop.jump(23); run(hop); const j = Missions3D.track(hop); assert.deepEqual([j.status, j.throws, hop.turn], ['open', 0, 0], 'a jump costs no throw');
+  const hop = Missions3D.create('jump'); hop.jump(18); run(hop); const j = Missions3D.track(hop); assert.deepEqual([j.status, j.throws, hop.turn], ['open', 0, 0], 'a jump costs no throw');
 });
 test('A mission survives a reload in the middle', () => {
-  const m = Missions3D.list.find(o => o.id === 'jump'), g = Missions3D.create(m.id); g.jump(23); run(g); Missions3D.track(g, m); const copy = new Game3D({}, () => .3); assert.ok(copy.restore(JSON.parse(JSON.stringify(g.snapshot()))));
+  const m = Missions3D.list.find(o => o.id === 'jump'), g = Missions3D.create(m.id); g.jump(18); run(g); Missions3D.track(g, m); const copy = new Game3D({}, () => .3); assert.ok(copy.restore(JSON.parse(JSON.stringify(g.snapshot()))));
   assert.deepEqual(copy.mission, g.mission); assert.equal(play(copy, m, SOLUTIONS.jump.slice(1)).status, 'done'); assert.equal(Missions3D.track(new Game3D({}, () => .3), m), null);
 });

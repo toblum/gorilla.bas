@@ -54,6 +54,29 @@ Jeder Push auf `main` löst über die vorhandene GitHub-App einen Build in Cooli
 
 Der Build benötigt Node.js 22 oder neuer und kopiert nur die einundzwanzig Spieldateien. Die Version aus `package.json` und die kurze Commit-ID erscheinen im Footer; `/version.json` enthält beide Werte maschinenlesbar. Dafür muss in Coolify unter **Advanced → Source commit availability** die Option **Available during build** gesetzt sein. Lokal lässt sich die Ausgabe mit `npm run build` erzeugen. Ohne Build bleibt der direkte Dateistart möglich.
 
+## Neu in Version 2.0: Eine Stadt. Ein Tag. Ein Duell.
+
+Dieser Abschnitt beschreibt den 3D-Modus und geht älteren Abschnitten vor. 2D und Classic spielen sich unverändert.
+
+- **Eine Stadt:** Ein Match bleibt in derselben Stadt, und alle Schäden bleiben. Alte Krater, Ruinen und Schneisen werden Deckung oder Schussbahn. Nur wenn kein gutes Dach mehr übrig ist, ziehen beide um.
+- **Ein Tag:** Jede Runde spielt später, die Entscheidung fällt in der Nacht. Die Uhrzeit steht neben der Runde. **Weiter** überspringt den Zeitraffer.
+- **Dachwahl:** Vor jeder neuen Runde sucht sich jeder eines von bis zu drei Dächern aus, der Verlierer zuerst. Das geht mit den Pfeilen, den Tasten 1 bis 3 oder einem Klick auf das Dach.
+- **Duell per Link:** Im Menü ein Duell beginnen, werfen, **Link kopieren** und verschicken. Das Gegenüber sieht den Wurf, antwortet und schickt einen Link zurück. Das ganze Match steckt hinter dem `#` der Adresse, das der Browser nicht an den Server überträgt. Beide brauchen dieselbe Spielversion. Beschädigte Links werden abgewiesen.
+- **Kino:** Treffer und hauchdünne Fehlwürfe laufen kurz in Zeitlupe, **Weiter** überspringt sie. Bei reduzierter Bewegung entfallen Zeitlupe, Zeitraffer und Film.
+- **Der Tag in 15 Sekunden:** Nach dem Match zeigt ein Film alle Würfe und Einstürze. **Bild speichern** legt das Schlussbild als PNG auf dem eigenen Gerät ab.
+- **Neue Stadt je Runde** im Menü bringt den alten Ablauf zurück.
+
+Dazu kommen Stechen und klarere Ratschläge:
+
+- **Stechen:** Trifft auch die letzte Banane, stehen beide wieder auf und werfen noch je einmal mit der normalen Banane bei gleichem Wind. Ein Treffer schlägt jeden Fehlwurf, sonst gewinnt der nähere Einschlag. Nur bei Gleichstand geht es weiter, höchstens dreimal; dann bleibt es unentschieden, und die nächste Runde zählt doppelt.
+- **Tipps für den Einstieg:** In den ersten beiden 3D-Runden dieses Browsers stehen Grad und Stärke zur Korrektur immer im Bedienfeld, danach nur mit **Zielhilfe**. Sie umfasst den Pfeil beim Einstellen, die Tipps und die Warnung vor kippenden Häusern.
+- **Hindernisse:** Trifft ein Wurf ein Haus oder Vordach, steht immer dabei, was hilft: steiler, flacher, abreißen oder Flummi. Das gilt auch ohne Zielhilfe.
+- **Vordach über dem Ziel** hat eine eigene Meldung. Solche Würfe zählen nicht als „Knappster Fehlwurf“.
+- **Kisten:** Das **?** nennt ihren Inhalt. Ein Einschlag dicht daneben oder ein Sprung auf das Dach holt sie.
+- **Sonderbananen** erklären ihre Wirkung beim Auswählen in einem Satz.
+- **Ergebniskarte:** Sie passt in jedes Fenster. Die Statistik lässt sich darin scrollen, **Nächste Runde** bleibt sichtbar.
+- **Handy:** Alle Tasten sind mindestens 40 × 32 Pixel groß, − und + liegen unter der Zahl.
+
 ## Neu in Version 1.10: Aufträge und eine einzige Meldung
 
 Dieser Abschnitt beschreibt den 3D-Modus und geht älteren Abschnitten vor. 2D und Classic spielen sich unverändert.

@@ -109,6 +109,39 @@ test('The last miss is drawn as a sight: up is too far, right is right, blocked 
   assert.ok(far.y < 0 && !far.x && short.y > 0 && right.x > 0 && !right.y); assert.equal(wide.x, 1, 'stays inside'); assert.ok(right.x > at(0, 10).x && at(0, 10).x > .2, 'small misses can be told apart');
   assert.deepEqual(at(0, 0), { x: 0, y: 0 }); assert.equal(at(-300, 0, { impact: { type: 'building' }, obstacle: { kind: 'other' } }), null); assert.equal(at(5, 5, { stale: true }), null); assert.equal(report.sightDot(undefined), null);
 });
+test('A roof over the target is no short throw and no close call, and every obstacle comes with a way out', () => {
+  // TEST8: 40/+1/72 ends on the roof above the target, 32 m short on the map and 80 m too high.
+  const entry = { along: -32, across: 4, miss: 32, angle: 40, type: 'normal', portal: 'target', need: 'lower', obstacle: { kind: 'target', building: 3 }, impact: { type: 'building', y: 207 } };
+  assert.equal(report.shortMiss(entry), 'Vordach über dem Ziel getroffen'); assert.ok(!/kurz/.test(report.missNote(entry))); assert.ok(Number.isNaN(report.missDistance(entry))); assert.equal(report.sightDot(entry), null); assert.equal(report.worthReplay([], { ...entry, miss: 4 }), false); assert.equal(report.closeCall({ ...entry, miss: 4 }), '');
+  assert.match(report.correctionText(entry, 560, { plain: true }), /flacher werfen oder Flummi/); assert.match(report.correctionText({ ...entry, need: 'higher' }, 560, { plain: true }), /steiler/);
+  const own = { ...entry, portal: 'own', need: 'lower', along: -500, obstacle: { kind: 'own' } }, tower = { ...entry, portal: null, along: -200, obstacle: { kind: 'other' } };
+  assert.match(report.correctionText(own, 560, { plain: true }), /flacher/); assert.match(report.correctionText(tower, 560, { plain: true }), /steiler oder abreißen/);
+  assert.equal(report.correctionText({ ...entry, portal: null, obstacle: null, impact: { type: 'ground' } }, 560, { plain: true }), '', 'degrees belong to the aid');
+});
+test('Sudden death, crates and bananas explain themselves in a few words', () => {
+  const shootout = { round: 1, first: 1, throws: [{ player: 1, hit: false, miss: 8.24 }, { player: 0, hit: false, miss: 23.4 }] };
+  assert.equal(report.shootoutText(shootout, ['A', 'B']), 'B: 8,2 m daneben · A: 23 m daneben'); assert.equal(report.shootoutText({ throws: [{ player: 0, hit: true, miss: 0 }] }, ['A', 'B']), 'A: Treffer'); assert.equal(report.shootoutText(null, []), '');
+  assert.equal(report.eventNote({ type: 'shootout' }).grand, true); assert.match(report.finisherText({ reason: 'shootout' }, 'B'), /Stechen/);
+  assert.match(report.crateText([{ type: 'crate', alive: true, contents: 'split' }, { type: 'crate', alive: true, contents: 'split' }, { type: 'crate', alive: false, contents: 'heavy' }, { type: 'crane' }]), /^2× Split\./); assert.equal(report.crateText([{ type: 'crate', alive: true }]), ''); assert.equal(report.crateText(), '');
+  for (const type of ['heavy', 'split', 'bouncer']) assert.ok(report.BANANA_INFO[type].length <= 75);
+});
+test('A duel by link accepts only well-formed data and harmless names', () => {
+  const data = 'A1_-'.repeat(20), url = report.duelUrl('https://example.org/spiel/?a=1#alt', data);
+  assert.equal(url, `https://example.org/spiel/?a=1#duell=${data}`); assert.equal(report.readDuel(url), data); assert.equal(report.readDuel(`#duell=${data}`), data); assert.equal(report.readDuel(` ${data} `), data);
+  for (const bad of ['', null, undefined, 42, '#duell=', '#duell=<img src=x>', `#duell=${data}%22`, `#duell=${data}&x=1`, `#andere=${data}`, `#duell=${'A'.repeat(6001)}`, 'x'.repeat(9000), 'https://example.org/', 'javascript:alert(1)']) assert.equal(report.readDuel(bad), null, String(bad).slice(0, 30));
+  assert.equal(report.cleanName('  Anna \n\u202Egro\u0000ß\u200B ', 'X'), 'Anna groß'); assert.equal(report.cleanName('🦍'.repeat(40), 'X'), '🦍'.repeat(18)); for (const empty of ['', ' \u200B ', null, {}, 5]) assert.equal(report.cleanName(empty, 'X'), 'X'); assert.equal(report.cleanName('<b>Bob</b>', 'X'), '<b>Bob</b>', 'shown as text, never as markup');
+  const fair = { names: ['A', 'B'], target: 2, gravity: 9.8, seed: 'K7QF2M', cpu: null }; assert.equal(report.fairDuel(fair), true);
+  for (const change of [{ names: ['A'] }, { names: 'AB' }, { names: ['A', {}] }, { target: 0 }, { target: 1e9 }, { target: 1.5 }, { gravity: NaN }, { gravity: 0 }, { seed: '<x>' }, { seed: {} }, { cpu: 'hard' }]) assert.equal(report.fairDuel({ ...fair, ...change }), false, JSON.stringify(change));
+  assert.equal(report.fairDuel(null), false);
+});
+test('In a duel by link the match waits for the right person', () => {
+  assert.equal(report.duelActor({ phase: 'aiming', turn: 1, homeChooser: null }, 0), 1); assert.equal(report.duelActor({ phase: 'aiming', turn: 1, homeChooser: 0 }, 0), 0, 'the roof first'); assert.equal(report.duelActor({ phase: 'aiming', turn: 0, homeChooser: 1 }, 0), 0);
+  assert.equal(report.duelActor({ phase: 'roundOver', winner: 0 }, 0), 1, 'the loser goes on'); assert.equal(report.duelActor({ phase: 'roundOver', winner: 1 }, 0), 0); assert.equal(report.duelActor({ phase: 'roundOver', winner: null }, 1), 1); assert.equal(report.duelActor({ phase: 'matchOver', winner: 0 }, 0), null); assert.equal(report.duelActor({ phase: 'flying', turn: 0 }, 0), 0);
+});
+test('The day of a match is told in hours and roofs', () => {
+  assert.equal(report.clock(9.5), '09:30'); assert.equal(report.clock(22.999), '23:00'); assert.equal(report.clock(26), '02:00'); assert.equal(report.clock(23.9999), '00:00');
+  assert.equal(report.homeText({ distance: 611.6, height: 96.2, band: [45, 70] }), '612 m zum Gegner · 96 m hoch · freie Bahn 45–70°'); assert.equal(report.homeText({ distance: 500, y: 80 }), '500 m zum Gegner · 80 m hoch');
+});
 test('Slow motion is kept for hits, falling houses and very close calls', () => {
   const plain = [{ type: 'throw' }, { type: 'explosion' }], miss = { along: 46, across: 0, miss: 46, impact: { type: 'ground' } };
   assert.equal(report.worthReplay(plain, miss), false); assert.equal(report.worthReplay(plain, { ...miss, miss: 15 }), true); assert.equal(report.worthReplay(plain, { ...miss, impact: { type: 'gorilla' } }), true);

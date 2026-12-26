@@ -47,11 +47,15 @@ function renderer(window=load(),{width=1000,height=600,elements={}}={}){
  const hud={style:{},getContext:()=>ctx},city=new window.GorillaCity3D(canvas,hud);
  return {city,log,handlers,text,canvas,ctx};
 }
-// Repeatable cities in a requested district.
+// Repeatable cities in a requested district. Building one takes its time, so each is built once per test file and then restored.
+const cities=new Map();
 function game(district,seed=5,options={}){
- let s=seed;const random=()=>((s=(Math.imul(s,1664525)+1013904223)>>>0)/4294967296),g=new engine.Game3D(options,random);
+ const key=JSON.stringify([district,seed,options]);let s=seed;const random=()=>((s=(Math.imul(s,1664525)+1013904223)>>>0)/4294967296),known=cities.get(key);
+ if(known){const proto=engine.Game3D.prototype,build=proto.newRound;let g;proto.newRound=()=>{};try{g=new engine.Game3D({...options,seed:'LAB'},()=>.5);}finally{proto.newRound=build;}if(g.restore(structuredClone(known.state))){s=known.s;g.random=random;g.weather='clear';return g;}}
+ const g=new engine.Game3D({...options,newCities:true},random);
  for(let i=0;district&&g.district.id!==district&&i<200;i++)g.newRound();
- g.weather='clear';return g;
+ g.options.newCities=options.newCities===true;g.weather='clear'; // From here on the match stays in its city.
+ cities.set(key,{state:structuredClone(g.snapshot()),s});return g;
 }
 const AIM={angle:45,power:80,direction:0};
 module.exports={load,renderer,game,engine,view,gorilla,AIM,PAGE};

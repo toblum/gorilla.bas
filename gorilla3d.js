@@ -8,9 +8,10 @@
   const bell = (v,w) => Math.exp(-v*v/(w*w));
   const hash = n => { const h=Math.sin(n*127.1+37.7)*43758.5453; return h-Math.floor(h); };
   // Coat, shaded coat, silver saddle, leather, lit leather, lips and nails.
+  // Natural coats; the player's colour is worn: kerchief, headband and cuffs (cloth, its shaded folds and the hem).
   const coats=[
-    {fur:'#e8743c',deep:'#8a3f22',silver:'#e8bd97',skin:'#5e4038',light:'#a3745f',dark:'#2b1d1b'},
-    {fur:'#a9d6b1',deep:'#4f7a66',silver:'#f0f6e8',skin:'#42524c',light:'#7d9589',dark:'#1d2726'}
+    {fur:'#7a5842',deep:'#432e25',silver:'#a3968a',skin:'#4a3631',light:'#8d6a5b',dark:'#1f1514',cloth:'#ff7226',fold:'#bd4412',hem:'#ffc27a'},
+    {fur:'#666c75',deep:'#33373e',silver:'#b9bec3',skin:'#363539',light:'#77747a',dark:'#17171a',cloth:'#3fd98a',fold:'#1b8a5c',hem:'#d8ffe0'}
   ].map(c=>Object.fromEntries(Object.entries(c).map(([k,v])=>[k,rgb(v)])));
 
   /* ---- One body from one distance field ----
@@ -94,7 +95,9 @@
     }
     // First skin met from the front, for lines drawn on the face.
     const front=(x,y)=>{const set=list.filter(({box:b})=>x>b[0][0]&&x<b[0][1]&&y>b[1][0]&&y<b[1][1]);let z=7.5;for(let i=0;i<24;i++){const d=field(set,x,y,z);z-=Math.max(.02,Math.min(.8,d*.8));if(d<.03)break;}return z;};
-    const out={points:[],normals:[],shade:[],faces:[],weights:[],front};
+    // Where a ray towards a point inside the body meets the skin; the cloth is laid on there. Some bones can be left out.
+    const cast=(o,d,far,skip=[])=>{const set=list.filter(q=>!skip.includes(q.bone));let t=far;for(let i=0;i<40;i++){const v=field(set,o[0]+d[0]*t,o[1]+d[1]*t,o[2]+d[2]*t);t-=Math.max(.02,Math.min(.8,v*.8));if(v<.03||t<.3)break;}return t;};
+    const out={points:[],normals:[],shade:[],faces:[],weights:[],front,cast};
     const share=new Float64Array(10);for(const p of points){
       const set=near(p[0],p[1]),e=.12,f=(x,y,z)=>field(set,p[0]+x*e,p[1]+y*e,p[2]+z*e),A=f(1,-1,-1),B=f(-1,-1,1),C=f(-1,1,-1),D=f(1,1,1),g=[A-B-C+D,-A-B+C+D,-A+B-C+D].map(v=>v/(4*e)),l=Math.hypot(...g)||1;const d=field(set,...p)/l;if(Math.abs(d)<.8)for(let i=0;i<3;i++)p[i]-=g[i]/l*d;
       // Soles are flat and stand exactly on the ground.
@@ -160,6 +163,28 @@
     oval(0,-.35,1.62,1.12,.17,[.17,.05,.05]);oval(0,-.95,.95,.42,.24,[.72,.30,.27]);
     for(const [y,w,h] of [[.42,1.12,.17],[-1.12,.62,.10]])for(let i=0;i<4;i++){const a=(i/2-1)*w,b=((i+1)/2-1)*w,q=[spot(a,y-h,.27,[.94,.90,.78]),spot(b,y-h,.27,[.94,.90,.78]),spot(b,y+h,.27,[.94,.90,.78]),spot(a,y+h,.27,[.94,.90,.78])];add.face(q[0],q[1],q[2]);add.face(q[0],q[2],q[3]);}
   }
+  /* What tells the players apart: a kerchief round the neck with its point down the back, a headband with two loose
+     ends and a cuff on each forearm. Everything lies on the skin and moves with trunk, head and arms. */
+  const NECK=[0,16.6,-1.1],hemOf=a=>{const back=Math.abs(Math.PI-a);return .98+1.32*Math.max(0,1-back/1.05)+.52*Math.max(0,1-a/.85);};
+  function covered([x,y,z]){
+    const d=[x-NECK[0],y-NECK[1],z-NECK[2]],l=Math.hypot(...d),up=Math.acos(d[1]/l);return Math.abs(x)<7.6&&up>.55&&up<hemOf(Math.abs(Math.atan2(d[0],d[2])))-.05&&y<22.4||y>25.4&&y<28&&Math.hypot(x,z+1)<5.4;
+  }
+  function clothes(add,cast) {
+    const sheet=(rows,cols,at,closed)=>{const net=Array.from({length:rows+1},(_,j)=>Array.from({length:cols+(closed?0:1)},(_,i)=>at(i/cols,j/rows)));
+      const n=(j,i)=>{const w=net[0].length,L=net[j][closed?(i+w-1)%w:Math.max(0,i-1)].p,R=net[j][closed?(i+1)%w:Math.min(w-1,i+1)].p,U=net[Math.max(0,j-1)][i].p,D=net[Math.min(rows,j+1)][i].p,a=R.map((v,k)=>v-L[k]),b=D.map((v,k)=>v-U[k]),c=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],o=net[j][i].out,s=(c[0]*o[0]+c[1]*o[1]+c[2]*o[2]<0?-1:1)/(Math.hypot(...c)||1);return c.map(v=>v*s);};
+      const id=net.map((row,j)=>row.map((q,i)=>add.point(q.p,n(j,i),[[q.bone,1]],c=>mix(mix(coats[c].cloth,coats[c].fold,q.fold),coats[c].hem,q.hem||0),0,q.shade??1,q.local||false)));
+      for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){const k=closed?(i+1)%cols:i+1,[a,b,c,d]=[id[j][i],id[j][k],id[j+1][k],id[j+1][i]];add.face(a,b,c);add.face(a,c,d);}};
+    sheet(9,44,(u,v)=>{
+      const a=u*2*Math.PI-Math.PI,far=Math.abs(a),end=hemOf(far),up=.62+(end-.62)*v,d=[Math.sin(up)*Math.sin(a),Math.cos(up),Math.sin(up)*Math.cos(a)],crease=Math.sin(a*7+Math.sin(a*3)*1.2),t=cast(NECK,d,14,[2,3,4,5,6])+.62+.16*crease*(.35+.65*v)+(v<.08?.35:0);
+      return {p:NECK.map((n,k)=>n+d[k]*t),out:d,bone:1,fold:clamp(.30-.34*crease+(v<.12?.35:0)),hem:v>.93?1:0,shade:.92};
+    },true);
+    // The knot under the chin.
+    const knot=cast([0,18.6,-1],[0,0,1],12,[2])+.75;for(const s of [-1,1])sheet(3,6,(u,v)=>{const a=u*Math.PI*2,r=.75*Math.sin(Math.PI*(.12+.76*v)),d=[Math.cos(a)*.4,Math.sin(a),.6+Math.abs(Math.cos(a))*.4];return {p:[s*(.1+v*1.9),18.6-v*.5+Math.sin(a)*r,-1+knot+Math.cos(a)*r*.8],out:d,bone:1,fold:.2+.4*v};},true);
+    const band=(a,y)=>{const d=[Math.sin(a),0,Math.cos(a)],o=[0,y+.75*Math.cos(a)+.35,-1];return o.map((n,k)=>n+d[k]*(cast(o,d,10,[1,3,5])+.34));};
+    sheet(4,30,(u,v)=>{const a=u*2*Math.PI,p=band(a,27.1-v*1.75);return {p:p.map((n,k)=>n+(v>0&&v<1?[Math.sin(a),0,Math.cos(a)][k]*.12:0)),out:[Math.sin(a),0,Math.cos(a)],bone:2,fold:.12+.25*Math.abs(v-.5),hem:v===0||v===1?.85:0};},true);
+    const nape=band(Math.PI,26.2);for(const s of [-1,1])sheet(6,2,(u,v)=>({p:[s*(.35+v*2.3)+(u-.5)*(1+v*1.1),nape[1]-v*5.4,nape[2]-.35-Math.sin(v*2.4)*1.5],out:[0,.2,-1],bone:2,fold:.1+.4*Math.abs(Math.sin(v*5+s)),hem:v===1?1:0}),false);
+    for(const bone of [4,6])sheet(4,12,(u,v)=>{const a=u*2*Math.PI,r=2.62+.16*Math.sin(v*Math.PI);return {p:[Math.sin(a)*r,-3.3-v*2.1,.2+Math.cos(a)*r],out:[Math.sin(a),0,Math.cos(a)],bone,fold:.12+.2*Math.abs(Math.sin(a*3)),hem:v===0||v===1?.85:0,local:true};},true);
+  }
   // Loosely curled fingers and a thumb: bent tapering tubes that grow out of the palm.
   function fingers(add) {
     for(let arm=0;arm<2;arm++){
@@ -196,12 +221,12 @@
     for(const f of skin.faces)add.face(...f);
     // Tufts break up the outline: along forearms, shoulders, crest, flanks and thighs, lying with the coat.
     let last=0;skin.points.forEach((p,i)=>{
-      if(fur[i]<.4||p[1]<1.6)return;const b=main[i],n=skin.normals[i],arm=b===4||b===6,crest=b===2,chance=arm?.72:crest?.45:b===3||b===5?.6:.5;if(hash(i*1.7)>chance)return;last++;
+      if(fur[i]<.4||p[1]<1.6||covered(p))return;const b=main[i],n=skin.normals[i],arm=b===4||b===6,crest=b===2,chance=arm?.72:crest?.45:b===3||b===5?.6:.5;if(hash(i*1.7)>chance)return;last++;
       const down=arm||b===3||b===5?[Math.sign(p[0])*Math.sin(SPREAD),-Math.cos(SPREAD),-.25]:crest?[0,-.55,-.85]:[0,-1,-.12],k=down[0]*n[0]+down[1]*n[1]+down[2]*n[2],lay=down.map((v,j)=>v-n[j]*k),l=Math.hypot(...lay)||1,h=hash(i*3.1),length=(arm?2.2:crest?1.3:1.75)*(.7+.6*h),out=.22+.24*hash(i*5.3),dir=lay.map((v,j)=>v/l*(1-out*.4)+n[j]*out),wide=[dir[1]*n[2]-dir[2]*n[1],dir[2]*n[0]-dir[0]*n[2],dir[0]*n[1]-dir[1]*n[0]],wl=Math.hypot(...wide)||1,w=.26+.14*h,tone=.93+.14*hash(i*7.7);
       const tones=coats.map(c=>paint(c,p,n,b,1).map(v=>Math.min(1,v*tone))),tips=tones.map(c=>c.map(v=>Math.min(1,v*1.07))),root=s=>add.point(p.map((v,j)=>v-n[j]*.12+wide[j]/wl*w*s),n,skin.weights[i],c=>tones[c],1,skin.shade[i],false);
       add.face(root(-1),root(1),add.point(p.map((v,j)=>v+dir[j]*length),n,skin.weights[i],c=>tips[c],1,Math.min(1,skin.shade[i]+.1),false));
     });
-    eyes(add);fingers(add);features(add,skin.front);
+    eyes(add);fingers(add);features(add,skin.front);clothes(add,skin.cast);
     return model={influences:new Float32Array(influences),starts:new Uint32Array(starts),colors,fur:coatOf,ao,corners:new Uint16Array(corners),uv,count:corners.length,skin:skin.faces.length,tufts:last,templates:[null,null],P:new Float32Array(rest.length*3),N:new Float32Array(rest.length*3)};
   }
   // Deterministic gestures do not consume the game's random sequence.
@@ -211,11 +236,12 @@
   }
   // leap: 0…1 on the way to another roof, landed: seconds since touching down, dazed: seeing stars.
   const RUN=.22;
-  function pose(time=0, celebration=0, throwAge=-1, reduced=false, fallAge=-1, {leap=-1,landed=-1,dazed=false}={}) {
+  function pose(time=0, celebration=0, throwAge=-1, reduced=false, fallAge=-1, {leap=-1,landed=-1,dazed=false,fright=0}={}) {
     const t=reduced?0:time/1000,motion=reduced?0:1;
     // Losing the roof: arms shoot up and paddle, legs kick, the body tips back a little.
     const fall=fallAge>=0?(reduced?1:smooth(fallAge/.22)):0,paddle=Math.sin(t*19)*fall*motion;
-    const c=clamp(celebration)*(1-fall);
+    // Seeing the banana come: leaning back, arms half up, eyes and mouth wide open.
+    const c=clamp(celebration)*(1-fall),scare=clamp(fright)*(1-fall)*(1-c),shiver=scare*Math.sin(t*31)*.03*motion;
     const release=!reduced&&throwAge>=0 ? (1-smooth(throwAge/.72))*(1-fall) : 0;
     const jump=leap>=0?1:0,air=jump*smooth((leap-RUN)/.12),run=jump*(1-air)*smooth(leap/.05),reach=air*smooth((leap-.72)/.2);
     // Knees give way before the take-off and once more on the new roof.
@@ -227,15 +253,15 @@
     const sway=(Math.sin(t*2)*.035*idle+Math.sin(t*3.6)*.055*c)*motion;
     const stagger=woozy*motion,knee=1-.34*squat-.14*woozy,stride=Math.sin(leap*88);
     const bones=[[-1,[Math.sin(t*1.3)*1.1*stagger,hop,0],0,Math.sin(t*1.3)*.03*stagger],
-      [0,[Math.sin(t*2)*.45*idle,breath-4.3*squat-1.9*woozy,0],.018*Math.sin(t*1.4)*idle-.2*fall+.42*run+air*(.62-.95*reach)+.46*squat+woozy*(.17+.07*Math.sin(t*1.7)*motion),sway+paddle*.06+Math.sin(t*1.3+.6)*.11*stagger],
+      [0,[Math.sin(t*2)*.45*idle,breath-4.3*squat-1.9*woozy,0],.018*Math.sin(t*1.4)*idle-.2*fall-.16*scare+.42*run+air*(.62-.95*reach)+.46*squat+woozy*(.17+.07*Math.sin(t*1.7)*motion),sway+shiver+paddle*.06+Math.sin(t*1.3+.6)*.11*stagger],
       [1,[0,24,-.1],-.035+breath*.06+look*.12-.22*fall-.35*air*(1-reach)-.2*squat+woozy*(.20+.10*Math.sin(t*2.6)*motion),look*.12+woozy*(.20+.16*Math.sin(t*1.9)*motion)]];
     for(let arm=0;arm<2;arm++){
       const side=arm===0?-1:1;
       const cheer=c*(1.95+.3*Math.sin(t*4.5+side*.7)*motion);
       const follow=arm===1?release:0,gesture=arm===0?scratch:0;
       const dizzy=arm===0?woozy:0,swing=run*stride*side*1.1;
-      bones.push([1,[side*8,19,-.5],swing-air*(2.75-1.25*reach)-squat*1.05-dizzy*2.35-.08-follow*2.65-gesture*1.1+.055*Math.sin(t*2+side)*idle+side*paddle*.5,side*(.12+cheer+gesture*.2+fall*2.05+air*.28+squat*.35+dizzy*.12+woozy*.05)]);
-      bones.push([3+arm*2,[0,-6.1,0],-.14-c*.5-follow*.35-gesture*1.7-fall*(.35+.25*Math.sin(t*19+side)*motion)-run*.7-air*.25-dizzy*1.15-squat*.5,0]);
+      bones.push([1,[side*8,19,-.5],swing-air*(2.75-1.25*reach)-squat*1.05-dizzy*2.35-.08-follow*2.65-gesture*1.1+.055*Math.sin(t*2+side)*idle+side*paddle*.5,side*(.12+cheer+scare*.95+gesture*.2+fall*2.05+air*.28+squat*.35+dizzy*.12+woozy*.05)]);
+      bones.push([3+arm*2,[0,-6.1,0],-.14-c*.5-scare*1.25-follow*.35-gesture*1.7-fall*(.35+.25*Math.sin(t*19+side)*motion)-run*.7-air*.25-dizzy*1.15-squat*.5,0]);
     }
     for(const side of [-1,1]){
       const step=Math.max(0,Math.sin(t*5+side*Math.PI/2))*c*motion;
@@ -243,9 +269,9 @@
       bones.push([0,[side*(4.6+.9*squat+.5*woozy),6*knee+step*1.2+(jump?lift:Math.sin(pitch)*4.7),-.6],pitch,0,knee]);
     }
     const blink=(pulse(t,2.4,.24,4.7)+pulse(t,2.77,.18,9.4))*motion;
-    bones.push([2,[0,1.1,4.1],0,0,(1-blink*.96)*(1-woozy*(.42+.18*Math.sin(t*2.3)*motion))*(1-.38*release-.25*c*motion+.28*fall+.12*air)]);
+    bones.push([2,[0,1.1,4.1],0,0,(1-blink*.96)*(1-woozy*(.42+.18*Math.sin(t*2.3)*motion))*(1-.38*release-.25*c*motion+.28*fall+.12*air+.32*scare)]);
     // Faces: teeth bared in the throw, a shout of joy after a hit, fright in the fall; at rest the mouth is shut.
-    const open=clamp(release*.95+c*(.62+.26*Math.sin(t*6)*motion)+fall+air*.45+woozy*.22),brow=.42*fall+.22*c+.2*air-.34*release-.12*woozy+.16*look;
+    const open=clamp(release*.95+c*(.62+.26*Math.sin(t*6)*motion)+fall+scare*.9+air*.45+woozy*.22),brow=.42*fall+.5*scare+.22*c+.2*air-.34*release-.12*woozy+.16*look;
     bones.push([2,[0,-3,MOUTH],0,0,.04+.96*open],[2,[0,brow,0],0,0]);
     return bones;
   }
@@ -272,7 +298,7 @@
   function skinned(g,player,time,celebration,reduced,throwAge) {
     // Soles that would sink into the roof while running, landing or dancing are pressed flat.
     const floor=g.fall||g.leap&&g.leap.age/(g.leap.duration||1)>RUN?-Infinity:0,m=build(),{influences:q,starts,P,N}=m,co=Math.sin(g.heading??player*Math.PI),si=Math.cos(g.heading??player*Math.PI);
-    const bones=transforms(pose(time+player*1370,celebration,throwAge,reduced,g.fall?Math.max(0,g.fall.age||0):-1,{leap:g.leap?Math.max(0,Math.min(1,g.leap.age/(g.leap.duration||1))):-1,landed:g.landed??-1,dazed:Boolean(g.dazed)}));
+    const bones=transforms(pose(time+player*1370,celebration,throwAge,reduced,g.fall?Math.max(0,g.fall.age||0):-1,{leap:g.leap?Math.max(0,Math.min(1,g.leap.age/(g.leap.duration||1))):-1,landed:g.landed??-1,dazed:Boolean(g.dazed),fright:g.fright||0}));
     for(let v=0,o=0;v<starts.length-1;v++,o+=3){
       let x=0,y=0,z=0,nx=0,ny=0,nz=0;
       for(let i=starts[v]*8,end=starts[v+1]*8;i<end;i+=8){

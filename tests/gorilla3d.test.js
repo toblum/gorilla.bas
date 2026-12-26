@@ -4,7 +4,7 @@ function mesh(g={x:0,y:0,z:0,heading:Math.PI/2,alive:true},player=0,time=0,cheer
  const m={data:[]};model.append(m,g,player,time,cheer,reduced,age);return m.data;
 }
 test('Rounded rig has finite, smooth unit normals, bounded geometry and grounded feet',()=>{
- const a=mesh();assert.ok(a.length/9<26000);
+ const a=mesh();assert.ok(a.length/9<28000,`${a.length/9} vertices`); // 24300 of fur and skin, the rest are kerchief, headband and cuffs
  let minY=Infinity,maxY=-Infinity,maxX=0,oblique=0;
  for(let i=0;i<a.length;i+=9){
   assert.ok(a.slice(i,i+9).every(Number.isFinite));
@@ -105,4 +105,9 @@ test('One closed skin with coat data; the quick path for the city equals the pla
  const m={data:[],coat:[]};model.append(m,{x:0,y:0,z:0,heading:Math.PI/2,alive:true},1,0,0,true);const edges=new Map(),key=i=>`${m.data[i*9].toFixed(4)},${m.data[i*9+1].toFixed(4)},${m.data[i*9+2].toFixed(4)}`;
  for(let t=0;t<model.skinCorners();t+=3)for(let k=0;k<3;k++){const a=key(t+k),b=key(t+(k+1)%3);if(a===b)continue;const e=a<b?a+'|'+b:b+'|'+a;edges.set(e,(edges.get(e)||0)+1);}
  const open=[...edges.values()].filter(v=>v%2).length;assert.ok(open/edges.size<.004,`${open} of ${edges.size} edges are open`);
+});
+test('Fur keeps to natural dark tones, the clothes carry the colour of the player; a fright changes the pose only for the one who sees it coming',()=>{
+ const game=new Game3D({},()=>.5),tone=(p,pick)=>{const a=mesh(game.gorillas[p],p),list=[];for(let i=0;i<a.length;i+=9){const c=a.slice(i+6,i+9),max=Math.max(...c),min=Math.min(...c);if(pick(max,max?(max-min)/max:0))list.push(c);}return [list.length/(a.length/9),list];};
+ for(const p of [0,1]){const [bright,list]=tone(p,(max,sat)=>max>.55&&sat>.6);assert.ok(bright>.02&&bright<.3,`player ${p}: ${bright}`);const mean=[0,1,2].map(k=>list.reduce((n,c)=>n+c[k],0)/list.length);assert.ok(p?mean[1]>mean[0]*1.5:mean[0]>mean[2]*2,JSON.stringify(mean));}
+ const calm=mesh(game.gorillas[1],1),scared=mesh({...game.gorillas[1],fright:1},1);assert.equal(scared.length,calm.length);assert.ok(calm.some((v,i)=>i%9<3&&Math.abs(v-scared[i])>2));assert.ok(scared.every(Number.isFinite));
 });

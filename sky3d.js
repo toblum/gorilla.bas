@@ -247,7 +247,7 @@
       const day=1-light.night,cloudy=light.weather.grey;
       const glow=light.sun.y>0?[1.0,.80,.52].map(v=>v*(.55+.45*light.sunlight)*(1-cloudy*.85)):[.10,.12,.18].map(v=>v*light.moonlight*(1-cloudy));
       const lit=light.ambient.map((v,i)=>v*.86+light.direct[i]*.66+light.fog[i]*.10);
-      return {glow,cloudLight:clampBytes(lit.map((v,i)=>v*(1-cloudy*.20)+(day*.03))),cloudShade:clampBytes(lit.map((v,i)=>v*(.70-cloudy*.16)*[.95,.98,1.06][i]))};
+      return {glow,cloudLight:clampBytes(lit.map((v,i)=>v*(1-cloudy*.20)+(day*.03))),cloudShade:clampBytes(lit.map((v,i)=>v*(.70-cloudy*.16)*[.95,.98,1.06][i]+[.085,.050,.022][i]*light.artificial*light.night))};
     }
     common(program,view) {
       const gl=this.gl,u=program.uniforms,l=view.light,p=view.palette;
@@ -284,7 +284,7 @@
       gl.uniform3fv(u.uFall,[wind*4,-330,windZ*4]);gl.uniform3fv(u.uFocus,view.eye.map((v,i)=>v+view.forward[i]*270));
       gl.uniform3fv(u.uTint,view.light.fog.map(v=>Math.min(1,v*.55+.42)));
       gl.bindBuffer(gl.ARRAY_BUFFER,this.rainBuffer);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,0,0);
-      gl.depthMask(false);gl.drawArrays(gl.LINES,0,this.drops*2);gl.depthMask(true);
+      gl.depthMask(false);gl.drawArrays(gl.LINES,0,Math.floor(this.drops*Math.min(1,amount))*2);gl.depthMask(true);
     }
   }
   const api={Sky,noiseTexture,diceTexture,wallTexture,floorTexture,skyFunction};

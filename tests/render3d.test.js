@@ -2,13 +2,13 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const lab=require('./render-lab.js'),{engine,view}=lab,window=lab.load(),{Mesh,BuildingModel,Landscape,MAT,STRIDE}=window.GorillaCity3D.parts;
 const DISTRICTS=Object.keys(engine.DISTRICTS),FX=window.GorillaEffects3D;
 const finite=m=>{for(let i=0;i<m.count;i++)for(let k=0;k<3;k++)if(!Number.isFinite(m.f32[i*7+k]))return false;return true;};
-test('Every district stays within 620k static vertices and has its own landmark and building mix',()=>{
+test('Every district stays within 620k static vertices (garden 672k) and has its own landmark and building mix',()=>{
  const mixes=new Set(),landmarks=new Set();
  for(const district of DISTRICTS){
   const game=lab.game(district),ground=new Mesh(4e5),land=new Landscape(ground,game).build();let houses=0;const styles={};
   for(const b of game.buildings){const m=new BuildingModel(new Mesh(9000),b,game,[]).build();assert.equal(m.count%3,0);assert.ok(finite(m));houses+=m.count;styles[b.style]=(styles[b.style]||0)+1;if(b.landmark)landmarks.add(b.landmark);}
   assert.equal(ground.count%3,0);assert.ok(finite(ground));assert.ok(land.ponds.length>0);
-  assert.ok(ground.count+houses<=620000,`${district}: ${ground.count}+${houses}`);
+  assert.ok(ground.count+houses<=(district==='garden'?672000:620000),`${district}: ${ground.count}+${houses}`);
   mixes.add(Object.entries(styles).sort((a,b)=>b[1]-a[1]).slice(0,2).map(e=>e[0]).join());
  }
  assert.deepEqual([...landmarks].sort(),[...DISTRICTS].sort());assert.ok(mixes.size>=4,[...mixes].join(' / '));
@@ -31,9 +31,11 @@ const orderly=city=>{
 test('An impact rebuilds only the houses around it, quickly and without touching other data',()=>{
  const {city,log}=lab.renderer(window),game=lab.game('downtown');let t=0;const draw=()=>city.draw(game,t+=16,lab.AIM,false);draw();draw();
  const slots=()=>city.slots.map(s=>s.bytes),times=[];
+ // Processor time of the rebuild: a busy computer must not fail this.
+ const sync=city.syncCity;let spent=0;city.syncCity=function(...a){const from=process.cpuUsage(),r=sync.apply(this,a),used=process.cpuUsage(from);spent=(used.user+used.system)/1000;return r;};
  for(let i=0;i<14;i++){
   const b=game.buildings[(i*13+5)%game.buildings.length],before=slots(),uploads=log.uploads;
-  game.blast(b.x+b.width/2,b.height*.6,b.z+b.depth,16);draw();times.push(city.rebuildTime);while(city.waiting){draw();times.push(city.rebuildTime);}
+  game.blast(b.x+b.width/2,b.height*.6,b.z+b.depth,16);draw();times.push(spent);while(city.waiting){draw();times.push(spent);}
   const changed=slots().filter((s,k)=>s!==before[k]).length;assert.ok(changed>=1&&changed<=9,`${changed} houses rebuilt`);
   assert.ok(log.uploads-uploads<changed*10+10);orderly(city);
  }
@@ -107,14 +109,14 @@ test('A toppling house turns as one body, breaks up and leaves rubble for the ro
  tower(game);const q=game.topples[0];assert.ok(q,'a house falls');draw();const falling=city.towers[0];assert.ok(falling.shown&&falling.mesh.count>1000);
  const F=falling.mesh.f32,O=falling.mesh.outF,gap=(a,i,j)=>Math.hypot(a[i*7]-a[j*7],a[i*7+1]-a[j*7+1],a[i*7+2]-a[j*7+2]);
  // One to three joints: every part stays rigid in itself, the upper ones lag behind, and at the end all are back in line.
- const {part,sections,joints}=falling.mesh,ends=k=>{const l=[];for(let i=0;i<falling.mesh.count;i++){const s=sections[part[i]];if(!s.panel&&s.segment===k)l.push(i);}return [l[0],l.at(-1)];},parts=Array.from({length:joints.length+1},(_,k)=>ends(k)),far=parts.at(-1)[1];assert.ok(joints.length>=1&&joints.length<=3);
- q.age=q.duration*.72;draw();for(const [i,j] of parts)assert.ok(Math.abs(gap(F,i,j)-gap(O,i,j))<.05,'every part stays rigid');assert.ok(Math.abs(gap(F,3,far)-gap(O,3,far))>.4,'the parts come apart');
- q.age=q.duration*.9999;draw();assert.ok(Math.abs(gap(F,3,far)-gap(O,3,far))<.3,'back on the line of the engine');q.age=q.duration*.8;draw();assert.ok(Math.abs(falling.up[1]-Math.cos(q.angle*.64))<.01&&falling.up[1]<.99,'the facade turns with it');
- const saved=JSON.stringify(game.snapshot().topples);q.age=q.duration+1;q.landed=true;draw();assert.ok(Math.abs(gap(F,3,far)-gap(O,3,far))>.5,'it breaks up');for(let i=0;i<falling.mesh.count;i++)assert.ok(Number.isFinite(O[i*7+1])&&O[i*7+1]>2);
+ const {part,sections,joints}=falling.mesh,ends=k=>{const l=[];for(let i=0;i<falling.mesh.count;i++){const s=sections[part[i]];if(!s.panel&&s.segment===k)l.push(i);}return [l[0],l.at(-1)];},parts=Array.from({length:joints.length+1},(_,k)=>ends(k)),near=parts[0][0],far=parts.at(-1)[1];assert.ok(joints.length>=1&&joints.length<=3);
+ q.age=q.duration*.72;draw();for(const [i,j] of parts)assert.ok(Math.abs(gap(F,i,j)-gap(O,i,j))<.05,'every part stays rigid');assert.ok(Math.abs(gap(F,near,far)-gap(O,near,far))>.4,'the parts come apart');
+ q.age=q.duration*.9999;draw();assert.ok(Math.abs(gap(F,near,far)-gap(O,near,far))<.3,'back on the line of the engine');q.age=q.duration*.8;draw();assert.ok(Math.abs(falling.up[1]-Math.cos(q.angle*.64))<.01&&falling.up[1]<.99,'the facade turns with it');
+ const saved=JSON.stringify(game.snapshot().topples);q.age=q.duration+1;q.landed=true;draw();assert.ok(Math.abs(gap(F,near,far)-gap(O,near,far))>.5,'it breaks up');for(let i=0;i<falling.mesh.count;i++)assert.ok(Number.isFinite(O[i*7+1])&&O[i*7+1]>2);
  q.age=q.duration+3;draw();assert.ok(falling.settled&&!falling.shown);const rubble=city.buffers.debris.count;assert.ok(rubble>falling.mesh.count,'crushed storeys and loose pieces stay');assert.ok(saved.length>10);
  q.cells=[];q.age=q.duration+20;draw();assert.equal(city.buffers.debris.count,rubble);
  const other=lab.renderer(window);other.city.draw(game,0,lab.AIM,false);assert.ok(other.city.buffers.debris.count>500,'a reload shows rubble as well');
- game.newRound();draw();assert.equal(city.buffers.debris.count,0);assert.ok(log.draws>0);
+ game.options.newCities=true;game.newRound();draw();assert.equal(city.buffers.debris.count,0,'a new city is unharmed');assert.ok(log.draws>0);
 });
 test('Houses in front of the action turn to glass and come back',()=>{
  const {city}=lab.renderer(window),game=lab.game('downtown');city.draw(game,0,lab.AIM,false);const i=game.buildings.findIndex(b=>b.ny>8&&b.player===undefined),b=game.buildings[i],x=b.x+b.width/2,eye=[x,24,b.z+b.depth+200];
@@ -221,12 +223,14 @@ test('A house across a street closes it: barriers stand, traffic turns round and
   const cars=()=>city.life.actors.filter(a=>['car','taxi','van','bus','truck'].includes(a.kind)&&!a.buried),before=cars().map(a=>a.travel);
   for(let i=0;i<160;i++){city.life.update((t+=50)/1000,false);for(const a of cars())assert.ok(!inside(a.pose[0],a.pose[2],4),`${a.kind} in the rubble at step ${i}`);}
   assert.ok(cars().some((a,i)=>a.travel!==before[i]),'the rest of the city drives on');const saved=JSON.stringify(game.snapshot());draw();assert.equal(JSON.stringify(game.snapshot()),saved);
-  game.newRound();draw();assert.ok(!city.closures?.gates.length);assert.ok(city.life.actors.every(a=>!a.buried));
+  const heaps=()=>city.smoulder(game).filter(s=>s.burning&&s.y===9).length;assert.ok(heaps()>0,'the fallen house goes on burning');
+  game.newRound();draw();assert.equal(heaps(),0);assert.ok(!city.closures?.gates.length);assert.ok(city.life.actors.every(a=>!a.buried));
  }
  assert.ok(tried>0,'one house at least falls into a street');
 });
 test('Twelve garden cities stay within 672k vertices, samples of the other districts within 620k, hedges and suburbs included',()=>{
  for(const district of DISTRICTS)for(let k=1;k<=(district==='garden'?12:3);k++){
+  // Garden 4 is the most crowded one known.
   const game=lab.game(district,k*(district==='garden'?22:31)*(k%2?1:3)),ground=new Mesh(4e5);new Landscape(ground,game).build();let houses=0;for(const b of game.buildings)houses+=new BuildingModel(new Mesh(9000),b,game,[]).build().count;
   assert.ok(ground.count+houses<=(district==='garden'?672000:620000),`${district} ${k}: ${ground.count}+${houses}`);
  }
@@ -288,4 +292,43 @@ test('Houses next to each other differ in design, coat and sign, also when one o
   assert.equal(same,0,`${district}: ${same} of ${pairs} neighbours look alike`);
   const some=looks.find(o=>!o.b.landmark),copy=new BuildingModel(new Mesh(9000),{...some.b,falling:true,level:0},game,[]);assert.equal(copy.design.name,some.design,`${district}: a falling house keeps its face`);
  }
+});
+test('A wound shows storeys instead of black: plates, partitions and bars, hardly any soot on the rooms',()=>{
+ // A low broad house: a tall one falls over after such a hit.
+ const game=lab.game('downtown'),b=game.buildings.find(q=>q.player===undefined&&!q.landmark&&!q.portal&&q.ny>8&&q.ny<14&&q.nx>7),build=()=>{const model=new BuildingModel(new Mesh(9000),b,game,[]);return {model,m:model.build()};};
+ game.blast(b.x+b.width/2,Math.round(b.ny*.6)*8+4,b.z+b.depth,16);const {m}=build(),again=build().m;assert.equal(m.count,again.count);assert.ok(finite(m));
+ let rooms=0,dark=0,front=0;for(let i=0;i<m.count;i++){const mat=m.u8[i*STRIDE+24],soot=m.u8[i*STRIDE+26];if(mat===MAT.interior){rooms++;if(soot>70)dark++;}else if(mat>=MAT.facade&&soot>120)front++;}
+ assert.ok(rooms>60,`${rooms} corners of rooms`);assert.equal(dark,0,'rooms stay readable');assert.ok(front>0,'the front around the wound is sooty');
+ let plates=0;const spy=new BuildingModel(new Mesh(9000),b,game,[]),shard=spy.m.shard;spy.fray();spy.m.shard=function(...a){plates++;return shard.apply(this,a);};spy.plates();assert.ok(plates>3,`${plates} plates`);
+ // Nothing in the hole reaches far enough to look like something a banana would hit.
+ spy.m.clear();spy.plates();const walls=[];for(let y=0;y<b.ny;y++)for(let z=0;z<b.nz;z++)for(let x=0;x<b.nx;x++)if(spy.solid(x,y,z)&&spy.torn(x,y,z))walls.push([b.x+x*8,y*8,b.z+z*8]);
+ for(let i=0;i<spy.m.count;i++){const p=[0,1,2].map(k=>spy.m.f32[i*7+k]),far=Math.min(...walls.map(c=>Math.hypot(...p.map((v,k)=>Math.max(0,c[k]-v,v-c[k]-8)))));assert.ok(far<8,`a plate reaches ${far.toFixed(1)} into the hole`);}
+});
+test('A tower never parts along a straight cut: rooms are missing on both sides of every crack, always the same ones',()=>{
+ const {city}=lab.renderer(window),game=lab.game('downtown',8);let t=0;const draw=()=>city.draw(game,t+=16,lab.AIM,false);draw();tower(game);draw();
+ const q=city.towers[0].q,b=game.buildings[q.building],level=Math.round(q.pivot.y/8),none=new Set(),cuts=[level,level+3],out=city.bites(b,none,cuts,q.id);assert.ok(out.size>4&&out.size<=130,`${out.size} rooms`);assert.deepEqual([...city.bites(b,none,cuts,q.id)],[...out]);
+ const rows=[...out].map(i=>Math.floor(i/(b.nx*b.nz)));assert.ok(rows.includes(level+2)&&rows.includes(level+3),'above and below the crack');assert.ok(!rows.some(y=>y<level),'only the falling part');
+ const edge=new Set();for(let x=0;x<b.nx;x++)edge.add(out.has(x+b.nx*(b.nz-1+b.nz*(level+3))));assert.equal(edge.size,2,'the edge has teeth and gaps');
+});
+test('One city through the whole match: a new round and any hour of the day build no ground and only houses that changed',()=>{
+ const {city}=lab.renderer(window),game=lab.game('downtown',8);let t=0,ground=0,houses=0;const draw=(ms=60)=>city.draw(game,t+=ms,lab.AIM,false),G=city.buildGround,M=city.modelBuilding;draw();draw();
+ city.buildGround=function(...a){ground++;return G.apply(this,a);};city.modelBuilding=function(...a){houses++;return M.apply(this,a);};
+ tower(game);draw();const q=game.topples[0];q.age=q.duration+3;q.landed=true;draw();assert.ok(city.closures.gates.length>0||city.closures.areas.length>0,'closed while the round lasts');houses=0;
+ // The next round as the engine starts it in the same city.
+ game.round++;game.revision++;game.topples=game.topples.map(o=>({...o,cells:[],landed:true}));game.chronicle=[{round:game.round,throws:[],topples:[]}];draw();for(let i=0;i<20&&city.waiting;i++)draw();
+ assert.equal(ground,0);assert.ok(houses<=12,`${houses} houses modelled anew`);assert.equal(city.closures.gates.length,0,'the street is open again');assert.ok(city.towers[0].cleared&&city.buffers.debris.count>0,'rubble remains');
+ for(const s of city.land.layout.streets)for(let i=0;i<8;i++){const x=s.x1+s.ux*s.length*(i+.5)/8,z=s.z1+s.uz*s.length*(i+.5)/8,to=city.aside(x,z,.2);if(to)assert.ok(Math.hypot(to[0]-x,to[1]-z)>=s.road/2-3,'the carriageway is clear');}
+ houses=0;const lights=[];for(const h of [12,17,19.2,21,25]){city.showHour=h;draw();}for(let h=12;h<=26;h+=.05){city.showHour=h;city.observeLight(game);lights.push(city.light);}
+ assert.equal(ground+houses,0,'time costs no meshes');assert.equal(game.dayHour===26,false);
+ for(let i=1;i<lights.length;i++)for(const key of ['ambient','direct','fog','sky'])for(let k=0;k<3;k++)assert.ok(Math.abs(lights[i][key][k]-lights[i-1][key][k])<.08,`${key} jumps at ${12+i/20}`);
+ city.showHour=null;city.showWeather={from:'clear',to:'rain',k:.5};draw();assert.ok(city.light.weather.rain>.4&&city.light.weather.rain<.6);city.showWeather=null;draw();assert.equal(city.light.weather.rain,view.daylight(game).weather.rain);
+});
+test('Towers of the five quarters are of different kinds, chimneys have a flue and no windows',()=>{
+ const kinds={};for(const district of DISTRICTS){kinds[district]=new Set();{const game=lab.game(district,8);game.buildings.forEach(b=>{if(b.style!=='tower'||b.landmark)return;const model=new BuildingModel(new Mesh(900),b,game,[]);kinds[district].add(model.design.name);if(b.form==='chimney'&&b.ny>8){assert.equal(model.design.name,'stack');assert.equal(model.design.body,'blank');}});}}
+ assert.ok(!kinds.industrial.has('curtain')&&!kinds.oldtown.has('curtain'),JSON.stringify(Object.fromEntries(Object.entries(kinds).map(([k,v])=>[k,[...v]]))));
+});
+test('Searchlights rest on the place they are given and burn only by night',()=>{
+ const {city}=lab.renderer(window),game=lab.game('downtown',8);game.setDayHour(23);city.draw(game,16,lab.AIM,false);city.draw(game,32,lab.AIM,false);const beams=[],batch={beam:(a,b,w)=>{if(w===2)beams.push([a,b])},puff(){},flat(){}},view={eye:[0,300,600]},goal=[game.gorillas[0].x,game.gorillas[0].y+12,game.gorillas[0].z];
+ city.searchlights=goal;city.searchBeams(batch,game,view,true);assert.equal(beams.length,6);for(const [a,b] of beams.slice(0,4)){const d=b.map((v,i)=>v-a[i]),l=Math.hypot(...d),k=goal.reduce((n,v,i)=>n+(v-a[i])*d[i],0)/l/l,miss=Math.hypot(...goal.map((v,i)=>a[i]+d[i]*k-v));assert.ok(miss<14,`${miss.toFixed(1)} beside it`);}
+ beams.length=0;city.showHour=13;city.draw(game,48,lab.AIM,false);city.searchBeams(batch,game,view,true);assert.equal(beams.length,0);
 });

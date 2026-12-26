@@ -74,9 +74,10 @@ test('Window clock freezes on pause/reduced motion, and shadows refresh only on 
  draw(20000,false,true);near(city.windowTime,.05);
  draw(20010);near(city.windowTime,.06);assert.equal(city.shadowUpdates,1);
  const ground=city.land;game.revision++;draw(20020);assert.equal(city.shadowUpdates,2);assert.equal(city.land,ground);
- game.newRound();game.setDayHour(12);draw(20030);assert.equal(city.shadowUpdates,3);assert.notEqual(city.land,ground);
- const next=city.land;game.setDayHour(6);draw(20040);assert.equal(city.shadowUpdates,4);
- game.setDayHour(18);draw(20050);assert.equal(city.shadowUpdates,5);assert.equal(city.land,next);
+ game.newRound();game.setDayHour(12);draw(20030);assert.ok(city.land===ground,'one city through the match');
+ game.options.newCities=true;game.newRound();game.setDayHour(12);const seen=city.shadowUpdates;draw(20035);assert.equal(city.shadowUpdates,seen+1);assert.ok(city.land!==ground);
+ const next=city.land;game.setDayHour(6);draw(20040);assert.equal(city.shadowUpdates,seen+2);
+ game.setDayHour(18);draw(20050);assert.equal(city.shadowUpdates,seen+3);assert.equal(city.land,next);
 });
 
 test('Backlit facades retain fill light and artificial lighting follows dawn/noon/sunset',()=>{
@@ -131,10 +132,10 @@ test('Full-day clock has a dark, illuminated night and continuous midnight light
  game.setDayHour(12);assert.ok(view.daylight(game).direct.every(v=>v>0));
 });
 
-test('Only new rounds reroll daylight; restoring a manually selected night preserves the clock',()=>{
+test('Only new cities reroll daylight; restoring a manually selected night preserves the clock',()=>{
  const game=make();game.setDayHour(23.5);const saved=game.snapshot();
  const restored=make();assert.ok(restored.restore(saved));assert.equal(restored.dayHour,23.5);
- for(let i=0;i<100;i++){
+ restored.options.newCities=true;for(let i=0;i<40;i++){
   restored.newRound();assert.ok(restored.dayHour>=5.5&&restored.dayHour<=19);
  }
 });
