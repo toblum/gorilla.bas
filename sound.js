@@ -44,6 +44,11 @@
     nearmiss: { tones: [[880, 540, .16]], noise: [['bandpass', 3000, 700, .34, .24]] },
     fall: { tones: [[620, 90, .75], [60, 24, .2]], noise: [['lowpass', 700, 120, .3, .3, .72]] },
     siren: { tones: [[660, 660, .3], [880, 880, .3], [660, 660, .3], [880, 880, .3], [660, 660, .3], [880, 880, .3]], noise: [], volume: .013, delay: 1.1 },
+    // Leaving a roof, landing on the next one, and the two moments that turn a round around.
+    jump: { tones: [[180, 620, .2], [620, 480, .12]], noise: [['bandpass', 700, 2200, .4, .14]] },
+    landed: { tones: [[120, 46, .16], [70, 32, .2]], noise: [['lowpass', 1100, 140, .4, .3], ['bandpass', 1800, 600, .5, .07, .08]] },
+    lastchance: { tones: [[98, 98, .16], [98, 98, .16], [98, 98, .16], [131, 131, .16], [156, 156, .16], [196, 208, .6]], noise: [['lowpass', 260, 80, .3, .3], ['lowpass', 260, 80, .3, .3, .52], ['bandpass', 900, 3200, 1.1, .08, .3]], delay: .35 },
+    draw: { tones: [[523, 523, .16], [392, 392, .16], [523, 523, .16], [392, 392, .16], [330, 311, .3], [262, 247, .55]], noise: [], delay: .5 },
     select: { tones: [[420, 560, .035]], noise: [], volume: .025 },
     tick: { tones: [[300, 300, .012]], noise: [], volume: .016 }
   };

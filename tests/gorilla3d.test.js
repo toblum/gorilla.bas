@@ -76,3 +76,21 @@ test('Gorilla light sources follow roof height and switch off when an actor dies
  assert.deepEqual(city.globals.uActorLight0.slice(0,3),[1,118,3]);assert.ok(city.globals.uActorLight0[3]>1);
  assert.deepEqual(city.globals.uActorLight1,[4,218,6,0]);
 });
+test('A jump runs up, flies and lands on the engine\'s own points; the landing bends the knees',()=>{
+ const l={from:{x:0,y:80,z:0},to:{x:100,y:60,z:40},age:0,duration:.9},at=k=>model.leapPlace({...l,age:k*l.duration});
+ for(const [k,p] of [[0,l.from],[1,l.to]])for(const c of 'xyz')assert.ok(Math.abs(at(k)[c]-p[c])<1e-9);
+ assert.equal(at(model.RUN*.9).y,80,'run-up stays on the roof');assert.ok(at(.6).y>90);let last=at(0);
+ for(let k=.01;k<=1;k+=.01){const q=at(k);assert.ok(Math.hypot(q.x-last.x,q.y-last.y,q.z-last.z)<6,'no jumps in the path');last=q;}
+ const lowest=m=>{let y=Infinity;for(let i=1;i<m.length;i+=9)y=Math.min(y,m[i]);return y;},height=m=>{let y=-Infinity;for(let i=1;i<m.length;i+=9)y=Math.max(y,m[i]);return y;};
+ const g={x:0,y:0,z:0,heading:0,alive:true},stand=mesh(g);assert.ok(height(mesh({...g,landed:.08}))<height(stand)-3);
+ for(const landed of [0,.05,.1,.2,.4,.6])assert.ok(lowest(mesh({...g,landed}))>-.6,'feet stay on the roof');
+ for(const k of [.05,.12,.2])assert.ok(lowest(mesh({...g,leap:{...l,age:k*l.duration}}))>-.6);
+ assert.deepEqual(mesh({...g,landed:.8}),stand);
+});
+test('A dazed gorilla sways with drooping lids, still throws, and keeps still for reduced motion',()=>{
+ const g={x:0,y:0,z:0,heading:0,alive:true},dazed={...g,dazed:true};
+ assert.notDeepEqual(mesh(dazed,0,1000),mesh(g,0,1000));assert.ok(model.pose(1000,0,-1,false,-1,{dazed:true})[9][4]<.7);
+ assert.notDeepEqual(mesh(dazed,0,1000),mesh(dazed,0,1600));assert.deepEqual(mesh(dazed,0,1000,0,true),mesh(dazed,0,1600,0,true));
+ assert.deepEqual(mesh(dazed,0,1000,0,false,0),mesh(g,0,1000,0,false,0),'the throw itself is the usual one');
+ let low=Infinity;const m=mesh(dazed,0,1000);for(let i=1;i<m.length;i+=9)low=Math.min(low,m[i]);assert.ok(low>-.9);
+});

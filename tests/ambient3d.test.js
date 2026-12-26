@@ -99,3 +99,10 @@ test('Right drag and Shift-left drag pan, left drag orbits, and release/cancel s
  handlers.pointercancel();assert.equal(renderer.drag,null);
  let prevented=false;handlers.contextmenu({preventDefault(){prevented=true;}});assert.ok(prevented);
 });
+test('People on the roofs run to the far side and come back; lights and hazard blinkers answer a bang',()=>{
+ const game=make(),life=new AmbientLife(game);for(let t=0;t<2000;t+=50)life.update(t);
+ const guest=life.actors.find(a=>a.kind==='guest'),at=[...guest.home],place={x:at[0]+30,y:at[1],z:at[2]+4};life.react(place,220);
+ let t=2000,far=0,ran=false;for(;t<15000;t+=50){life.update(t);const [x,,z]=guest.pose;far=Math.max(far,Math.hypot(x-at[0],z-at[2]));ran||=Boolean(guest.running);const b=guest.house;assert.ok(x>b.x&&x<b.x+b.width&&z>b.z&&z<b.z+b.depth,'stays on the roof');
+  if(t===3500){assert.ok(life.actors.some(a=>a.alarmed&&a.braking),'cars stop and blink');const w=life.wake(1);assert.ok(w[2]>100&&w[3]>.3);assert.deepEqual(life.wake(0),[0,0,0,0]);}}
+ assert.ok(ran&&far>8,`ran ${far}`);assert.ok(Math.hypot(guest.pose[0]-at[0],guest.pose[2]-at[2])<.1);for(;t<20000;t+=50)life.update(t);assert.deepEqual(life.wake(1),[0,0,0,0]);assert.ok(!life.actors.some(a=>a.alarmed));
+});

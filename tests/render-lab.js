@@ -32,12 +32,18 @@ function fakeGL(){
  }});
  return {gl,log};
 }
-function renderer(window=load(),{width=1000,height=600}={}){
+// Page elements over the picture as measured in the real layout: [left,top,width,height] in the arena.
+const PAGE={
+ 1280:{width:1244,height:548,elements:{'#wind-3d':[12,12,246,66],'#district-label':[12,83,159,30],'#round-brief':[12,118,290,114],'#briefing':[12,12,290,220],'#view-tools':[12,504,228,32]}},
+ 900:{width:864,height:360,elements:{'#wind-3d':[12,12,246,66],'#district-label':[12,83,159,30],'#round-brief':[12,118,290,114],'#briefing':[12,12,290,220],'#view-tools':[12,316,228,32]}},
+ 390:{width:370,height:521,elements:{'#wind-3d':[8,8,150,71],'#district-label':[163,8,159,30],'#round-brief':[8,84,354,51],'#briefing':[8,8,354,127],'#view-tools':[8,477,186,36]}}
+};
+function renderer(window=load(),{width=1000,height=600,elements={}}={}){
  const {gl,log}=fakeGL(),handlers={},text=[];
  const ctx=new Proxy({fillText(t){text.push(String(t));},measureText:t=>({width:String(t).length*6}),createLinearGradient:()=>({addColorStop(){}})},{get:(target,key)=>key in target?target[key]:()=>{},set(target,key,value){target[key]=value;return true;}});
- const canvas={clientWidth:width,clientHeight:height,width:0,height:0,style:{},parentElement:{append(){}},getContext:()=>gl,addEventListener(name,run){handlers[name]=run;},focus(){},setPointerCapture(){}};
+ const canvas={clientWidth:width,clientHeight:height,width:0,height:0,style:{},getBoundingClientRect:()=>({left:0,top:0,right:width,bottom:height,width,height}),parentElement:{append(){},querySelectorAll:list=>list.split(',').filter(id=>elements[id]).map(id=>{const [left,top,w,h]=elements[id];return {getBoundingClientRect:()=>({left,top,width:w,height:h,right:left+w,bottom:top+h})};})},getContext:()=>gl,addEventListener(name,run){handlers[name]=run;},focus(){},setPointerCapture(){}};
  const hud={style:{},getContext:()=>ctx},city=new window.GorillaCity3D(canvas,hud);
- return {city,log,handlers,text,canvas};
+ return {city,log,handlers,text,canvas,ctx};
 }
 // Repeatable cities in a requested district.
 function game(district,seed=5,options={}){
@@ -46,4 +52,4 @@ function game(district,seed=5,options={}){
  g.weather='clear';return g;
 }
 const AIM={angle:45,power:80,direction:0};
-module.exports={load,renderer,game,engine,view,gorilla,AIM};
+module.exports={load,renderer,game,engine,view,gorilla,AIM,PAGE};

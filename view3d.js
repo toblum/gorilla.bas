@@ -10,8 +10,8 @@
   const weathers={
     clear:{direct:1,ambient:1,cloud:.36,haze:1,mist:0,wet:0,rain:0,grey:0},
     cloudy:{direct:.55,ambient:1.05,cloud:.74,haze:.86,mist:0,wet:0,rain:0,grey:.35},
-    rain:{direct:.24,ambient:.98,cloud:.96,haze:.66,mist:.00035,wet:1,rain:1,grey:.72},
-    fog:{direct:.34,ambient:1.06,cloud:.62,haze:.56,mist:.00105,wet:.25,rain:0,grey:.6}
+    rain:{direct:.28,ambient:.94,cloud:.96,haze:.70,mist:.0005,wet:1,rain:1,grey:.72},
+    fog:{direct:.52,ambient:.86,cloud:.62,haze:.72,mist:.00185,wet:.25,rain:0,grey:.6}
   };
   function daylight(game) {
     const sun=spatial.sunPosition(game),bounds=spatial.cityBounds(game),z=(bounds.back+bounds.front)/2;
@@ -132,8 +132,9 @@
   }
   function explosionLight(hit,reduced=false) {
     if(!hit||reduced||!Number.isFinite(hit.age)||hit.age<0||hit.age>=1.35)return {strength:0,radius:1};
+    // Lights the places next to the hit; walls further off keep their own colour.
     const pulse=1+.22*Math.sin(hit.age*28);
-    return {strength:2.7*Math.exp(-hit.age*3.5)*(1-hit.age/1.35)*pulse,radius:Math.max(110,Math.min(250,hit.radius*10))};
+    return {strength:1.25*Math.exp(-hit.age*3.2)*(1-hit.age/1.35)*pulse,radius:Math.max(55,Math.min(125,(hit.radius||12)*5))};
   }
   /* ---- What can be seen from where ---- */
   // First building between two points, starting at the place of interest. 0 = free, otherwise index + 1.
@@ -165,6 +166,90 @@
     }
     return best.pose;
   }
+  /* ---- What lies over the picture, and how the camera keeps the duel clear of it ---- */
+  const LENS=Math.tan(Math.PI/8),stretch=aspect=>Math.max(1,1.45/aspect);
+  const rect=(x,y,width,height)=>({x,y,width,height,left:x,top:y,right:x+width,bottom:y+height});
+  const overlap=(a,b)=>Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
+  /* Fixed places on the right: replay above, city map below. The height profile stands next to the map on wide
+     windows, otherwise both share one place. Where a column is too low the replay borrows that place as well. */
+  function panelLayout(w,h,profile=true) {
+    const phone=w<500,margin=phone?8:14,wide=w>=1100&&h>=480&&profile,shared=profile&&!wide,bar=shared?26:17,low=phone?50:margin;
+    const mw=Math.round(phone?Math.min(200,w*.54):shared?212:184),mh=Math.round(Math.min(phone?124:140,h*(phone?.32:.40)-(shared?8:0))),map=rect(w-mw-margin,h-mh-bar-low,mw,mh+bar);
+    const rw=Math.min(330,w*.3,(map.top-22-30)/.62),stacked=!phone&&rw>=150,pw=Math.min(400,map.left-14-320),tall=Math.round(Math.min(124,h*.23));
+    return {map,profile:!profile?null:shared?map:rect(map.left-12-pw,map.bottom-tall-15,pw,tall+15),replay:stacked?rect(w-rw-margin,12,rw,rw*.62+30):map,shared,stacked,bar};
+  }
+  // Pixels of a world point for a pose, exactly as the renderer's own matrix gives them.
+  function lens(pose,w,h) {
+    const eye=eyeOf({...pose,distance:pose.distance*stretch(w/h)}),d=eye.map((v,i)=>v-pose.target[i]),l=Math.hypot(...d),z=d.map(v=>v/l),n=Math.hypot(z[0],z[2])||1,x=[z[2]/n,0,-z[0]/n],y=[z[1]*x[2],z[2]*x[0]-z[0]*x[2],-z[1]*x[0]],k=h/2/LENS;
+    return {eye,at(px,py,pz){const a=px-eye[0],b=py-eye[1],c=pz-eye[2],depth=-(a*z[0]+b*z[1]+c*z[2]);return {x:w/2+(a*x[0]+c*x[2])/depth*k,y:h/2-(a*y[0]+b*y[1]+c*y[2])/depth*k,scale:k/depth,depth};}};
+  }
+  // How far the renderer raises a camera that would stand inside a house.
+  function lensLift(game,eye){let lift=0;while(lift<260&&game.terrainAt?.(eye[0],Math.max(1,eye[1]+lift-10),eye[2]))lift+=8;return lift;}
+  function clutter(game,eye,apes,yaw){
+    let sum=0;const fx=-Math.sin(yaw),fz=-Math.cos(yaw);
+    for(const b of game.buildings){
+      if(apes.some(g=>g.x>=b.x&&g.x<=b.x+b.width&&g.z>=b.z&&g.z<=b.z+b.depth))continue;
+      const dx=clamp(eye[0],b.x,b.x+b.width)-eye[0],dz=clamp(eye[2],b.z,b.z+b.depth)-eye[2],drop=Math.max(0,eye[1]-b.height),d=Math.hypot(dx,dz,drop);
+      if(d<130&&(dx*fx+dz*fz>-20))sum+=(1-d/130)*1.6;
+    }
+    return sum;
+  }
+  // An ape with its name tag as a rectangle on screen.
+  function figure(view,g,small){const p=view.at(g.x,g.y,g.z),top=view.at(g.x,g.y+34,g.z).y,sign=view.at(g.x,g.y+64,g.z).y-26,half=Math.max(small?58:92,p.scale*15);return {depth:p.depth,size:p.y-top,left:p.x-half,right:p.x+half,top:Math.min(sign,top-30),bottom:p.y+p.scale*4};}
+  /* The view behind the thrower with both apes and their tags in the open part of the picture: near enough to
+     read the figures, turned so that no panel, wind field or button lies over them. */
+  function frameDuel(game,{width:w,height:h,blocked=[]},wish) {
+    const a=game.gorillas[game.turn],b=game.gorillas[1-game.turn],small=w<500,k=stretch(w/h),line=Math.atan2(a.x-b.x,a.z-b.z),gap=Math.hypot(a.x-b.x,a.z-b.z),edge=6,ideal=clamp(h*.13,44,72);
+    let best=null;
+    // Places for the shift, nearest to the middle first.
+    const shifts=[];for(let x=-w*.42;x<=w*.42;x+=w/36)for(let y=-h*.36;y<=h*.4;y+=h/30)shifts.push({x,y,cost:Math.abs(x)/w*1.6+Math.abs(y)/h*1.1});shifts.sort((p,q)=>p.cost-q.cost);
+    // Cheap measures of every view first; streets and houses are only searched for the promising ones.
+    const views=[];
+    for(const back of [150,200,230,260,295,330,375,420,480,540,700,900])for(const pitch of [.27,.33,.4,.5,.62,.78,.95,1.12])for(const turn of [0,.1,-.1,.2,-.2,.34,-.34,.5,-.5,.7,-.7,.95,-.95]){
+      const start={yaw:line+turn,pitch,distance:(gap*.4+back)/k,target:wish.target},view=lens(start,w,h),A=figure(view,a,small),B=figure(view,b,small);if(A.depth<130||B.depth<130)continue;
+      views.push({start,A,B,eye:view.eye,cost:Math.abs(pitch-.33)*1.3+Math.abs(turn)*.9+Math.max(0,(ideal-A.size)/ideal)*1.5+Math.max(0,(A.size-ideal*1.5)/ideal)*.7+Math.max(0,(15-B.size)/15)+Math.max(0,(40-A.size)/5)+(A.size<34?4:0)+Math.min(overlap(A,B),4000)/4000*3});
+    }
+    views.sort((p,q)=>p.cost-q.cost);
+    for(const v of views){
+      if(best&&v.cost>=best.cost)break;const {A,B,eye}=v,limit=best?best.cost-v.cost:Infinity;
+      const x0=5-Math.min(A.left,B.left),x1=w-5-Math.max(A.right,B.right),y0=5-Math.min(A.top,B.top),y1=h-7-Math.max(A.bottom,B.bottom);let spot=null;
+      if(x0<=x1&&y0<=y1)for(const q of shifts){
+        if(q.cost>=limit)break;if(q.x<x0||q.x>x1||q.y<y0||q.y>y1)continue;let free=true;
+        for(const r of blocked)if(A.left+q.x<r.right+edge&&A.right+q.x>r.left-edge&&A.top+q.y<r.bottom+edge&&A.bottom+q.y>r.top-edge||B.left+q.x<r.right+edge&&B.right+q.x>r.left-edge&&B.top+q.y<r.bottom+edge&&B.bottom+q.y>r.top-edge){free=false;break;}
+        if(free){spot=q;break;}
+      }
+      let cost=v.cost+(spot?spot.cost:20);if(best&&cost>=best.cost)continue;
+      if(lensLift(game,eye))cost+=8;if(best&&cost>=best.cost)continue;
+      // Walls right in front of the lens would fill the picture: keep some air between camera and houses.
+      cost+=clutter(game,eye,[a,b],v.start.yaw);if(best&&cost>=best.cost)continue;
+      // Whoever throws has to be seen whole; the far ape counts less, its outline still shows through walls.
+      // Mansard roofs rise 7 m above the solid storeys, so both ends of the line are lowered by as much.
+      for(const y of [.5,10,21])if(obstacle(game,[a.x,a.y+y,a.z],[eye[0],eye[1]-7,eye[2]]))cost+=2.2;if(best&&cost>=best.cost)continue;
+      // Shoulders as well: pillars of a gateway may leave no more than the middle line free.
+      const cx=Math.cos(v.start.yaw)*11,cz=-Math.sin(v.start.yaw)*11;for(const s of [-1,1])for(const y of [9,20])if(obstacle(game,[a.x+cx*s,a.y+y,a.z+cz*s],eye,3))cost+=.8;if(best&&cost>=best.cost)continue;
+      for(const y of [10,26])if(obstacle(game,[b.x,b.y+y,b.z],eye))cost+=.45;if(best&&cost>=best.cost)continue;
+      best={cost,start:v.start,spot:spot||{x:0,y:0},A,B};
+    }
+    if(!best)return wish;
+    // Turning the look about the fixed eye moves near and far things alike.
+    const pose={...best.start,target:[...best.start.target]},goal={x:(best.A.left+best.A.right+best.B.left+best.B.right)/4+best.spot.x,y:(best.A.top+best.A.bottom+best.B.top+best.B.bottom)/4+best.spot.y},eye=lens(pose,w,h).eye,D=pose.distance*k;
+    for(let i=0;i<4;i++){
+      const view=lens(pose,w,h),A=figure(view,a,small),B=figure(view,b,small),f=2*LENS/h,dx=goal.x-(A.left+A.right+B.left+B.right)/4,dy=goal.y-(A.top+A.bottom+B.top+B.bottom)/4;
+      pose.yaw+=dx*f/Math.max(.4,Math.cos(pose.pitch));pose.pitch=clamp(pose.pitch-dy*f,.12,1.3);pose.target=eye.map((v,j)=>v-[Math.sin(pose.yaw)*Math.cos(pose.pitch),Math.sin(pose.pitch),Math.cos(pose.yaw)*Math.cos(pose.pitch)][j]*D);
+    }
+    return pose;
+  }
+  // Raised view of all roofs within reach; the free part of the picture holds them and the ape.
+  function surveyPose(game,frame,yaw,places) {
+    const g=game.gorillas[game.turn],points=[g,...places].map(p=>[p.x,p.y,p.z]),mid=[0,1,2].map(i=>(Math.min(...points.map(p=>p[i]))+Math.max(...points.map(p=>p[i])))/2),w=frame?.width||1280,h=frame?.height||640,small=w<500,blocked=frame?.blocked||[];
+    const pose={yaw,pitch:.98,distance:300,target:mid};let best=null;
+    for(let distance=260;distance<=900;distance*=1.14)for(const [dx,dy] of [[0,0],[-.14,0],[.14,0],[0,.14],[-.14,.14],[0,-.14],[-.22,.05],[.2,.12]]){
+      const c=Math.cos(yaw),s=Math.sin(yaw),k=distance*2*Math.tan(Math.PI/8)*stretch(w/h),X=-dx*k*Math.min(1.6,w/h),Y=dy*k/Math.sin(pose.pitch),target=[mid[0]+X*c-Y*s,mid[1],mid[2]-X*s-Y*c],view=lens({...pose,distance,target},w,h);let cost=distance*.004;
+      for(const [x,y,z] of points){const q=view.at(x,y,z),r=small?16:24,box=rect(q.x-r,q.y-r*2.2,r*2,r*3);if(q.depth<20||box.left<4||box.right>w-4||box.top<4||box.bottom>h-4)cost+=60;for(const b of blocked)if(overlap(box,b)>0)cost+=25;}
+      if(!best||cost<best.cost)best={cost,pose:{...pose,distance,target}};
+    }
+    return best.pose;
+  }
   // Looks a moment ahead with the engine's own flight step on a copy; used for the camera only.
   function forecast(game,shot,seconds=2.6) {
     if(typeof game.advance!=='function'||!shot)return null;
@@ -187,15 +272,26 @@
       this.pose={yaw:.42,pitch:.6,distance:1080,target:[0,55,30]};this.views=[null,null];this.player=null;this.round=null;this.game=null;this.time=0;
       // 'follow' chases a flying banana and then hands back the thrower's own view.
       this.mode='follow';this.chase=null;this.shake=0;this.skipped=null;
+      // Size of the picture and the places covered by panels; set by the renderer.
+      this.frame=null;this.framed=null;
+      // While a roof for a jump is being chosen: the regular view to come back to.
+      this.scout=null;
     }
     get following(){return Boolean(this.chase);}
     setMode(mode){if(mode!=='free'&&mode!=='follow')return;this.mode=mode;if(mode==='free')this.release();}
     defaultPose(game){
       const a=game.gorillas[game.turn],b=game.gorillas[1-game.turn],gap=Math.hypot(a.x-b.x,a.z-b.z),t=.4;
-      return {yaw:Math.atan2(a.x-b.x,a.z-b.z),pitch:.33,distance:clamp(gap*.8+180,470,880),target:[a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t+14,a.z+(b.z-a.z)*t]};
+      const wish={yaw:Math.atan2(a.x-b.x,a.z-b.z),pitch:.33,distance:clamp(gap*.8+180,470,880),target:[a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t+14,a.z+(b.z-a.z)*t]};
+      return this.frame?frameDuel(game,this.frame,wish):wish;
+    }
+    // The regular view behind the thrower, changed as this player likes it.
+    destination(game){
+      const pose=this.defaultPose(game),base=this.anchor=copy(pose),saved=this.views[this.player];if(!saved)return pose;
+      const c=Math.cos(base.yaw),s=Math.sin(base.yaw),[x,y,z]=saved.offset;
+      return {yaw:base.yaw+saved.yaw,pitch:clamp(base.pitch+saved.pitch,.12,1.35),distance:clamp(base.distance*saved.zoom,150,1600),target:[base.target[0]+x*c+z*s,base.target[1]+y,base.target[2]-x*s+z*c]};
     }
     remember(pose=this.pose){
-      if(this.player===null||!this.anchor)return;
+      if(this.player===null||!this.anchor||(this.scout&&pose===this.pose))return;
       // Stored relative to the regular view behind the thrower, so it still fits after the next round's new starting places.
       const base=this.anchor,c=Math.cos(base.yaw),s=Math.sin(base.yaw),[x,y,z]=pose.target.map((n,i)=>n-base.target[i]);
       this.views[this.player]={yaw:angleDelta(base.yaw,pose.yaw),pitch:pose.pitch-base.pitch,zoom:pose.distance/base.distance,offset:[x*c-z*s,y,x*s+z*c]};
@@ -204,10 +300,17 @@
       this.transition=instant?null:{from:copy(this.pose),to:copy(pose),start:this.time};
       if(instant)this.pose=copy(pose);
     }
-    home(){return this.chase?.home||this.transition?.to||this.pose;}
+    home(){return this.chase?.home||this.scout?.home||this.transition?.to||this.pose;}
+    // Shows every roof within reach and the ape itself, from above and clear of the panels.
+    survey(game,places){
+      if(!places?.length){if(this.scout){const {home}=this.scout;this.scout=null;this.moveTo(home);}return;}
+      if(this.scout)return;
+      const home=copy(this.home());this.release();this.scout={home};this.moveTo(surveyPose(game,this.frame,home.yaw,places));
+    }
     // The impact phase is short; the camera stays long enough to see what the hit has done.
     lingers(game){
       if(!this.chase||this.chase.landed===undefined)return false;
+      if(this.chase.leap)return this.time<this.chase.landed+950;
       const falling=(game.topples||[]).reduce((t,q)=>Math.max(t,(q.duration||0)-q.age+1.9),0),loose=(game.collapses||[]).reduce((t,q)=>Math.max(t,(q.cells?.length>25?2.9:1.6)-q.age),0);
       if(falling>0||loose>0)this.chase.until=Math.max(this.chase.until||0,Math.min(this.time+Math.max(falling,loose)*1000,this.chase.landed+14000));
       return this.time<Math.max(this.chase.landed+1600,this.chase.until||0);
@@ -241,7 +344,19 @@
       const target=[subject.x+(f?(f[0]-subject.x)*k:0),subject.y+subject.lift+(f?(f[1]-subject.y)*k:0),subject.z+(f?(f[2]-subject.z)*k:0)];
       return {key:subject.key,at:[subject.x,subject.y,subject.z],pose:clearPose(game,{yaw:wish,pitch:subject.pitch,distance:subject.distance,target},subject.extra||[])};
     }
+    // Beside and a little behind the jumping ape, chosen once so that no house stands in between.
+    accompany(game,elapsed){
+      const chase=this.chase,l=chase.leap,k=clamp(l.age/(l.duration||1),0,1),done=chase.landed!==undefined,place=done?l.to:{x:l.from.x+(l.to.x-l.from.x)*k,z:l.from.z+(l.to.z-l.from.z)*k,y:l.from.y+(l.to.y-l.from.y)*k+4*k*(1-k)*20},ease=1-Math.exp(-elapsed*(done?3.2:5.5)),pose=this.pose;
+      if(!chase.shot3){
+        const d=Math.hypot(l.to.x-l.from.x,l.to.z-l.from.z),mid=[(l.from.x+l.to.x)/2,(l.from.y+l.to.y)/2+22,(l.from.z+l.to.z)/2],side=Math.cos(angleDelta(chase.heading+.95,this.pose.yaw))>Math.cos(angleDelta(chase.heading-.95,this.pose.yaw))?.95:-.95;
+        chase.shot3=clearPose(game,{yaw:chase.heading+side,pitch:.36,distance:140+d*.6,target:mid},[[l.from.x,l.from.y+16,l.from.z],[l.to.x,l.to.y+16,l.to.z]]);
+      }
+      const aim=chase.shot3,focus=aim.target.map((v,i)=>v+([place.x,place.y+15,place.z][i]-v)*(done?.75:.5));
+      pose.yaw+=angleDelta(pose.yaw,aim.yaw+chase.yaw)*ease;pose.pitch+=(clamp(aim.pitch+chase.pitch,.12,1.35)-pose.pitch)*ease;pose.distance+=(aim.distance*(done?.75:1)*chase.zoom-pose.distance)*ease;
+      for(let i=0;i<3;i++)pose.target[i]+=(focus[i]-pose.target[i])*ease;
+    }
     follow(game,elapsed){
+      if(this.chase.leap){this.accompany(game,elapsed);return;}
       const chase=this.chase,shot=game.shot,flying=game.phase==='flying'&&shot;
       let rate=flying?4.2:3.4,focus,distance,pitch,yaw=chase.heading;
       if(flying){
@@ -281,30 +396,33 @@
     update(game,time,reduced=false){
       const elapsed=clamp((time-this.time)/1000,0,.1);this.time=time;
       this.shake=reduced?0:this.shake*Math.exp(-elapsed*4.5);
-      const fresh=this.game!==game;
-      if(fresh||this.round!==game.round||(game.phase==='aiming'&&this.player!==game.turn)){
+      if(this.scout&&(game.phase!=='aiming'||this.player!==game.turn||this.game!==game||this.round!==game.round)){const {home}=this.scout;this.scout=null;if(this.game===game&&this.round===game.round)this.moveTo(home,reduced);}
+      if(this.chase?.leap&&game.phase!=='jumping')this.chase.landed??=time;
+      const fresh=this.game!==game,framed=this.framed,reframed=!fresh&&Boolean(this.frame)&&framed!==this.frame.key;this.framed=this.frame?.key??null;
+      if(reframed&&this.player===game.turn&&this.round===game.round){
+        // The window or its panels have changed: the same view, fitted anew.
+        this.remember(this.home());const pose=this.destination(game);if(this.chase)this.chase.home=pose;else this.moveTo(pose,framed===null||reduced);
+      } else if(fresh||this.round!==game.round||(game.phase==='aiming'&&this.player!==game.turn)){
         if(!fresh)this.remember(this.home());
         else if(this.game)this.views=[null,null];
         // The next player's turn begins while the camera still lingers on the damage.
         const linger=!fresh&&this.round===game.round&&!reduced&&this.lingers(game)?this.chase:null;
         this.chase=null;
         this.game=game;this.round=game.round;this.player=game.turn;
-        const destination=this.defaultPose(game),base=this.anchor=copy(destination),saved=this.views[this.player];
-        if(saved){
-          const c=Math.cos(base.yaw),s=Math.sin(base.yaw),[x,y,z]=saved.offset;
-          Object.assign(destination,{yaw:base.yaw+saved.yaw,pitch:clamp(base.pitch+saved.pitch,.12,1.35),distance:clamp(base.distance*saved.zoom,300,1600),target:[base.target[0]+x*c+z*s,base.target[1]+y,base.target[2]-x*s+z*c]});
-        }
+        const destination=this.destination(game);
         if(linger){linger.home=destination;this.chase=linger;}
         else this.moveTo(destination,fresh||reduced);
       }
       if(this.chase&&game.phase==='flying'&&this.chase.shot!==game.shot){const home=this.chase.home;this.chase=null;this.pose=copy(this.pose);this.transition={from:copy(this.pose),to:home,start:time};}
-      if(this.chase&&game.phase!=='flying')this.chase.landed??=time;
+      if(this.chase&&game.phase!=='flying'&&game.phase!=='jumping')this.chase.landed??=time;
       if(reduced||(game.phase==='aiming'&&!this.lingers(game)))this.release();
       else if(!this.chase&&this.mode==='follow'&&game.phase==='flying'&&game.shot&&this.skipped!==game.shot){
         this.chase={shot:game.shot,home:copy(this.home()),yaw:0,pitch:0,zoom:1,raise:0,heading:Math.atan2(-game.shot.vx,-game.shot.vz)};
         if(Math.hypot(game.shot.vx,game.shot.vz)<6)this.chase.heading=this.pose.yaw;
         this.transition=null;
       }
+      const leap=game.phase==='jumping'&&!reduced&&this.mode==='follow'&&game.gorillas.find(g=>g.leap)?.leap;
+      if(leap&&!this.chase&&this.skipped!==leap){this.chase={leap,home:copy(this.home()),yaw:0,pitch:0,zoom:1,raise:0,heading:Math.atan2(leap.from.x-leap.to.x,leap.from.z-leap.to.z)};this.transition=null;}
       if(this.chase)this.follow(game,elapsed);
       else if(this.transition){
         const {from,to,start}=this.transition,t=reduced?1:clamp((time-start)/1400,0,1),s=t*t*t*(t*(t*6-15)+10);
@@ -319,7 +437,7 @@
     }
     zoom(factor){
       if(this.chase){this.chase.zoom=clamp(this.chase.zoom*factor,.5,3);return;}
-      this.transition=null;this.pose.distance=clamp(this.pose.distance*factor,330,1500);this.remember();
+      this.transition=null;this.pose.distance=clamp(this.pose.distance*factor,170,1500);this.remember();
     }
     pan(right,forward) {
       if(![right,forward].every(Number.isFinite))return;
@@ -333,12 +451,12 @@
       this.remember();
     }
     // An explicit camera command wins over the chase until the next throw.
-    leaveChase(){if(!this.chase)return;this.skipped=this.game?.shot||null;this.pose=copy(this.chase.home);this.chase=null;}
+    leaveChase(){if(!this.chase)return;this.skipped=this.chase.leap||this.game?.shot||null;this.pose=copy(this.chase.home);this.chase=null;}
     overview(){this.leaveChase();const pose={yaw:.42,pitch:.6,distance:1080,target:[0,55,30]};this.moveTo(pose);this.remember(pose);}
     behind(game){this.leaveChase();const pose=this.defaultPose(game);this.moveTo(pose);this.remember(pose);}
     snapshot(){this.remember(this.home());return copy(this.views);}
     restore(views){
-      if(!Array.isArray(views)||views.length!==2||views.some(v=>v&&(!['yaw','pitch','zoom'].every(k=>Number.isFinite(v[k]))||Math.abs(v.pitch)>1.4||v.zoom<.2||v.zoom>5||!Array.isArray(v.offset)||v.offset.length!==3||!v.offset.every(n=>Number.isFinite(n)&&Math.abs(n)<3000))))return false;
+      if(!Array.isArray(views)||views.length!==2||views.some(v=>v&&(!['yaw','pitch','zoom'].every(k=>Number.isFinite(v[k]))||Math.abs(v.pitch)>1.4||v.zoom<.2||v.zoom>5||!Array.isArray(v.offset)||v.offset.length!==3||!v.offset.every(n=>Number.isFinite(n)&&Math.abs(n)<3300))))return false;
       this.views=copy(views);return true;
     }
   }
@@ -396,10 +514,12 @@
       const coast=(z,dir,speed,list)=>this.lanes.push(list.map(([kind,offset])=>add(kind,[[-1750*dir,z],[1750*dir,z]],speed,offset)));
       coast(front-5,1,16,[['bus',.48],['car',.58],['van',.38],['car',.2],['taxi',.72]]);
       coast(front-13,-1,19,[['taxi',.57],['car',.47],['car',.67],['bus',.3]]);
-      add('sailboat',[[-1600,shore+205],[1600,shore+205]],5,.53,-2);
-      add('sailboat',[[1600,shore+262],[-1600,shore+262]],4,.61,-2);
-      add('boat',[[1600,shore+345],[-1600,shore+345]],8,.44,-2);
-      add('ferry',[[-1600,shore+470],[1600,shore+470]],10,.42,-2);
+      // On a river everything passes closer by, between the two banks.
+      const [a1,a2,a3,a4]=game.landscape==='river'?[152,176,206,236]:[205,262,345,470];
+      add('sailboat',[[-1600,shore+a1],[1600,shore+a1]],5,.53,-2);
+      add('sailboat',[[1600,shore+a2],[-1600,shore+a2]],4,.61,-2);
+      add('boat',[[1600,shore+a3],[-1600,shore+a3]],8,.44,-2);
+      add('ferry',[[-1600,shore+a4],[1600,shore+a4]],10,.42,-2);
       // Launches go round and round in the canals.
       for(const [i,w] of layout.water.entries()){
         const along=w.z1-w.z0>w.x1-w.x0,x0=w.x0+(along?24:20),x1=w.x1-(along?24:20),z0=w.z0+(along?20:24),z1=w.z1-(along?20:24);
@@ -434,7 +554,7 @@
         for(let n=0;n<count;n++){
           const side=Math.floor(hash(seed+k*7)*4),t=.3+.4*hash(seed+k*11+n*3)+n*.05,x=side<2?b.x+b.width*t:side===2?b.x+4.4:b.x+b.width-4.4,z=side<2?(side?b.z+4.4:b.z+b.depth-4.4):b.z+b.depth*t;
           if(!spatial.occupied(b,Math.floor((x-b.x)/cell),b.ny-1,Math.floor((z-b.z)/cell)))continue;
-          this.actors.push({kind:'guest',building:i,home:[x,b.height,z],pose:[x,b.height,z],heading:Math.atan2(middle[0]-x,middle[1]-z)+(hash(k+n)-.5),phase:hash(n*3+k)*6.28,tone:Math.floor(hash(k*5+n)*6),panic:0});
+          const inner=3.6;this.actors.push({kind:'guest',building:i,house:b,box:[b.x+inner,b.z+inner,b.x+b.width-inner,b.z+b.depth-inner],face:0,flee:null,home:[x,b.height,z],pose:[x,b.height,z],heading:Math.atan2(middle[0]-x,middle[1]-z)+(hash(k+n)-.5),phase:hash(n*3+k)*6.28,tone:Math.floor(hash(k*5+n)*6),panic:0});
         }
       });
     }
@@ -444,7 +564,20 @@
       this.alarms.push({x:place.x,z:place.z,radius,at:this.time});
       if(this.alarms.length>6)this.alarms.shift();
       for(const flock of this.flocks)if(Math.hypot(flock.x-place.x,flock.z-place.z)<radius*2.2)flock.startle=1;
-      for(const a of this.actors)if(a.kind==='guest'&&Math.hypot(a.home[0]-place.x,a.home[2]-place.z)<radius)a.panic=1;
+      for(const a of this.actors)if(a.kind==='guest'&&Math.hypot(a.home[0]-place.x,a.home[2]-place.z)<radius)this.scare(a,place);
+      if(radius>=180)this.waking={x:place.x,z:place.z,at:this.time,radius:radius*1.6};
+    }
+    // Away from the bang to the far side of the roof, as far as it still stands.
+    scare(a,place) {
+      const cell=spatial.CELL,b=a.house,[x0,z0,x1,z1]=a.box,dx=a.pose[0]-place.x,dz=a.pose[2]-place.z,d=Math.hypot(dx,dz)||1,held=k=>{const x=clamp(a.home[0]+dx/d*k,x0,x1),z=clamp(a.home[2]+dz/d*k,z0,z1);return spatial.occupied(b,Math.floor((x-b.x)/cell),b.ny-1,Math.floor((z-b.z)/cell))?[x,z]:null;};
+      let to=null;for(const k of [8,16,24,32,40]){const p=held(k);if(!p)break;to=p;}
+      if(to&&Math.hypot(to[0]-a.home[0],to[1]-a.home[2])<7){const s=hash(a.phase)>.5?1:-1,p=[clamp(a.home[0]-dz/d*22*s,x0,x1),clamp(a.home[2]+dx/d*22*s,z0,z1)];if(spatial.occupied(b,Math.floor((p[0]-b.x)/cell),b.ny-1,Math.floor((p[1]-b.z)/cell)))to=p;}
+      if(!(a.panic>.3))a.flee=to;a.panic=1;
+    }
+    // Where windows light up after a bang, for the shader: centre, radius of the wave, share of rooms still awake.
+    wake(dark=1) {
+      const w=this.waking,t=w?this.time-w.at:0;if(!w||t>16||dark<.05)return [0,0,0,0];
+      return [w.x,w.z,Math.min(w.radius,40+t*210),.75*smoothstep(t*2)*(1-smoothstep((t-5)/11))];
     }
     // A helicopter comes in from the sea after a large collapse, circles the place and leaves again.
     summon(place){
@@ -535,14 +668,15 @@
           actor.pace+=(actor.goal-actor.pace)*(1-Math.exp(-step*(actor.goal<actor.pace?6:1.8)));
           if(Math.abs(actor.pace-actor.goal)<.004)actor.pace=actor.goal;
         }
-        actor.braking=actor.goal<.5&&vehicles.includes(actor.kind);
+        actor.braking=actor.goal<.5&&vehicles.includes(actor.kind);actor.alarmed=actor.braking&&this.alarms.length>0&&this.alarms.some(a=>Math.hypot(actor.pose[0]-a.x,actor.pose[2]-a.z)<a.radius*1.25);
         actor.travel+=step*actor.speed*actor.pace*(actor.backwards?-1:1);
         this.place(actor);
       }
       for(const a of this.actors)if(a.kind==='guest'){
-        // Frightened guests run back and forth across their roof corner.
-        a.panic=Math.max(0,a.panic-step*.16);const run=smoothstep(a.panic*2),w=this.time*3.2+a.phase;
-        a.pose[0]=a.home[0]+Math.sin(w)*3*run;a.pose[2]=a.home[2]+Math.cos(w*.8)*3*run;
+        // Frightened guests start, run for the far side, tremble there and come back when it is quiet.
+        a.panic=Math.max(0,a.panic-step*.13);const p=1-a.panic,shaky=smoothstep(a.panic*2),w=this.time*3.2+a.phase,out=a.panic>0&&a.flee?smoothstep((p-.05)/.24)*(1-smoothstep((p-.66)/.34)):0,to=a.flee||[a.home[0],a.home[2]],dx=to[0]-a.home[0],dz=to[1]-a.home[2];
+        a.pose[0]=a.home[0]+dx*out+Math.sin(w)*1.6*shaky*(1-out*.5);a.pose[2]=a.home[2]+dz*out+Math.cos(w*.8)*1.6*shaky*(1-out*.5);a.running=a.panic>0&&a.flee&&(p>.05&&p<.29||p>.66&&p<.95)?1:0;
+        a.rest??=a.heading;a.heading=a.running?Math.atan2(dx,dz)+(p>.5?Math.PI:0):a.rest;
       }
       if(this.truck&&!this.truck.arrived)this.drive(this.truck,step);
       if(this.heli&&step)this.hover(this.heli,step);
@@ -558,6 +692,6 @@
       return this.actors;
     }
   }
-  const api={daylight,explosionLight,streetLayout,coastline,weathers,hash,smoothstep,obstacle,eyeOf,clearPose,forecast,strain,breakLine,circuits,CameraRig,ImpactReplay,AmbientLife};
+  const api={daylight,explosionLight,streetLayout,coastline,weathers,hash,smoothstep,obstacle,eyeOf,clearPose,stretch,rect,overlap,panelLayout,lens,lensLift,frameDuel,surveyPose,forecast,strain,breakLine,circuits,CameraRig,ImpactReplay,AmbientLife};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.GorillaView3D=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

@@ -5,11 +5,14 @@
   const CELL = 8, SCALE = 1.25, SUN = { x: 0, y: 270, z: -240, radius: 23 };
   // Flight is advanced in fixed ticks only, so the frame rate never decides about a hit.
   const STEP = 1 / 120, SPEED = 3, FAST = 30, LIMIT = 1000, LOT = 72, MAX_FLOORS = 32, DEADLY_FALL = 48, FALL_G = 200, LAUNCH = 34;
-  const phases = ['aiming', 'flying', 'impact', 'celebrating', 'roundOver', 'matchOver'];
+  const phases = ['aiming', 'jumping', 'flying', 'impact', 'celebrating', 'roundOver', 'matchOver'];
   const BANANAS = ['normal', 'heavy', 'split', 'bouncer'], SPECIALS = ['heavy', 'split', 'bouncer'], RAD = Math.PI / 180;
-  // crater: size compared with a normal banana; wind: how much of the wind it feels.
-  const BANANA = { normal: { crater: 1, wind: 1 }, heavy: { crater: 2.2, wind: .1 }, split: { crater: .7, wind: 1 }, bouncer: { crater: 1, wind: 1 } };
-  const FAN = 2, RESTITUTION = .65, MAX_CHAIN = 4;
+  // crater: size compared with a normal banana; wind: how much of the wind it feels; speed: launch speed for the same power.
+  const BANANA = { normal: { crater: 1, wind: 1, speed: 1 }, heavy: { crater: 2.2, wind: .6, speed: .938 }, split: { crater: .7, wind: 1, speed: 1 }, bouncer: { crater: 1, wind: 1.25, speed: 1 } };
+  // A jump reaches roofs at this distance (metres) and height difference. BIG: storeys that make a collapse a big one.
+  const JUMP = { from: 60, to: 170, height: 64 }, BIG = 2, RUINS = .72;
+  const LANDSCAPES = ['coast', 'mountains', 'river', 'island', 'plains'];
+  const FAN = 2, RESTITUTION = .65, WALL = .8, GRAZE = .1, MAX_CHAIN = 4;
   const PROP_TYPES = ['watertank', 'gastank', 'crane', 'crate', 'airship'];
   const IMPACT_TYPES = ['gorilla', 'building', 'ground', 'water', 'prop'];
   const PLOT_KINDS = ['building', 'park', 'plaza', 'landmark', 'yard', 'water'], STYLES = ['office', 'brick', 'deco', 'block', 'tower', 'warehouse'];
@@ -26,10 +29,10 @@
   };
   // What each side has to solve. near: the obstacle or canopy is on the thrower's own side.
   const SCENARIOS = {
-    tower: { share: .23, name: 'Turm im Weg', hint: 'Ein Hochhaus versperrt flache und mittlere Würfe. Steil darüber oder den Turm zum Kippen bringen.' },
-    shadow: { share: .19, name: 'Im Schatten', hint: 'Direkt vor dem Ziel steht ein höheres Haus. Sehr steil werfen, abprallen lassen oder abreißen.', near: ['Haus vor der Nase', 'Direkt vor dir steht ein höheres Haus. Sehr steil hinaus oder abreißen, aber Vorsicht: Es kippt zur getroffenen Seite.'] },
-    canopy: { share: .34, name: 'Unter Dach', hint: 'Das Ziel steht unter einem Portal: Steile Würfe treffen das Dach. Flach hineinwerfen oder das Dach aufsprengen.', near: ['Eigenes Dach', 'Du stehst unter einem Portal: Steile Würfe treffen dein eigenes Dach. Flach hinauswerfen.'] },
-    gate: { share: .14, name: 'Nadelöhr', hint: 'Unten versperrt ein Turm den Weg, oben ein Dach. Nur ein mittlerer Winkel passt hindurch.' },
+    tower: { share: .24, name: 'Turm im Weg', hint: 'Ein Hochhaus versperrt flache und mittlere Würfe. Steil darüber oder den Turm zum Kippen bringen.' },
+    shadow: { share: .22, name: 'Im Schatten', hint: 'Direkt vor dem Ziel steht ein höheres Haus. Sehr steil werfen, abprallen lassen oder abreißen.', near: ['Haus vor der Nase', 'Direkt vor dir steht ein höheres Haus. Sehr steil hinaus oder abreißen, aber Vorsicht: Es kippt zur getroffenen Seite.'] },
+    canopy: { share: .24, name: 'Unter Dach', hint: 'Das Ziel steht unter einem Portal: Steile Würfe treffen das Dach. Flach hineinwerfen oder das Dach aufsprengen.', near: ['Eigenes Dach', 'Du stehst unter einem Portal: Steile Würfe treffen dein eigenes Dach. Flach hinauswerfen.'] },
+    gate: { share: .18, name: 'Nadelöhr', hint: 'Unten versperrt ein Turm den Weg, oben ein Dach. Nur ein mittlerer Winkel passt hindurch.' },
     open: { share: .12, name: 'Freie Bahn', hint: 'Kein großes Hindernis. Hier entscheiden Wind und Genauigkeit.' }
   };
   // floors/outer: storeys near the centre and at the edge; size: cells per side; open: share of each plot kind.
@@ -42,9 +45,9 @@
   };
   // spread: standard deviation of the first throw in metres; learn: factor per throw; floor: what remains.
   const CPU = {
-    easy: { spread: 105, learn: .9, floor: 36, careless: .25, special: .25 },
-    medium: { spread: 62, learn: .66, floor: 15, careless: .1, special: .4 },
-    hard: { spread: 34, learn: .5, floor: 7, careless: 0, special: .5 }
+    easy: { spread: 105, learn: .9, floor: 36, careless: .25, special: .25, dodge: .15 },
+    medium: { spread: 62, learn: .66, floor: 15, careless: .1, special: .4, dodge: .5 },
+    hard: { spread: 38, learn: .55, floor: 8, careless: 0, special: .5, dodge: .8 }
   };
   const NONE = [];
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
@@ -97,7 +100,9 @@
     // Overhead/backward elevations also turn the body toward the actual horizontal throw.
     return (direction + player * 180 + (backwards(angle) ? 180 : 0)) * RAD;
   }
-  const boundsCache = new WeakMap();
+  // Thin gravity means slow flight: the generator's quick look may then take longer steps for the same distance.
+  const sweepTicks = gravity => Math.round(4 * Math.sqrt(Math.max(1, 9.8 / gravity)));
+  const boundsCache = new WeakMap(), jumpCache = new WeakMap();
   function cityBounds(game) {
     let bounds = boundsCache.get(game.plots);
     if (!bounds || bounds.count !== game.plots.length) {
@@ -220,7 +225,7 @@
       // game.seed always names the running city, options.seed only a seed the players asked for.
       this.seed = seed || Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(this.random() * 32)]).join('');
       this.stats = [0, 1].map(() => ({ throws: 0, floors: 0, collapses: 0, biggest: 0, farthest: 0 }));
-      this.district = null; this.layout = null; this.plan = null;
+      this.district = null; this.layout = null; this.plan = null; this.landscape = null;
       super.reset(options);
       Object.assign(this.options, { replay: replay !== false, trace: trace !== false, profile: profile !== false, seed: seed || null, cpu: Object.hasOwn(CPU, cpu ?? '') ? cpu : null });
       if (typeof follow === 'boolean') this.options.follow = follow;
@@ -244,7 +249,8 @@
 
     /* ---------- City ---------- */
     newRound() {
-      this.round++; this.phase = 'aiming'; this.winner = null; this.winReason = null; this.finisher = null;
+      this.round++; this.phase = 'aiming'; this.winner = null; this.winReason = null; this.finisher = null; this.draw = false; this.lastChance = null;
+      this.jumps = [1, 1]; this.turns = [0, 0]; this.practice = [0, 0];
       // The first throw alternates between rounds, whoever won.
       this.turn = (this.round - 1) % 2;
       this.shot = null; this.shots = []; this.landed = []; this.impact = null; this.impacts = []; this.collapses = []; this.topples = [];
@@ -256,19 +262,22 @@
         this.randomizeDaylight(this.random);
         const id = this.pick(Object.keys(DISTRICTS).filter(d => d !== this.district?.id)), district = DISTRICTS[id];
         this.district = { id, name: district.name, rule: { ...RULES[id] } }; this.weather = this.pick(district.weather);
+        this.landscape = this.pick(LANDSCAPES.filter(l => l !== this.landscape));
         const layouts = district.layouts.filter(l => l !== this.layout); this.layout = this.pick(layouts.length ? layouts : LAYOUTS);
         const extra = id === 'garden' ? this.pick(SPECIALS) : null;
         this.ammo = [0, 1].map(() => Object.fromEntries(SPECIALS.map(t => [t, t === extra ? 2 : 1])));
         const choose = previous => { let v = this.random() * Object.entries(SCENARIOS).reduce((n, [k, s]) => n + (k === previous ? 0 : s.share), 0); return Object.keys(SCENARIOS).find(k => k !== previous && (v -= SCENARIOS[k].share) < 0) || 'open'; };
         const previous = this.plan; this.plan = choose(previous);
         // Regenerate until both sides have a comfortable range of elevations.
-        for (this.attempts = 1; this.attempts <= 40; this.attempts++) {
+        // Checks cost time, plans that do not work out hardly any: both are limited by count, never by the clock.
+        const sound = wanted => !this.unfair && [0, 1].every(player => wanted ? this.openBand(player, wanted) : this.hitWindow(player, 1));
+        const { gravity } = this.options; let found = false, checks = 0;
+        for (this.attempts = 1; !found && this.attempts <= 60 && checks < (gravity < 2 ? 8 : 12); this.attempts++) {
           if (this.attempts % 10 === 0) this.plan = choose(previous);
-          this.buildCity(district, this.attempts);
-          const wanted = this.attempts < 25 ? 2 : 1;
-          if (this.unfair) continue;
-          if ([0, 1].every(player => this.openBand(player, wanted))) break;
+          this.buildCity(district); if (!this.unfair) checks++; found = sound(checks < 7 ? 2 : 1);
         }
+        // Spare layout: short distance, no obstacles, low roofs in between, hardly any wind.
+        for (let spare = 1; !found; spare++) { this.plan = 'open'; this.attempts++; this.buildCity(district, spare); found = sound(0) || spare > 8; }
       } finally { this.random = random; }
     }
     // Wind after n throws of the round. At the harbour it turns by a fixed angle and swells in threes.
@@ -281,7 +290,7 @@
       const factor = this.district.id === 'downtown' ? CANYON.reduce((f, [height, extra]) => f + (y > height ? extra : 0), .5) : 1;
       return { x: round1(this.wind * factor), z: round1(this.windZ * factor), factor: round1(factor) };
     }
-    buildCity(district, attempt = 1) {
+    buildCity(district, spare = 0) {
       this.craters = []; this.buildings = []; this.plots = []; this.props = []; this.unfair = false;
       const { layout, plan } = this, wide = layout === 'boulevard' ? this.pick(['x', 'z', 'x']) : null;
       const axis = (count, avenues, centre, boulevard) => {
@@ -311,18 +320,19 @@
       }
       /* Two roofs, and the plots between them. straight: the line runs along a row, so that the neighbouring
          plot really is in front of the target. */
-      const straight = plan === 'tower' || plan === 'open' ? 9 : .26, farthest = gravity < 5 ? 470 : { canopy: 560, shadow: 520, gate: 560, tower: 590 }[plan] || 640;
+      if (spare) { this.gusts = this.nextWind = null; this.wind = spare % 3 - 1; this.windZ = 0; }
+      const straight = plan === 'tower' || plan === 'open' ? 9 : .26, farthest = gravity < 5 ? 470 : { canopy: 640, shadow: 620, gate: 640, tower: 660 }[plan] || 680;
       let spawns, line, blockers;
       for (let guard = 0; guard < 400; guard++) {
-        const a = this.integer(1, 5), b = this.integer(a + 3, 8), A = at(a, this.integer(1, 6)), B = at(b, this.integer(1, 6)), dx = B.x - A.x, dz = B.z - A.z, length = Math.hypot(dx, dz);
-        if (!buildable(A) || !buildable(B) || length < 385 || length > farthest || Math.abs(dz / dx) > straight) continue;
+        const a = this.integer(1, 5), b = spare ? a + 3 : this.integer(a + 3, 8), A = at(a, this.integer(1, 6)), B = at(b, this.integer(1, 6)), dx = B.x - A.x, dz = B.z - A.z, length = Math.hypot(dx, dz);
+        if (!buildable(A) || !buildable(B) || length < (spare ? 280 : gravity < 5 ? 385 : 500) || length > farthest || Math.abs(dz / dx) > (spare ? .4 : straight)) continue;
         spawns = [A, B];
         line = lots.filter(p => !spawns.includes(p)).map(p => ({ p, t: ((p.x - A.x) * dx + (p.z - A.z) * dz) / length / length, off: Math.abs((p.x - A.x) * dz - (p.z - A.z) * dx) / length })).filter(o => o.t > .1 && o.t < .9);
         blockers = line.filter(o => o.off < 20 && buildable(o.p)).map(o => o.p);
         if (plan === 'shadow') blockers = blockers.filter(p => p === at(a + 1, A.r) || p === at(b - 1, B.r));
         if (blockers.length || plan === 'open' || plan === 'canopy') break;
       }
-      if (!blockers.length && !['open', 'canopy'].includes(plan)) { this.unfair = true; return; }
+      if (!spawns || !blockers.length && !['open', 'canopy'].includes(plan)) { this.unfair = true; return; }
       const strength = { tower: this.pick([46, 52, 56]), shadow: this.integer(66, 69), gate: 43, canopy: 0, open: 0 }[plan];
       const highest = Math.min(district.spawn[1], plan === 'shadow' ? 10 : plan === 'gate' ? 10 : plan === 'canopy' ? 14 : plan === 'tower' ? strength > 50 ? 11 : 14 : 20), lowest = Math.min(district.spawn[0], highest);
       const spawnHeight = this.integer(lowest, highest), portals = plan === 'gate' ? this.pick([[0], [1]]) : plan === 'canopy' ? this.pick([[0], [1], [0, 1], [0, 1]]) : [];
@@ -332,7 +342,7 @@
         const b = this.addBuilding(p, district, { nx: portal || plan === 'shadow' ? 8 : this.integer(6, 8), nz: portal ? 8 : this.integer(6, 8), ny: portal ? floors + portal.clear + 2 : floors, plain: true, portal }); b.player = player;
         return { x: b.x + b.width / 2 + (player ? -forward : forward), y: floors * CELL, z: b.z + b.depth / 2, alive: true, fall: null, push: null };
       });
-      this.gorillas.forEach((g, player) => { g.heading = this.opponentHeading(player); });
+      this.gorillas.forEach((g, player) => { g.heading = this.opponentHeading(player); g.leap = null; g.dazed = false; });
       const setup = { obstacle: null, rears: [] }, taken = new Set(spawns);
       if (strength && blockers.length) {
         // Tall enough for the elevations it is meant to stop, low enough for those that stay free.
@@ -344,13 +354,24 @@
         setup.near = best.p.x - spawns[0].x < spawns[1].x - best.p.x ? 0 : 1;
       }
       // A taller house behind the gorilla catches long throws and can come down on its roof.
-      if (this.random() < .95) spawns.forEach((p, player) => {
-        const q = at(p.c + (player ? 1 : -1), p.r); if (!buildable(q)) return;
-        const b = this.addBuilding(q, district, { nx: 6, nz: 8, ny: this.gorillas[player].y / CELL + this.integer(6, 11), plain: true, push: player ? 12 : -12 }); taken.add(q); setup.rears.push(b);
+      const backs = spawns.map((p, player) => {
+        const q = at(p.c + (player ? 1 : -1), p.r), floor = this.gorillas[player].y / CELL; if (!buildable(q)) return null;
+        // The upper part has to reach from its front wall across the gorilla.
+        const gap = Math.abs(this.gorillas[player].x - q.x - LOT / 2) - 12 - 24, upper = Math.ceil((gap + 14) / CELL);
+        return { q, floor, upper, reaches: portals.includes(player) || floor + 1 + upper <= MAX_FLOORS };
       });
-      // Dilapidated houses: cracked from the start, one good hit in the weak zone brings them down.
-      if (this.random() < .92) setup.rears.forEach(b => this.dilapidate(b, Math.floor((b.x > 0 ? this.gorillas[1] : this.gorillas[0]).y / CELL) - 1, b.x > 0 ? -1 : 1));
-      if (setup.obstacle && this.random() < .8) this.dilapidate(setup.obstacle, Math.round(setup.obstacle.ny * .55), 0);
+      const ruins = !spare && backs.every(o => o?.reaches) && this.random() < RUINS;
+      if (!spare && (ruins || this.random() < .9)) backs.forEach((o, player) => {
+        if (!o) return;
+        const lean = player ? -1 : 1, cracked = ruins && !portals.includes(player), ny = cracked ? o.floor + 1 + o.upper + this.integer(0, 1) : o.floor + this.integer(6, 11);
+        const b = this.addBuilding(o.q, district, { nx: 6, nz: 8, ny: Math.min(MAX_FLOORS, ny), plain: true, push: lean * 12 }); taken.add(o.q); setup.rears.push(b);
+        /* The second way to win: a cracked house whose upper part comes down on the gorilla in front of it, provided it
+           is hit from the front, above that roof. Under a portal the slab itself hangs on cracked pillars. */
+        if (cracked) this.dilapidate(b, o.floor + 1, .47, lean * .12);
+        else if (ruins) { const home = this.buildings[player]; this.dilapidate(home, o.floor + home.portal.clear / CELL - 1, .36, 0); }
+      });
+      // The obstacle itself is merely worn: it takes two or three good hits.
+      if (setup.obstacle && this.random() < .6 && this.district.id !== 'oldtown') this.dilapidate(setup.obstacle, Math.round(setup.obstacle.ny * .55), .12, 0);
       // Everything else on the line stays below the elevations that are meant to be free.
       const lowestFree = { open: 27, canopy: 27, gate: 47, tower: 0, shadow: 0 }[plan];
       const caps = new Map(lowestFree ? line.filter(o => o.off < 58).map(o => [o.p, Math.max(2, this.pathFloor(o.p, lowestFree, Math.min) - 1)]) : []);
@@ -376,12 +397,14 @@
       const distance = new Map(line.map(o => [o.p, o.off]));
       this.addProps(district, lots.filter(p => p.kind === 'yard').sort((a, b) => (distance.get(b) ?? 400) - (distance.get(a) ?? 400)), line, setup);
       this.scenario = Object.fromEntries([0, 1].map(player => {
-        const { name, hint, near } = SCENARIOS[plan], own = near && (plan === 'shadow' ? setup.near === player : !portals.includes(1 - player));
-        return [player, { id: plan, name: own ? near[0] : name, hint: own ? near[1] : hint }];
+        return [player, this.task(plan, plan === 'shadow' ? setup.near === player : !portals.includes(1 - player))];
       }));
     }
-    dilapidate(b, level, lean) {
-      this.weaken(b, (level + .5) * CELL, 75, this.district.id === 'oldtown' ? .41 : .6, lean, 0); this.assess(b);
+    // Cracks from the start. The damage is the same in every district, brittle walls only make new hits worse.
+    dilapidate(b, level, amount, lean) {
+      intact(b); const y = (level + .5) * CELL;
+      for (let i = 0; i < b.ny; i++) b.wear[i] = Math.round(1e4 * amount * clamp(1.2 - Math.abs((i + .5) * CELL - y) / 60, 0, 1)) / 1e4;
+      b.lean.x += lean; this.assess(b);
     }
     /* Axes of every road, the ring road around the city included. A canal is crossed by bridges, a central park
        interrupts the streets, and in a staggered city the side streets are only one row long. */
@@ -495,8 +518,8 @@
     throwHeading(player, angle, direction = 0) {
       return this.opponentHeading(player) + (direction + (backwards(angle) ? 180 : 0)) * RAD;
     }
-    launchVelocity(player, angle, power, direction = 0) {
-      const elevation = angle * RAD, heading = this.opponentHeading(player) + direction * RAD;
+    launchVelocity(player, angle, power, direction = 0, type = 'normal') {
+      power *= BANANA[type].speed; const elevation = angle * RAD, heading = this.opponentHeading(player) + direction * RAD;
       return { vx: Math.cos(elevation) * Math.cos(heading) * power, vy: Math.sin(elevation) * power, vz: Math.cos(elevation) * Math.sin(heading) * power };
     }
     /* Height section along the line of throw, with every solid interval where something overhangs. */
@@ -526,7 +549,7 @@
     }
     launch(player, angle, power, direction, type) {
       const g = this.gorillas[player], x = g.x, y = g.y + LAUNCH, z = g.z;
-      return { startX: x, startY: y, startZ: z, x, y, z, ...this.launchVelocity(player, angle, power, direction), time: 0, ticks: 0, before: 0, type, windScale: BANANA[type].wind, canyon: this.district.id === 'downtown', player, charged: false, sun: null, trail: [], path: [], stride: 4, closest: 1e9, near: null, cross: null, bounced: null };
+      return { startX: x, startY: y, startZ: z, x, y, z, ...this.launchVelocity(player, angle, power, direction, type), time: 0, ticks: 0, before: 0, type, windScale: BANANA[type].wind, canyon: this.district.id === 'downtown', player, charged: false, sun: null, trail: [], path: [], stride: 4, closest: 1e9, near: null, cross: null, bounced: null };
     }
     fire(angle, power, direction = 0, type = 'normal') {
       if (this.phase !== 'aiming' || ![angle, power, direction].every(Number.isFinite) || angle < 0 || angle > 360 || power < 0 || power > 360 || direction < -180 || direction > 180) return false;
@@ -534,16 +557,92 @@
       if (!BANANAS.includes(type) || (type !== 'normal' && !(this.ammo[player][type] > 0))) return false;
       this.setAim(angle, direction);
       if (type !== 'normal') this.ammo[player][type]--;
-      this.throws[player]++; this.stats[player].throws++; this.lastShots[player] = { angle, power, direction, type }; this.sunHit = false;
+      this.throws[player]++; this.turns[player]++; this.practice[player]++; this.stats[player].throws++; this.lastShots[player] = { angle, power, direction, type }; this.sunHit = false;
       const g = this.gorillas[player], o = this.gorillas[1 - player], s = this.launch(player, angle, power, direction, type), sun = sunPosition(this);
       s.sun = { x: sun.x, y: sun.y, z: sun.z, radius: sun.radius };
-      this.aim = { player, angle, power, direction, type, x: o.x, y: o.y + 14, z: o.z, heading: this.opponentHeading(player), best: null };
+      this.aim = { player, angle, power, direction, type, x: o.x, y: o.y + 14, z: o.z, heading: this.opponentHeading(player), best: null, wind: { x: this.wind, z: this.windZ }, homes: [this.homeOf(player), this.homeOf(1 - player)] };
       this.shot = s; this.shots = [s]; this.impacts = []; this.landed = []; this.accumulator = 0;
       this.phase = 'flying'; this.lastEvent = 'throw'; this.emit('throw', s.x, s.y, s.z, { player, banana: type });
       this.track(s);
       if (power < 2) { this.strike(s, { type: 'gorilla', player, x: g.x, y: g.y + 16, z: g.z }); this.endFlight(); }
       return true;
     }
+
+    /* ---------- Jump ---------- */
+    // Index of the house a gorilla stands on, or null.
+    homeOf(player) { const g = this.gorillas[player], at = this.terrainAt(g.x, g.y - .5, g.z); return at ? at - 1 : null; }
+    // Where to stand on a roof: level, carried all around, open above and clear of tanks. Null if there is no such place.
+    footing(b) {
+      for (const [dx, dz] of [[0, 0], [8, 0], [-8, 0], [0, 8], [0, -8]]) {
+        const x = b.x + b.width / 2 + dx, z = b.z + b.depth / 2 + dz, around = [-12, 0, 12].flatMap(i => [-12, 0, 12].map(j => [x + i, z + j]));
+        let y = b.height; while (y > 0 && !around.some(([i, j]) => this.terrainAt(i, y - .5, j))) y -= CELL;
+        if (y < 24 || !around.every(([i, j]) => this.terrainAt(i, y - .5, j))) continue;
+        if (this.props.some(p => p.alive && p.type !== 'airship' && propDistance(p, x, y + 14, z, true) < 20)) continue;
+        return { x, y, z };
+      }
+      return null;
+    }
+    /* Neighbouring roofs a gorilla may jump to instead of throwing, from left to right as seen toward the opponent.
+       Only roofs from which both sides can still hit each other. */
+    jumpTargets(player = this.turn) {
+      if (this.phase !== 'aiming' || this.lastChance || !(this.jumps[player] > 0)) return [];
+      const key = [player, this.revision, this.wind, this.windZ, ...this.gorillas.flatMap(g => [g.x, g.y, g.z])].join(), cached = jumpCache.get(this);
+      if (cached?.key === key) return cached.list.map(t => ({ ...t }));
+      const g = this.gorillas[player], home = { x: g.x, y: g.y, z: g.z }, forward = this.opponentHeading(player), list = [], calm = { x: this.wind, z: this.windZ };
+      this.buildings.forEach((b, building) => {
+        if (b.landmark || b.portal || b.strength < .6 || this.gorillas.some(o => o.x > b.x && o.x < b.x + b.width && o.z > b.z && o.z < b.z + b.depth)) return;
+        const reach = Math.hypot(b.x + b.width / 2 - home.x, b.z + b.depth / 2 - home.z); if (reach < JUMP.from - 8 || reach > JUMP.to + 8) return;
+        const spot = this.footing(b), distance = spot && Math.hypot(spot.x - home.x, spot.z - home.z);
+        if (!spot || distance < JUMP.from || distance > JUMP.to || Math.abs(spot.y - home.y) > JUMP.height) return;
+        Object.assign(g, spot);
+        // The opponent throws next, in the wind that is announced for then.
+        if (this.nextWind) { this.wind = this.nextWind.x; this.windZ = this.nextWind.z; }
+        const fair = this.hitWindow(1 - player, this.options.gravity < 5 ? 1 : 2) && this.hitWindow(player, 1);
+        Object.assign(g, home); this.wind = calm.x; this.windZ = calm.z;
+        const heading = Math.atan2(spot.z - home.z, spot.x - home.x);
+        if (fair) list.push({ building, ...spot, distance: Math.round(distance), heading, turn: wrapDegrees((heading - forward) / RAD) });
+      });
+      list.sort((a, b) => a.turn - b.turn || a.distance - b.distance);
+      jumpCache.set(this, { key, list }); return list.map(t => ({ ...t }));
+    }
+    jump(building) {
+      const player = this.turn, to = this.jumpTargets(player).find(t => t.building === building); if (!to) return false;
+      const g = this.gorillas[player];
+      this.jumps[player]--; this.turns[player]++; this.accumulator = 0; this.shot = null; this.aim = null;
+      g.heading = to.heading; g.leap = { from: { x: g.x, y: g.y, z: g.z }, to: { x: to.x, y: to.y, z: to.z }, building, age: 0, duration: Math.round(70 + to.distance / 5) / 100 };
+      this.phase = 'jumping'; this.lastEvent = 'jump'; this.emit('jump', g.x, g.y, g.z, { player, building, to: { ...g.leap.to } });
+      return true;
+    }
+    // One fixed step of the leap; landing ends the turn.
+    soar(seconds) {
+      const player = this.turn, g = this.gorillas[player], l = g.leap; l.age += seconds;
+      const k = Math.min(1, l.age / l.duration), at = c => l.from[c] + (l.to[c] - l.from[c]) * k;
+      g.x = at('x'); g.z = at('z'); g.y = at('y') + 4 * k * (1 - k) * (12 + Math.hypot(l.to.x - l.from.x, l.to.z - l.from.z) * .14);
+      if (k < 1) return;
+      Object.assign(g, l.to); g.leap = null; this.accumulator = 0;
+      for (const b of this.buildings) if (b.player === player) delete b.player;
+      this.buildings[l.building].player = player; this.revision++;
+      // Nobody's old values fit any more; the jumper keeps part of the feeling for the distance.
+      for (const h of this.history) if (h) h.stale = true;
+      this.practice[1 - player] = 0; this.practice[player] >>= 1;
+      this.gorillas.forEach((o, p) => { o.heading = this.opponentHeading(p); });
+      this.emit('landed', g.x, g.y, g.z, { player, building: l.building }); this.finishShot();
+      this.scenario = { 0: this.describe(0), 1: this.describe(1) };
+    }
+    // The task a side faces, judged by the elevations that are free right now.
+    describe(player) {
+      const free = angle => { const s = this.solve(player, angle), r = s && this.simulate(angle, s.power, s.direction, 'normal', player, true); return r?.type === 'gorilla' && r.player !== player; };
+      const own = this.buildings[this.homeOf(player)]?.portal, theirs = this.buildings[this.homeOf(1 - player)]?.portal, low = [30, 38, 45].filter(free).length, high = [60, 66, 72].filter(free).length;
+      let id = 'open', near = false;
+      if (own || theirs) { id = low ? 'canopy' : 'gate'; near = !theirs; }
+      else if (high >= 2 && low < 2) id = 'tower';
+      else if (high < 2 && low < 2) {
+        id = 'shadow'; const s = this.solve(player, 60), hit = s && this.simulate(60, s.power, s.direction, 'normal', player, true), [g, o] = [this.gorillas[player], this.gorillas[1 - player]];
+        near = Boolean(hit && Number.isFinite(hit.x)) && Math.hypot(hit.x - g.x, hit.z - g.z) < Math.hypot(hit.x - o.x, hit.z - o.z);
+      }
+      return this.task(id, near);
+    }
+    task(id, near) { const { name, hint, near: own } = SCENARIOS[id]; return { id, name: near && own ? own[0] : name, hint: near && own ? own[1] : hint }; }
 
     /* ---------- Collision ---------- */
     terrainAt(x, y, z) {
@@ -586,7 +685,7 @@
        every prediction use this same function. simulated: {heading, swept} replaces the live pose; swept is
        the generator's quick look (coarser ticks, cranes in every position, no airship). */
     advance(s, simulated) {
-      const n = simulated?.swept ? 4 : 1, end = pointAt(s, (s.ticks + n) * STEP, this.wind, this.options.gravity, this.windZ), low = Math.min(s.y, end.y);
+      const n = simulated?.swept ? sweepTicks(this.options.gravity) : 1, end = pointAt(s, (s.ticks + n) * STEP, this.wind, this.options.gravity, this.windZ), low = Math.min(s.y, end.y);
       const plan = groundPlan(this.buildings);
       let props = NONE, actors = false;
       for (const g of this.gorillas) if (Math.abs(end.x - g.x) < 32 && Math.abs(end.z - g.z) < 32) actors = true;
@@ -615,8 +714,11 @@
       let axis = 'y';
       if (hit.type === 'building') axis = ['y', 'x', 'z'].find(k => this.terrainAt(...['x', 'y', 'z'].map(j => j === k ? hit[j] : at[j]))) || 'y';
       const w = s.windScale * windGain(s, time, this.options.gravity), v = { x: s.vx + this.wind * w, y: s.vy - this.options.gravity * time, z: s.vz + this.windZ * w };
-      for (const k of ['x', 'y', 'z']) v[k] *= k === axis ? -RESTITUTION : .88;
-      Object.assign(s, { ...at, startX: at.x, startY: at.y, startZ: at.z, vx: v.x, vy: v.y, vz: v.z, before: s.before + time, time: 0, ticks: 0, bounced: { x: round1(at.x), y: round1(at.y), z: round1(at.z), surface: hit.type } });
+      if (axis === 'y' && v.y < 0) {
+        // Roofs and streets throw it almost straight up, so a short throw does not simply hop on into the target.
+        v.y *= -RESTITUTION; v.x *= .05; v.z *= .05;
+      } else for (const k of ['x', 'y', 'z']) v[k] *= k === axis ? -WALL : k === 'y' ? GRAZE : .8;
+      Object.assign(s, { ...at, startX: at.x, startY: at.y, startZ: at.z, vx: v.x, vy: v.y, vz: v.z, before: s.before + time, time: 0, ticks: 0, bounced: { x: round1(at.x), y: round1(at.y), z: round1(at.z), surface: hit.type, building: hit.building ?? null } });
     }
     // Where would this throw end right now? Nothing in the game changes.
     simulate(angle, power, direction = 0, type = 'normal', player = this.turn, swept = false) {
@@ -650,8 +752,19 @@
       for (let i = 1; i <= 160; i++) { if (at(i * unit).angle >= angle) { hi = i * unit; break; } lo = i * unit; }
       if (!hi || !lo) return null;
       for (let i = 0; i < 30; i++) { const mid = (lo + hi) / 2; if (at(mid).angle >= angle) hi = mid; else lo = mid; }
-      const v = at(hi), power = Math.hypot(v.flat, v.y);
+      const v = at(hi), power = Math.hypot(v.flat, v.y) / BANANA[type].speed;
       return power > 360 ? null : { angle, power, direction: wrapDegrees((Math.atan2(v.z, v.x) - heading) / RAD), time: hi };
+    }
+    /* Where would the last throw of this player come down in the present wind, with the given sort? Free flight,
+       houses ignored; measured like history. Null without a throw or after a jump. */
+    correction(player = this.turn, type) {
+      const h = this.history[player]; if (!h || h.stale || !this.gorillas[1 - player]) return null;
+      const o = this.gorillas[1 - player], s = this.launch(player, h.angle, h.power, h.direction, BANANA[type] ? type : h.type), { gravity } = this.options, heading = this.opponentHeading(player);
+      const top = s.startY + (s.vy > 0 ? s.vy * s.vy / (2 * gravity) * SCALE : 0), level = top > o.y + 14 ? o.y + 14 : 0;
+      const p = pointAt(s, (s.vy + Math.sqrt(Math.max(0, s.vy * s.vy + 2 * gravity * (s.startY - level) / SCALE))) / gravity, this.wind, gravity, this.windZ);
+      const dx = p.x - o.x, dz = p.z - o.z, along = Math.cos(heading) * dx + Math.sin(heading) * dz;
+      // A throw that never gets up to the target is short, wherever it reaches the street.
+      return { along: round1(level ? along : Math.min(along, top - o.y - 14)), across: round1(Math.cos(heading) * dz - Math.sin(heading) * dx) };
     }
     // Thin gravity makes one power step wider than a gorilla: the finer half steps decide there.
     get powerStep() { return this.options.gravity < 5 ? .5 : 1; }
@@ -686,30 +799,57 @@
       return null;
     }
     gauss() { return Math.sqrt(-2 * Math.log(1 - this.random() * .999999)) * Math.cos(2 * Math.PI * this.random()); }
-    /* A cracked house that would come down on the opponent: where to hit it. */
+    /* Plays a throw on a copy of the round and returns that copy after everything has settled. */
+    rehearse(player, angle, power, direction, type = 'normal') {
+      const copy = Object.assign(Object.create(Game3D.prototype), { random: () => .5 });
+      copy.restore(this.snapshot()); copy.turn = player; copy.lastChance = null; copy.phase = 'aiming'; copy.options.cpu = null;
+      if (copy.fire(angle, power, direction, type)) for (let i = 0; i < 600 && ['flying', 'impact'].includes(copy.phase) && !copy.decided; i++) copy.update(.25);
+      return copy;
+    }
+    /* A cracked house, or the cracked pillars of a portal, that would come down on the opponent: where to hit it. */
     demolition(player) {
-      const o = this.gorillas[1 - player];
+      const o = this.gorillas[1 - player], home = this.homeOf(1 - player), step = this.powerStep; let rehearsals = 0;
       for (const [index, b] of this.buildings.entries()) {
-        if (!b.weak || b.strength > .62 || b.player !== undefined) continue;
-        const { x, z, level } = b.weak, cx = b.x + b.width / 2, cz = b.z + b.depth / 2, ahead = (o.x - cx) * x + (o.z - cz) * z, side = Math.abs((o.x - cx) * z - (o.z - cz) * x);
-        if (ahead < 0 || side > (x ? b.depth : b.width) / 2 || Math.hypot(ahead, o.y - level * CELL) > (b.ny - level) * CELL) continue;
-        const to = { x: cx + x * b.width / 2, y: (level + .5) * CELL, z: cz + z * b.depth / 2 };
-        for (const angle of [50, 60, 40, 68, 30, 75]) {
-          const s = this.solve(player, angle, { to }), hit = s && this.simulate(angle, Math.round(s.power), Math.round(s.direction), 'normal', player);
-          if (hit?.type === 'building' && hit.building === index && Math.abs(hit.y - to.y) < 20) return { angle, to };
+        if (!b.weak || b.strength > .62 || index === home && !b.portal) continue;
+        const { x, z, level } = b.weak, cx = b.x + b.width / 2, cz = b.z + b.depth / 2, spots = [];
+        if (index === home) { const a = this.opponentHeading(1 - player), side = Math.sign(Math.cos(a)); for (const dz of [-1, 1]) spots.push({ x: cx + side * b.width / 2, y: b.height - 18, z: cz + dz * (b.depth / 2 - 4) }); }
+        else {
+          const ahead = (o.x - cx) * x + (o.z - cz) * z - (x ? b.width : b.depth) / 2, side = Math.abs((o.x - cx) * z - (o.z - cz) * x);
+          if (ahead < 0 || side > (x ? b.depth : b.width) / 2 || Math.hypot(ahead, o.y - level * CELL) > (b.ny - level) * CELL) continue;
+          for (const dy of [4, 14, 26]) spots.push({ x: cx + x * b.width / 2, y: level * CELL + dy, z: cz + z * b.depth / 2 });
+        }
+        for (const to of spots) for (const angle of [50, 60, 40, 68, 30, 75]) {
+          const s = this.solve(player, angle, { to }); if (!s) continue;
+          const power = Math.round(s.power / step) * step, direction = Math.round(s.direction), hit = this.simulate(angle, power, direction, 'normal', player);
+          if (hit?.type !== 'building' || hit.building !== index || Math.abs(hit.y - to.y) > 20) continue;
+          if (++rehearsals > 3) return null;
+          const end = this.rehearse(player, angle, power, direction); if (end.winner === player || end.lastChance?.player === 1 - player) return { angle, to, building: index };
         }
       }
       return null;
     }
+    /* Should the computer rather leave its roof? Yes if the opponent has nearly found the range while its own
+       last throw was no better, or if the house is about to come down. Returns a building or null. */
+    escape(player) {
+      const skill = CPU[this.options.cpu] || CPU.medium, own = this.history[player], other = this.history[1 - player], home = this.buildings[this.homeOf(player)];
+      const ranged = other && !other.stale && !other.blocked && other.miss > 0 && other.miss < 24 && !(own && !own.stale && own.miss < other.miss);
+      // The strong computer also looks at the cracked house behind itself, once the opponent has started throwing.
+      if (!(this.jumps[player] > 0) || this.random() > skill.dodge) return null;
+      if (!ranged && !(home && home.strength < .45) && !(skill === CPU.hard && this.throws[1 - player] === 1 && this.demolition(1 - player))) return null;
+      const targets = this.jumpTargets(player); if (!targets.length) return null;
+      // Rather a roof without a cracked house in reach, and far from the old one.
+      const safe = t => this.buildings.every(b => b.strength > .6 || Math.hypot(b.x + b.width / 2 - t.x, b.z + b.depth / 2 - t.z) > 120) ? 60 : 0;
+      return targets.sort((a, b) => safe(b) + b.distance - safe(a) - a.distance)[0].building;
+    }
     /* The computer sees the same city as the player. It knows a clear throw, but misjudges the target by a
        random error that shrinks with every throw of the round and tends to correct the last miss. */
     cpuShot(player = this.turn) {
-      const skill = CPU[this.options.cpu] || CPU.medium, last = this.history[player], tries = this.throws[player];
+      const skill = CPU[this.options.cpu] || CPU.medium, last = this.history[player]?.stale ? null : this.history[player], tries = this.practice[player];
       const spread = Math.max(skill.floor, skill.spread * skill.learn ** tries);
       let type = 'normal';
       const loaded = ['heavy', 'split'].filter(t => this.ammo[player][t] > 0);
       if (loaded.length && this.random() < skill.special) type = this.pick(loaded);
-      const target = skill === CPU.hard ? this.demolition(player) : null, to = target?.to || null; if (target) type = 'normal';
+      const target = skill === CPU.hard || skill === CPU.medium && this.random() < .3 ? this.demolition(player) : null, to = target?.to || null; if (target) type = 'normal';
       const clear = angle => {
         const s = this.solve(player, angle, { type }); if (!s) return false;
         const r = this.simulate(angle, Math.round(s.power), Math.round(s.direction), type, player);
@@ -730,7 +870,7 @@
         if (across * last.across > 0) across = -across * .6;
       }
       const s = this.solve(player, angle, { along, across, type, to }) || this.solve(player, angle, { type }) || { power: 70, direction: 0 }, step = this.powerStep;
-      return { angle, power: clamp(Math.round(s.power / step) * step, 5, 360), direction: clamp(Math.round(s.direction), -180, 180), type };
+      return { angle, power: clamp(Math.round(s.power / step) * step, 5, 360), direction: clamp(Math.round(s.direction), -180, 180), type, jump: this.escape(player) };
     }
 
     /* ---------- Damage ---------- */
@@ -754,7 +894,7 @@
     score(b, cells) { const s = this.stats[this.turn]; s.floors = round1(s.floors + cells / (b.nx * b.nz)); }
     /* Rattles the storeys around a hit. x/z: the damaged side, toward which the house will lean. */
     weaken(b, y, radius, amount, x, z) {
-      intact(b); if (this.district.id === 'oldtown') amount *= 1.45;
+      intact(b); if (this.district.id === 'oldtown') amount *= 1.3;
       for (let level = 0; level < b.ny; level++) b.wear[level] = Math.round(1e4 * (b.wear[level] + amount * clamp(1.25 - Math.abs((level + .5) * CELL - y) / (radius + 14), 0, 1))) / 1e4;
       b.lean.x += amount * x; b.lean.z += amount * z;
     }
@@ -796,7 +936,7 @@
           for (const [index, cells] of this.carve(e.x, e.y, e.z, e.radius)) {
             const b = this.buildings[index], nx = clamp((e.x - b.x - b.width / 2) / (b.width / 2), -1, 1), nz = clamp((e.z - b.z - b.depth / 2) / (b.depth / 2), -1, 1);
             // A full hit removes about a hemisphere; grazing ones shake the house less.
-            this.weaken(b, e.y, e.radius, Math.min(.75, .52 * (e.radius / 15) ** 1.1) * Math.min(1, cells / (.0016 * (e.radius + 3) ** 3)), nx, nz);
+            this.weaken(b, e.y, e.radius, Math.min(.75, .48 * (e.radius / 15) ** 1.1) * Math.min(1, cells / (.0016 * (e.radius + 3) ** 3)), nx, nz);
             touch(index);
           }
           this.emit('explosion', e.x, e.y, e.z, { radius: e.radius, delay: e.delay, gas: e.gas === true });
@@ -830,14 +970,15 @@
       const b = this.buildings[index], cells = this.takeCells(b, loose);
       const mean = k => cells.reduce((sum, c) => sum + c[k], 0) / cells.length, at = [mean('x'), mean('y'), mean('z')];
       this.collapses.push({ building: index, cells, age: 0, x: at[0], y: at[1], z: at[2] });
-      this.emit('collapse', ...at, { building: index, count: cells.length }); this.revision++; this.countCollapse(b, cells.length);
+      this.emit('collapse', ...at, { building: index, count: cells.length, big: this.countCollapse(b, cells.length) }); this.revision++;
       if (cells.length >= 16) this.gorillas.forEach((g, player) => { if (cells.filter(c => c.y > g.y + 24 && Math.abs(c.x - g.x) < 10 && Math.abs(c.z - g.z) < 10).length >= 2) this.kill(player, 'crushed'); });
     }
     takeCells(b, list) {
       this.score(b, list.length);
       return list.map(i => { b.removed.add(i); return { x: b.x + (i % b.nx + .5) * CELL, y: (Math.floor(i / (b.nx * b.nz)) + .5) * CELL, z: b.z + (Math.floor(i / b.nx) % b.nz + .5) * CELL, color: b.color }; });
     }
-    countCollapse(b, cells) { const s = this.stats[this.turn], floors = round1(cells / (b.nx * b.nz)); if (floors >= 2) s.collapses++; s.biggest = Math.max(s.biggest, floors); }
+    // Is it a big one? Messages and statistics share this one threshold.
+    countCollapse(b, cells) { const s = this.stats[this.turn], floors = round1(cells / (b.nx * b.nz)), big = floors >= BIG; if (big) s.collapses++; s.biggest = Math.max(s.biggest, floors); return big; }
     // Publishes the condition of a house: remaining strength, weakest storey and the side it leans to.
     assess(b) {
       const { level, damage } = weakest(b), { x, z } = b.lean, side = Math.abs(x) >= Math.abs(z) ? { x: Math.sign(x) || 1, z: 0 } : { x: 0, z: Math.sign(z) };
@@ -862,14 +1003,15 @@
       const b = this.buildings[index], cells = this.takeCells(b, upper), base = cells.filter(c => c.y < (level + 1) * CELL), u = c => c.x * dir.x + c.z * dir.z;
       const edge = Math.max(...base.map(u)) + CELL / 2, across = [Math.min(...cells.map(c => c.x * dir.z + c.z * dir.x)) - 4, Math.max(...cells.map(c => c.x * dir.z + c.z * dir.x)) + 4], middle = (across[0] + across[1]) / 2;
       const pivot = dir.x ? { x: dir.x * edge, y: level * CELL, z: middle * dir.x } : { x: middle * dir.z, y: level * CELL, z: dir.z * edge };
-      const t = { id: this.topples.length + 1, building: index, pivot, dir, height, width: across[1] - across[0], cells, count: cells.length, angle: Math.PI / 2, duration: 1, age: 0, landed: false, chain, player: this.turn, cause: this.impacts.length - 1, rider: b.player !== undefined && this.gorillas[b.player].y >= level * CELL ? b.player : null };
+      const t = { id: this.topples.length + 1, building: index, pivot, dir, height, width: across[1] - across[0], cells, count: cells.length, angle: Math.PI / 2, duration: 1, age: 0, landed: false, chain, player: this.turn, cause: this.impacts.length - 1, rider: null };
+      const rider = this.gorillas.findIndex(g => g.y >= level * CELL && g.x > b.x && g.x < b.x + b.width && g.z > b.z && g.z < b.z + b.depth); if (rider >= 0) t.rider = rider;
       for (let a = 3; a < 90; a += 3) {
         let contacts = 0; for (const c of cells) { const p = this.turned(t, c, a * RAD), at = this.terrainAt(p.x, p.y, p.z); if (at && at - 1 !== index && ++contacts === 3) break; }
         if (contacts === 3) { t.angle = a * RAD; break; }
       }
       t.duration = Math.round(100 * (.8 + .11 * Math.sqrt(height)) * (t.angle / (Math.PI / 2)) ** .4) / 100;
-      this.topples.push(t); this.revision++; this.countCollapse(b, cells.length);
-      this.emit('topple', pivot.x, pivot.y + height / 2, pivot.z, { building: index, count: cells.length, topple: t.id, player: this.turn });
+      this.topples.push(t); this.revision++; const big = this.countCollapse(b, cells.length);
+      this.emit('topple', pivot.x, pivot.y + height / 2, pivot.z, { building: index, count: cells.length, big, topple: t.id, player: this.turn });
     }
     // World position of a cell of a toppling part after rotating by an angle around its lower edge.
     turned(t, c, angle) {
@@ -885,7 +1027,7 @@
         let touching = 0;
         for (const c of t.cells) { const p = this.turned(t, c, angle); if (Math.abs(p.x - g.x) < 11 && Math.abs(p.z - g.z) < 11 && p.y > g.y - 2 && (final || p.y < g.y + 32) && ++touching === 2) break; }
         if (touching < 2) return;
-        if (t.cause >= 0 && this.impacts[t.cause] && this.winner === null) this.blame(t.cause);
+        if (t.cause >= 0 && this.impacts[t.cause] && !this.decided) this.blame(t.cause);
         this.kill(player, 'crushed');
       });
     }
@@ -917,13 +1059,19 @@
       if (own.player !== undefined) this.revision++;
     }
     kill(player, reason) {
-      if (this.winner !== null || !this.gorillas[player].alive) return;
-      const g = this.gorillas[player], t = this.gorillas[1 - player]; g.alive = false; g.fall = null; g.push = null;
-      this.winner = 1 - player; this.winReason = reason; this.scores[this.winner]++;
-      const distance = Math.round(Math.hypot(g.x - t.x, g.z - t.z));
-      this.finisher = { player: this.winner, type: this.aim?.type || 'normal', reason, distance };
-      if (this.winner === this.turn) this.stats[this.turn].farthest = Math.max(this.stats[this.turn].farthest, distance);
+      if (this.decided || !this.gorillas[player].alive || this.lastChance?.player === player) return;
+      const g = this.gorillas[player], t = this.gorillas[1 - player], distance = Math.round(Math.hypot(g.x - t.x, g.z - t.z));
+      const finisher = { player: 1 - player, type: this.aim?.type || 'normal', reason, kind: player === this.turn ? 'own' : reason === 'hit' ? 'hit' : 'demolition', distance };
+      if (reason === 'hit') this.stats[this.turn].farthest = Math.max(this.stats[this.turn].farthest, distance);
+      // Whoever has had fewer turns this round answers with one last banana, dazed but on its feet.
+      if (!this.lastChance && this.turns[1 - player] > this.turns[player]) { this.lastChance = { player, ready: false, finisher, impact: null }; g.dazed = true; return; }
+      g.alive = false; g.fall = null; g.push = null;
+      if (this.lastChance) { this.draw = true; this.emit('draw', g.x, g.y, g.z, { player }); }
+      else this.crown(finisher);
     }
+    crown(finisher) { this.winner = finisher.player; this.winReason = finisher.reason; this.finisher = finisher; this.scores[this.winner]++; }
+    // Nothing that happens later in this turn can change its result.
+    get decided() { return this.winner !== null || this.draw || this.lastChance?.ready === false; }
     collide(hit, s = this.shot) {
       const k = this.options.gravity, w = s ? s.windScale * windGain(s, s.time, k) : 0;
       const energy = s ? ((s.vx + this.wind * w) ** 2 + (s.vy - k * s.time) ** 2 + (s.vz + this.windZ * w) ** 2) / 2 : 0;
@@ -946,13 +1094,16 @@
     keepResult(s) {
       if (!this.aim) return;
       const { heading, x, z, player, angle, power, direction, type, best } = this.aim, hit = s.result >= 0 ? this.impacts[s.result] : null, direct = hit?.type === 'gorilla' && hit.player !== player;
-      const at = direct || !s.cross ? s : s.cross, dx = at.x - x, dz = at.z - z;
-      const along = round1(Math.cos(heading) * dx + Math.sin(heading) * dz), across = round1(Math.cos(heading) * dz - Math.sin(heading) * dx), miss = direct ? 0 : round1(Math.hypot(along, across));
+      const offset = at => { const dx = at.x - x, dz = at.z - z; return { along: round1(Math.cos(heading) * dx + Math.sin(heading) * dz), across: round1(Math.cos(heading) * dz - Math.sin(heading) * dx) }; };
+      // A bouncer is judged by its aim, that is up to the first thing it touches.
+      const bounce = s.bounced && { x: s.bounced.x, y: s.bounced.y, z: s.bounced.z, ...offset(s.bounced) }, { along, across } = offset(direct ? s : s.cross || s.bounced || s), miss = direct ? 0 : round1(Math.hypot(along, across));
       if (best && best.miss <= miss) return;
       this.aim.best = { miss, result: s.result ?? -1, near: s.near };
       // blocked: something stood in the way well before the target.
-      const blocked = !direct && !s.cross && along < -40 && (hit?.type === 'building' || hit?.type === 'prop');
-      this.history[player] = { angle, power, direction, type, path: s.path, impact: hit ? { x: hit.x, y: hit.y, z: hit.z, type: hit.type, building: hit.building ?? null } : null, along, across, miss, blocked, bounced: s.bounced };
+      const first = s.bounced || hit, blocked = !direct && !s.cross && along < -40 && (s.bounced?.surface === 'building' || !s.bounced && (hit?.type === 'building' || hit?.type === 'prop'));
+      // The house that stopped the banana before it came down to the target, and whose it is.
+      const building = direct || s.cross || along > 12 ? null : first?.building ?? null, { homes, wind } = this.aim, obstacle = building === null ? null : { building, kind: building === homes[0] ? 'own' : building === homes[1] ? 'target' : 'other' };
+      this.history[player] = { angle, power, direction, type, path: s.path, impact: hit ? { x: hit.x, y: hit.y, z: hit.z, type: hit.type, building: hit.building ?? null } : null, along, across, miss, blocked, bounced: s.bounced, bounce: bounce || null, obstacle, wind: { ...wind }, stale: false };
     }
     track(s) {
       if (s.ticks % 6 === 0) { s.trail.push({ x: s.x, y: s.y, z: s.z }); if (s.trail.length > 32) s.trail.shift(); }
@@ -982,14 +1133,14 @@
         const { charged, bounced, y: height } = s, hit = this.advance(s);
         if (s.charged && !charged) { this.sunHit = true; this.lastEvent = 'sun'; this.emit('sun', s.x, s.y, s.z, { player: s.player }); }
         if (s.bounced && !bounced) { s.path.push({ x: s.bounced.x, y: s.bounced.y, z: s.bounced.z }); this.emit('bounce', s.x, s.y, s.z, { player: s.player, surface: s.bounced.surface }); }
-        if (!s.cross && height > this.aim.y && s.y <= this.aim.y) s.cross = { x: s.x, z: s.z };
+        if (!s.cross && !s.bounced && height > this.aim.y && s.y <= this.aim.y) s.cross = { x: s.x, z: s.z };
         if (hit?.type === 'out') { this.shots = this.shots.filter(o => o !== s); s.path.push({ x: round1(s.x), y: round1(s.y), z: round1(s.z) }); this.keepResult(s); }
         else if (hit) this.strike(s, hit);
         else { this.track(s); if (s.type === 'split' && !s.split && s.vy <= this.options.gravity * s.time) this.split(s); }
-        if (this.winner !== null) break;
+        if (this.decided) break;
       }
       this.motion(STEP / SPEED);
-      if (this.winner !== null || !this.shots.length) this.endFlight(); else this.shot = this.shots[0];
+      if (this.decided || !this.shots.length) this.endFlight(); else this.shot = this.shots[0];
     }
     get moving() { return this.gorillas.some(g => g.alive && (g.fall || g.push)) || this.topples.some(t => !t.landed); }
     // Falling gorillas and houses, always in the same small steps.
@@ -1004,7 +1155,7 @@
         const f = g.fall; f.age += seconds; g.y = Math.max(f.to, f.from - FALL_G / 2 * f.age * f.age);
         if (g.y > f.to) return;
         g.fall = null; this.calm = Math.min(this.calm, .3); this.emit('land', g.x, g.y, g.z, { player, height: f.from - f.to });
-        if (f.from - f.to >= DEADLY_FALL && this.winner === null) { this.kill(player, 'fall'); if (this.impacts[f.cause]) this.blame(f.cause); }
+        if (f.from - f.to >= DEADLY_FALL && !this.decided) { this.kill(player, 'fall'); if (this.impacts[f.cause]) this.blame(f.cause); }
       });
       for (const t of [...this.topples]) if (!t.landed) {
         const before = t.age; t.age += seconds;
@@ -1016,12 +1167,23 @@
       if (this.aim?.type === 'split' && best?.near && best.miss > 0) this.nearMiss(best.near);
       this.shots = []; this.accumulator = 0;
       if (!this.impacts.length) { this.lastEvent = 'miss'; this.finishShot(); return; }
-      if (this.winner === null && best?.result >= 0) this.impact = this.impacts[best.result];
+      if (!this.decided && best?.result >= 0) this.impact = this.impacts[best.result];
       this.phase = 'impact'; this.shot = this.landed[this.impacts.indexOf(this.impact)] || this.landed.at(-1);
     }
     finishShot() {
+      const chance = this.lastChance, last = this.impact;
+      if (chance?.ready) {
+        const g = this.gorillas[chance.player]; this.lastChance = null;
+        // The answer failed: the first hit counts, and the pictures return to it.
+        if (!this.draw) { g.alive = false; g.dazed = false; g.fall = g.push = null; this.impact = chance.impact; this.crown(chance.finisher); }
+      }
       super.finishShot(); this.shots = []; this.landed = []; this.aim = null;
-      if (this.gusts && this.winner === null) { const n = this.throws[0] + this.throws[1]; ({ x: this.wind, z: this.windZ } = this.gust(n)); this.nextWind = this.gust(n + 1); }
+      if (this.draw) this.phase = 'roundOver';
+      else if (chance && !chance.ready) {
+        const g = this.gorillas[chance.player]; this.turn = chance.player; chance.ready = true; chance.impact = last && { ...last };
+        this.emit('lastchance', g.x, g.y, g.z, { player: chance.player, reason: chance.finisher.reason });
+      }
+      if (this.gusts && this.winner === null && !this.draw) { const n = this.turns[0] + this.turns[1]; ({ x: this.wind, z: this.windZ } = this.gust(n)); this.nextWind = this.gust(n + 1); }
       // Cranes and the airship move by a fixed step after every throw, so both players can plan for it.
       const { left, right, back, front } = cityBounds(this);
       for (const p of this.props) if (p.alive) {
@@ -1040,7 +1202,10 @@
       // Rubble stays for the round, but its single cells are only needed while it settles.
       for (const t of this.topples) if (t.landed) { t.age += seconds; if (t.cells.length && t.age > t.duration + 10) t.cells = []; }
       const phase = this.phase;
-      if (phase === 'flying' || phase === 'impact') {
+      if (phase === 'jumping') {
+        this.accumulator += Math.min(seconds, .25);
+        while (this.phase === 'jumping' && this.accumulator >= STEP / SPEED) { this.accumulator -= STEP / SPEED; this.soar(STEP / SPEED); }
+      } else if (phase === 'flying' || phase === 'impact') {
         this.accumulator += Math.min(seconds, .25);
         while (this.phase === 'flying') {
           const fast = this.shots.every(s => s.y > 650) && !this.moving, cost = STEP / (fast ? FAST : SPEED);
@@ -1049,7 +1214,7 @@
         }
         while (phase === 'impact' && this.phase === 'impact' && this.accumulator >= STEP / SPEED) {
           this.accumulator -= STEP / SPEED; this.motion(STEP / SPEED);
-          if (!this.moving && this.calm >= .6 && Math.min(...this.impacts.map(i => i.age)) >= (this.winner !== null ? .8 : .65)) this.finishShot();
+          if (!this.moving && this.calm >= .6 && Math.min(...this.impacts.map(i => i.age)) >= (this.decided ? .8 : .65)) this.finishShot();
         }
       } else if (phase === 'celebrating') {
         this.celebrationAge += seconds;
@@ -1059,7 +1224,7 @@
 
     /* ---------- Session ---------- */
     snapshot() {
-      const state = super.snapshot(); state.version = 5;
+      const state = super.snapshot(); state.version = 6;
       state.buildings = this.buildings.map(b => ({ ...b, removed: [...b.removed] }));
       state.impactIndex = this.impacts.indexOf(this.impact);
       return JSON.parse(JSON.stringify(state));
@@ -1077,10 +1242,10 @@
       return true;
     }
   }
-  const STATE_KEYS = ['options', 'scores', 'turn', 'round', 'lastShots', 'phase', 'shot', 'shots', 'landed', 'impact', 'impacts', 'winner', 'winReason', 'finisher', 'sunHit', 'lastEvent', 'celebrationAge', 'accumulator', 'calm', 'aim', 'buildings', 'gorillas', 'props', 'ammo', 'throws', 'history', 'events', 'eventId', 'collapses', 'topples', 'district', 'weather', 'wind', 'windZ', 'gusts', 'nextWind', 'plots', 'streets', 'bridges', 'park', 'layout', 'plan', 'scenario', 'attempts', 'unfair', 'seed', 'stats', 'craters', 'revision', 'dayHour', 'mode'];
+  const STATE_KEYS = ['options', 'scores', 'turn', 'round', 'lastShots', 'phase', 'shot', 'shots', 'landed', 'impact', 'impacts', 'winner', 'winReason', 'finisher', 'draw', 'lastChance', 'jumps', 'turns', 'practice', 'landscape', 'sunHit', 'lastEvent', 'celebrationAge', 'accumulator', 'calm', 'aim', 'buildings', 'gorillas', 'props', 'ammo', 'throws', 'history', 'events', 'eventId', 'collapses', 'topples', 'district', 'weather', 'wind', 'windZ', 'gusts', 'nextWind', 'plots', 'streets', 'bridges', 'park', 'layout', 'plan', 'scenario', 'attempts', 'unfair', 'seed', 'stats', 'craters', 'revision', 'dayHour', 'mode'];
   const finite = (o, keys) => Boolean(o) && keys.every(k => Number.isFinite(o[k]));
   function validState(state) {
-    if (!state || state.version !== 5 || state.mode !== '3d' || !phases.includes(state.phase)) return false;
+    if (!state || state.version !== 6 || state.mode !== '3d' || !phases.includes(state.phase)) return false;
     const point = p => finite(p, ['x', 'y', 'z']), list = (a, max, test) => Array.isArray(a) && a.length <= max && a.every(test), pair = (a, test) => Array.isArray(a) && a.length === 2 && a.every(test);
     const count = n => Number.isInteger(n) && n >= 0, o = state.options;
     if (!o || !pair(o.names, n => typeof n === 'string') || !finite(o, ['gravity', 'target']) || o.gravity < .5 || o.gravity > 30 || !Number.isInteger(o.target) || o.target < 1 || o.target > 99 || !(o.cpu === null || Object.hasOwn(CPU, o.cpu))) return false;
@@ -1102,13 +1267,17 @@
     if (typeof state.seed !== 'string' || !LAYOUTS.includes(state.layout) || !Object.hasOwn(SCENARIOS, state.plan) || ![0, 1].every(p => state.scenario?.[p] && ['id', 'name', 'hint'].every(k => typeof state.scenario[p][k] === 'string')) || !['id', 'name', 'text'].every(k => typeof state.district.rule?.[k] === 'string')) return false;
     const road = s => finite(s, ['x1', 'z1', 'x2', 'z2', 'width']), breeze = w => finite(w, ['x', 'z']);
     if (!list(state.streets, 120, road) || !list(state.bridges, 20, road) || state.park && !finite(state.park, ['x', 'z', 'width', 'depth']) || state.nextWind && !breeze(state.nextWind) || state.gusts && !finite(state.gusts, ['angle', 'step', 'speed']) || Boolean(state.gusts) !== Boolean(state.nextWind)) return false;
-    if (!pair(state.stats, s => finite(s, ['throws', 'floors', 'collapses', 'biggest', 'farthest'])) || state.finisher && !([0, 1].includes(state.finisher.player) && BANANAS.includes(state.finisher.type) && WIN_REASONS.includes(state.finisher.reason) && Number.isFinite(state.finisher.distance))) return false;
+    if (!pair(state.stats, s => finite(s, ['throws', 'floors', 'collapses', 'biggest', 'farthest'])) || state.finisher && !([0, 1].includes(state.finisher.player) && BANANAS.includes(state.finisher.type) && WIN_REASONS.includes(state.finisher.reason) && ['hit', 'own', 'demolition'].includes(state.finisher.kind) && Number.isFinite(state.finisher.distance))) return false;
+    const chance = state.lastChance, leaping = state.gorillas.filter(g => g.leap);
+    if (typeof state.draw !== 'boolean' || !LANDSCAPES.includes(state.landscape) || ![state.jumps, state.turns, state.practice].every(a => pair(a, count))) return false;
+    if (chance && !([0, 1].includes(chance.player) && typeof chance.ready === 'boolean' && chance.finisher?.player === 1 - chance.player && WIN_REASONS.includes(chance.finisher.reason) && (!chance.ready || impact(chance.impact)))) return false;
+    if (leaping.length !== (state.phase === 'jumping' ? 1 : 0) || leaping.some(({ leap: l }) => !point(l.from) || !point(l.to) || !finite(l, ['age', 'duration']) || !(l.duration > 0) || !(l.building in state.buildings)) || leaping.length && !state.gorillas[state.turn].leap) return false;
     if (!list(state.topples, 200, t => finite(t, ['id', 'height', 'width', 'count', 'angle', 'duration', 'age', 'chain', 'player', 'cause']) && t.duration > 0 && point(t.pivot) && breeze(t.dir) && t.building in state.buildings && typeof t.landed === 'boolean' && list(t.cells, 32768, point))) return false;
     if (state.phase === 'flying' && (!state.shots.length || !finite(state.aim, ['x', 'y', 'z', 'heading', 'player']))) return false;
     if (state.phase === 'impact' && (!state.impacts.length || state.landed.length !== state.impacts.length)) return false;
-    if (['impact', 'celebrating', 'roundOver', 'matchOver'].includes(state.phase) && !state.impact) return false;
-    return !(['celebrating', 'roundOver', 'matchOver'].includes(state.phase) && state.winner === null);
+    if (['impact', 'celebrating', 'roundOver', 'matchOver'].includes(state.phase) && !state.impact && !state.draw) return false;
+    return !(!state.draw && ['celebrating', 'roundOver', 'matchOver'].includes(state.phase) && state.winner === null);
   }
-  const api = { Game3D, CELL, SUN, DISTRICTS, sunPosition, launchVector, pointAt, occupied, cellIndex, facingHeading, cityBounds, windsockSites, windPose, propDistance, toppleAngle, SCENARIOS, RULES };
+  const api = { Game3D, CELL, SUN, DISTRICTS, sunPosition, launchVector, pointAt, occupied, cellIndex, facingHeading, cityBounds, windsockSites, windPose, propDistance, toppleAngle, SCENARIOS, RULES, LANDSCAPES };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Gorillas3D = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

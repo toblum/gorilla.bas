@@ -4,7 +4,7 @@ const { Game3D, launchVector, pointAt, SUN, sunPosition, CELL, occupied } = requ
 const random = (seed = 42) => () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
 const make = options => new Game3D(options, random());
 const run = (g, fps = 60) => { for (let i = 0; i < fps * 70 && g.phase === 'flying'; i++) g.update(1 / fps); return g; };
-function clear(g) { g.buildings = []; g.props = []; g.wind = 0; g.windZ = 0; g.gorillas = [{ x: -200, y: 80, z: -70, alive: true }, { x: 200, y: 80, z: 70, alive: true }]; }
+function clear(g) { g.turns = [1, 1]; g.buildings = []; g.props = []; g.wind = 0; g.windZ = 0; g.gorillas = [{ x: -200, y: 80, z: -70, alive: true }, { x: 200, y: 80, z: 70, alive: true }]; }
 function block(x,y,z,nx=1,ny=20,nz=8) { return {x,z,nx,ny,nz,width:nx*CELL,height:ny*CELL,depth:nz*CELL,color:0,seed:1,style:'office',removed0:[],removed:new Set()}; }
 // Bearing toward the opponent is zero, so a street axis has to be converted for the thrower.
 const toward=(g,degrees,player=g.turn)=>((degrees-g.opponentHeading(player)*180/Math.PI+540)%360+360)%360-180;
@@ -59,7 +59,7 @@ test('A fast projectile cannot tunnel through a thin wall at different frame rat
 });
 test('Depth separates a clean miss from a direct hit for either player', () => {
   for(const player of [0,1]){
-    const g=make();clear(g);g.turn=player;
+    const g=make();clear(g);g.turn=player;g.turns[1-player]=2;
     g.fire(0,360,0);run(g);assert.equal(g.impact.type,'gorilla');assert.equal(g.impact.player,1-player);assert.equal(g.scores[player],1);assert.equal(g.winReason,'hit');
     const wrong=make();clear(wrong);wrong.turn=player;wrong.fire(0,360,19);run(wrong);assert.deepEqual(wrong.scores,[0,0]);
   }
@@ -104,7 +104,7 @@ test('Reject invalid spatial inputs and incomplete or incompatible snapshots', (
   const g=make();for(const args of [[45,65,181],[45,65,-181],[NaN,65,0],[45,Infinity,0],[45,65,NaN],[-1,65,0],[45,361,0]])assert.equal(g.fire(...args),false);
   assert.equal(g.restore({version:1}),false);assert.equal(g.restore({version:5,mode:'3d',phase:'aiming'}),false);
   const s=g.snapshot();s.buildings[0].removed=[Infinity];assert.equal(g.restore(s),false);
-  for(const spoil of [s=>{s.version=4},s=>{s.topples=[{id:1}]},s=>{s.streets=null},s=>{s.stats=[]},s=>{s.buildings[0].wear=[]},s=>{s.layout='maze'},s=>{s.scenario={}},s=>{s.gorillas[0].push={}},s=>{s.props=[{type:'crane'}]},s=>{s.ammo=[{}]},s=>{s.events=null},s=>{s.phase='flying'},s=>{s.phase='impact'},s=>{s.district={id:'moon',name:'x'}},s=>{s.plots.pop()},s=>{s.history=[1,2]}]){const bad=g.snapshot();spoil(bad);assert.equal(g.restore(bad),false);}
+  for(const spoil of [s=>{s.version=5},s=>{s.jumps=[1]},s=>{s.landscape='moon'},s=>{s.draw=null},s=>{s.lastChance={player:3}},s=>{s.gorillas[0].leap={}},s=>{s.phase='jumping'},s=>{s.topples=[{id:1}]},s=>{s.streets=null},s=>{s.stats=[]},s=>{s.buildings[0].wear=[]},s=>{s.layout='maze'},s=>{s.scenario={}},s=>{s.gorillas[0].push={}},s=>{s.props=[{type:'crane'}]},s=>{s.ammo=[{}]},s=>{s.events=null},s=>{s.phase='flying'},s=>{s.phase='impact'},s=>{s.district={id:'moon',name:'x'}},s=>{s.plots.pop()},s=>{s.history=[1,2]}]){const bad=g.snapshot();spoil(bad);assert.equal(g.restore(bad),false);}
   assert.ok(g.restore(g.snapshot()));
 });
 

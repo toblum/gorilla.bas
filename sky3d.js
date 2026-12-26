@@ -157,7 +157,7 @@
         attribute vec4 aWater;uniform mat4 uMatrix,uLightMatrix;varying vec3 vWorld;varying float vShore;varying vec3 vShadow;
         void main(){vWorld=aWater.xyz;vShore=aWater.w;gl_Position=uMatrix*vec4(aWater.xyz,1.0);vShadow=(uLightMatrix*vec4(aWater.xyz,1.0)).xyz*.5+.5;}`,`
         precision highp float;
-        uniform vec3 uFog,uSky,uSun,uHalo,uGlow,uDirect,uAmbient,uEye,uCenter;uniform vec4 uHaze;uniform float uTime,uArtificial,uRain,uShadowEnabled;uniform sampler2D uNoise,uShadowMap;
+        uniform vec3 uFog,uSky,uSun,uHalo,uGlow,uDirect,uAmbient,uEye,uCenter;uniform vec4 uHaze;uniform vec3 uMist;uniform float uTime,uArtificial,uRain,uShadowEnabled;uniform sampler2D uNoise,uShadowMap;
         uniform vec4 uFlash;uniform float uFlashRadius;
         varying vec3 vWorld;varying float vShore;varying vec3 vShadow;
         ${skyFunction}
@@ -196,7 +196,7 @@
           color+=uArtificial*vec3(1.0,.66,.33)*glitter*exp(-max(0.0,vShore)*.0105)*.34*smoothstep(900.0,380.0,abs(p.x-uCenter.x));
           float flash=max(0.0,1.0-length(vWorld-uFlash.xyz)/(uFlashRadius*1.6));color+=vec3(1.0,.57,.2)*flash*flash*uFlash.w*.5;
           float fog=smoothstep(uHaze.x,uHaze.y,length(p-uCenter.xz))*uHaze.z;
-          fog=max(fog,1.0-exp(-distance*uHaze.w));
+          fog=max(fog,min(.94,1.0-exp(-max(0.0,distance-uMist.y)*uMist.x*1.4)));
           gl_FragColor=vec4(mix(color,hazeColor(v),fog),1.0);
         }`,['aWater']);
       this.seaBuffer=gl.createBuffer();this.seaCount=0;
@@ -215,7 +215,7 @@
       this.rainBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,this.rainBuffer);gl.bufferData(gl.ARRAY_BUFFER,rain,gl.STATIC_DRAW);
     }
     // Rows follow the shoreline, so foam and shallows hug the curved beach.
-    buildSea(shore,ponds=[],basins=[]) {
+    buildSea(shore,ponds=[],basins=[],offshore=null,back=-300) {
       const steps=[-40,-14,0,12,28,55,100,180,330,620,1200,2400,5200],data=[],columns=[];
       for(let x=-5600;x<5600;)columns.push(x),x+=Math.abs(x)<1500?28:Math.abs(x)<2600?90:400;
       columns.push(5600);
@@ -223,6 +223,16 @@
       for(let i=0;i<columns.length-1;i++)for(let j=0;j<steps.length-1;j++){
         const a=point(columns[i],steps[j]),b=point(columns[i],steps[j+1]),c=point(columns[i+1],steps[j+1]),d=point(columns[i+1],steps[j]);
         data.push(...a,...b,...c,...a,...c,...d);
+      }
+      if(offshore) {
+        // An island: water also behind the city, as far as it lies off the land.
+        const xs=[-5600,-3600,-2500,-1900],zs=[-5600,-3400,-2200,back-1100];for(let x=-1500;x<=1500;x+=50)xs.push(x);xs.push(1900,2500,3600,5600);for(let z=back-850;z<shore(0)+260;z+=50)zs.push(z);
+        const depth=xs.map(x=>zs.map(z=>offshore(x,z)));
+        for(let i=0;i<xs.length-1;i++)for(let j=0;j<zs.length-1;j++){
+          const at=(a,b)=>[xs[i+a],-2.04,zs[j+b],depth[i+a][j+b]],q=[at(0,0),at(0,1),at(1,1),at(1,0)];
+          if(Math.max(...q.map(p=>p[3]))<-30||zs[j]>shore(Math.max(-1700,Math.min(1700,xs[i])))+60&&q.every(p=>p[2]>shore(Math.max(-1700,Math.min(1700,p[0])))-10))continue;
+          data.push(...q[0],...q[1],...q[2],...q[0],...q[2],...q[3]);
+        }
       }
       for(const p of ponds)for(let i=0;i<24;i++)for(const [r,s] of [[0,1/2],[1/2,1]]){
         const at=(q,k)=>{const a=k*Math.PI/12;return [p.x+Math.cos(a)*p.rx*q,p.y,p.z+Math.sin(a)*p.rz*q,86+(1-q)*30];};
@@ -261,7 +271,7 @@
       const gl=this.gl,u=this.common(this.sea,view),l=view.light;
       gl.uniformMatrix4fv(u.uMatrix,false,view.matrix);gl.uniformMatrix4fv(u.uLightMatrix,false,view.lightMatrix);
       gl.uniform3fv(u.uDirect,l.direct);gl.uniform3fv(u.uAmbient,l.ambient);gl.uniform3fv(u.uEye,view.eye);gl.uniform3fv(u.uCenter,view.center);
-      gl.uniform4fv(u.uHaze,view.haze);gl.uniform1f(u.uArtificial,l.artificial);gl.uniform1f(u.uRain,l.weather.rain);
+      gl.uniform4fv(u.uHaze,view.haze);gl.uniform3fv(u.uMist,view.mist||[0,1,60]);gl.uniform1f(u.uArtificial,l.artificial);gl.uniform1f(u.uRain,l.weather.rain);
       gl.uniform1f(u.uShadowEnabled,view.shadowTexture?1:0);gl.bindTexture(gl.TEXTURE_2D,view.shadowTexture||null);gl.uniform1i(u.uShadowMap,0);
       gl.uniform4fv(u.uFlash,view.flash);gl.uniform1f(u.uFlashRadius,view.flashRadius);
       gl.bindBuffer(gl.ARRAY_BUFFER,this.seaBuffer);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,0,0);

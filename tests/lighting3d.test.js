@@ -149,7 +149,7 @@ test('Residential windows wind down overnight and recover toward dawn while stre
 });
 test('Explosion illumination is local, decays to zero and is disabled for reduced motion',()=>{
  const hit={x:0,y:30,z:0,radius:20,age:0},saved={...hit};
- const first=view.explosionLight(hit);assert.ok(first.strength>2);assert.ok(first.radius<=250);
+ const first=view.explosionLight(hit);assert.ok(first.strength>.8&&first.strength<=1.4,'no flat yellow facades');assert.ok(first.radius<=130);
  assert.ok(view.explosionLight({...hit,age:.4}).strength<first.strength);
  for(const age of [-.1,1.35,2])assert.equal(view.explosionLight({...hit,age}).strength,0);
  assert.equal(view.explosionLight(hit,true).strength,0);assert.equal(view.explosionLight(null).strength,0);
@@ -178,4 +178,10 @@ test('Banana keeps its curved geometry, grows with distance and differs per type
  const plain=build({});assert.ok(plain.count>60&&plain.count<1500);
  assert.ok(Array.from({length:plain.count},(_,i)=>plain.u8[i*STRIDE+24]).some(m=>m===MAT.banana));
  assert.ok(size(build({type:'heavy'}))>size(plain)*1.15);assert.ok(size(build({},6))>size(plain)*1.3,'far bananas stay visible');
+});
+test('Fog begins behind the scene, fills the streets first and leaves the near city clear',()=>{
+ const {city}=lab.renderer(),game=make();game.weather='fog';city.draw(game,0,lab.AIM,false);const [density,start,layer]=city.mist,haze=(d,y)=>Math.min(.9,1-Math.exp(-Math.max(0,d-start)*density*(.26+1.25*Math.exp(-y/layer))));
+ assert.ok(start>=130&&start<city.camera.pose.distance);assert.equal(haze(start*.9,0),0);
+ for(const d of [400,700,1100]){assert.ok(haze(start+d,5)>haze(start+d,120)+.12,'streets drown before the roofs');assert.ok(haze(start+d,120)>haze(start+d-250,120),'one row paler than the next');}
+ game.weather='clear';game.round++;city.draw(game,50,lab.AIM,false);assert.equal(city.mist[0],0);
 });

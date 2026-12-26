@@ -108,3 +108,56 @@ test('A falling house is watched where it stands, whichever way it falls',()=>{
   assert.deepEqual(p,dir.x?{x:edge,y:24,z:228}:{x:64,y:24,z:edge});
  }
 });
+
+test('Behind the thrower both apes and their tags stay clear of every panel: 40 cities, 3 window sizes, both players',()=>{
+ const lab=require('./render-lab.js'),window=lab.load(),{overlap}=lab.view,{obstacle}=lab.view,cities=Array.from({length:40},(_,i)=>lab.game(null,i*7919+3));
+ for(const [size,page] of Object.entries(lab.PAGE)){
+  // Only camera, projection and overlay matter here; the city itself is not modelled.
+  const {city}=lab.renderer(window,page);city.buildGround=()=>{city.land={turbines:[],fountains:[],basins:[]};city.buffers.ground.parts=[];};city.syncBuildings=()=>{city.windSites=[];city.slots=[];return new Map();};city.cacheHeights=()=>{};let clock=0;const heights=[];
+  cities.forEach((game,i)=>{for(const turn of [0,1]){
+   const at=`${size} city ${i} player ${turn}`;game.turn=turn;city.draw(game,clock+=2000,lab.AIM,true);
+   const figures=city.figureRects(),panels=[...Object.values(city.hudRects()),...city.places('#wind-3d,#district-label,#round-brief,#view-tools')],inside=r=>r.left>=1&&r.right<=page.width-1&&r.top>=1&&r.bottom<=page.height-1;
+   assert.ok(panels.length>=7&&panels.every(inside),at+': panels');
+   for(const f of figures){assert.ok(f?.label,at+': figure visible');for(const r of [f,f.label]){assert.ok(inside(r),at+': inside the picture');for(const q of panels)assert.equal(overlap(r,q),0,at+': covered');}}
+   const [a,b]=figures;for(const [p,q] of [[a,b],[a.label,b],[a,b.label],[a.label,b.label]])assert.equal(overlap(p,q),0,at+': apes and tags apart');
+   const me=game.gorillas[turn],eye=lab.view.lens(city.camera.pose,city.camera.frame.width,city.camera.frame.height).eye;
+   assert.ok([8,17,27].filter(y=>!obstacle(game,[me.x,me.y+y,me.z],eye)).length>=2,at+': no house in front of the thrower');
+   assert.ok(figures[turn].height>(size==='390'?26:32)&&figures[1-turn].height>12,`${at}: ${figures.map(f=>f.height|0)} px`);heights.push(figures[turn].height);
+  }});
+  const middle=heights.sort((a,b)=>a-b)[40];assert.ok(middle>=44,`the thrower is easy to read: ${size} ${middle|0} px`);
+ }
+});
+test('Panels have fixed places without overlaps; narrow windows share one place behind two tabs',()=>{
+ const {panelLayout,overlap}=require('../view3d.js');
+ for(const [w,h] of [[1244,548],[1600,700],[1100,480],[1099,600],[864,360],[640,420],[370,521],[304,317]])for(const profile of [true,false]){
+  const l=panelLayout(w,h,profile);for(const r of [l.map,l.replay,...(l.profile?[l.profile]:[])])assert.ok(r.left>=0&&r.top>=0&&r.right<=w&&r.bottom<=h&&r.width>=120&&r.height>=80,`${w}x${h} ${JSON.stringify(r)}`);
+  assert.equal(Boolean(l.profile),profile);if(profile)assert.equal(l.shared,!(w>=1100&&h>=480));
+  if(profile&&!l.shared){assert.equal(overlap(l.map,l.profile),0);assert.equal(overlap(l.replay,l.profile),0);}if(l.stacked)assert.equal(overlap(l.map,l.replay),0);
+ }
+ const lab=require('./render-lab.js'),{city,text}=lab.renderer(undefined,lab.PAGE[390]),game=lab.game('oldtown');city.draw(game,0,{...lab.AIM,angle:45.5},false);
+ assert.ok(city.hudRects().profile.visible&&!city.hudRects().map.visible);assert.ok(text.includes('45,5°'),'half degrees are not rounded away');assert.ok(text.includes('100'),'the height scale carries numbers');
+ city.tab='map';city.draw(game,16,lab.AIM,false);assert.ok(city.hudRects().map.visible&&!city.hudRects().profile.visible);
+ city.replay={clip:{frame:()=>({done:true})},before:new Map()};assert.ok(city.hudRects().replay.visible&&!city.hudRects().map.visible,'both step back for the replay');
+});
+test('A changed window keeps the personal view and fits it anew',()=>{
+ const lab=require('./render-lab.js'),{city,canvas}=lab.renderer(undefined,lab.PAGE[1280]),game=lab.game('garden');let t=0;const draw=()=>city.draw(game,t+=2000,lab.AIM,true);draw();const wide=structuredClone(city.camera.pose);
+ canvas.clientWidth=370;canvas.clientHeight=521;draw();assert.notDeepEqual(city.camera.pose,wide);const base=city.camera.pose.yaw;city.camera.orbit(.3,0);canvas.clientWidth=371;draw();near(Math.round((city.camera.pose.yaw-base)*50)/50,.3);
+});
+const lab=require('./render-lab.js');
+const jumper=()=>{for(let seed=1;seed<30;seed++){const game=lab.game(['downtown','garden','oldtown'][seed%3],seed),list=game.jumpTargets?.(game.turn)||[];if(list.length>1)return {game,list};}throw Error('no city with roofs to jump to');};
+test('Roofs offered for a jump are all in the free picture and can be picked; the old view returns',()=>{
+ const window=lab.load();for(const [w,h] of [[1280,800],[390,844]]){
+  const page=lab.PAGE[w],{city}=lab.renderer(window,page),{game,list}=jumper();let t=0;const draw=(n=1)=>{for(let i=0;i<n;i++)city.draw(game,t+=50,lab.AIM,false);};draw(4);
+  const before=structuredClone(city.camera.pose);city.setJumpPreview(list,1);draw(40);
+  assert.equal(city.marks.length,list.length);const panels=Object.values(city.hudRects()).filter(r=>r?.visible);
+  for(const m of city.marks){assert.equal(city.pickJump(m.x,m.y),m.index);const p=city.project(list[m.index].x,list[m.index].y,list[m.index].z);assert.ok(p.x>0&&p.x<page.width&&p.y>0&&p.y<page.height);assert.ok(!panels.some(r=>p.x>r.left&&p.x<r.right&&p.y>r.top&&p.y<r.bottom),`roof ${m.index} is covered at ${w}`);}
+  assert.equal(city.pickJump(-90,-90),-1);city.zoom(1.2);const saved=city.camera.snapshot();city.setJumpPreview(null,-1);draw(40);assert.equal(city.marks,null);
+  assert.ok(Math.hypot(...city.camera.pose.target.map((v,i)=>v-before.target[i]))<1&&Math.abs(city.camera.pose.distance-before.distance)<1,'the view before the choice');assert.ok(saved);
+ }
+});
+test('The camera goes along with a jump, dust marks the landing, then the next player has the usual view',()=>{
+ const window=lab.load(),{city}=lab.renderer(window),{game,list}=jumper(),player=game.turn;let t=0;const draw=(reduced=false)=>city.draw(game,t+=50,lab.AIM,reduced);draw();draw();
+ assert.ok(game.jump(list[0].building));let seen=0;for(let i=0;i<60&&game.phase==='jumping';i++){game.update(.05);draw();if(game.phase==='jumping'){assert.ok(city.camera.following);const g=city.stage[player],p=city.project(g.x,g.y+14,g.z);if(p.visible&&p.x>0&&p.x<city.width&&p.y>0&&p.y<city.height)seen++;}}
+ assert.ok(seen>6,`only ${seen} pictures show the ape`);draw();assert.ok(city.blasts.some(b=>b.type==='landing'));assert.ok(city.camera.following,'lingers on the landing');
+ for(let i=0;i<70;i++){game.update(.05);draw();}assert.ok(!city.camera.following);assert.ok(Math.abs(city.camera.pose.distance-city.camera.anchor.distance)<1);
+});

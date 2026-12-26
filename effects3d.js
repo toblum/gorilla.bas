@@ -6,7 +6,7 @@
   const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
   const smooth=t=>{t=clamp(t);return t*t*(3-2*t);};
   const hash=n=>{const h=Math.sin(n*91.17+13.7)*43758.5453;return h-Math.floor(h);};
-  const KIND={puff:0,dot:1,ring:2,glow:3,streak:4,arrow:5};
+  const KIND={puff:0,dot:1,ring:2,glow:3,streak:4,arrow:5,star:7};
   class Batch {
     constructor(capacity=1024){this.count=0;this.right=[1,0,0];this.up=[0,1,0];this.grow(capacity);}
     grow(capacity){
@@ -57,33 +57,55 @@
   const fire=[[1,.95,.72],[1,.76,.34],[.94,.42,.16],[.42,.20,.15]];
   const ramp=t=>{const x=clamp(t)*(fire.length-1),i=Math.min(fire.length-2,Math.floor(x)),f=x-i;return fire[i].map((v,k)=>v+(fire[i+1][k]-v)*f);};
   const scale=(c,l)=>c.map((v,i)=>v*l[i]);
-  const DURATION=3.4;
+  const DURATION=5.2;
+  // Where a thrown piece of masonry is: shared by the solid lumps and the smoke they trail.
+  function fragment(hit,i,t) {
+    const R=Math.max(5,hit.radius||12),seed=(hit.x*7.3+hit.z*3.1)%50,h=hash(i*7.7+seed),k=hash(i*3.1+seed),a=i*2.399+h,v=R*(1.0+h*2.9),up=18+k*44,s=R*(.035+.13*hash(i*11.3+seed)**3);
+    return [hit.x+Math.cos(a)*(R*.3+v*t),hit.y+up*t-44*t*t,hit.z+Math.sin(a)*(R*.3+v*t),s];
+  }
   function explosion(out,hit,light,reduced=false) {
     const t=hit.age,R=Math.max(5,hit.radius||12);
     if(!(t>=0)||t>=DURATION)return;
     if(hit.type==='water'){splash(out,hit,light,reduced);return;}
     if(reduced){if(t<.8)out.puff(hit.x,hit.y,hit.z,R*1.1,[1,.72,.36],.75*(1-t/.8),{kind:KIND.puff});return;}
-    const seed=(hit.x*7.3+hit.z*3.1)%50;
-    if(t<.22)out.puff(hit.x,hit.y,hit.z,R*(3+t*9),[1,.83,.5],.85*(1-t/.22),{add:1,kind:KIND.glow});
-    if(t<.6){
-      const r=R*(.8+t*5.2);out.flat(hit.x,hit.y+1,hit.z,r,[1,.88,.66],.55*(1-t/.6),{add:.6});
-      out.puff(hit.x,hit.y,hit.z,r*.86,[1,.9,.74],.22*(1-t/.6),{add:.7,kind:KIND.ring});
+    const seed=(hit.x*7.3+hit.z*3.1)%50,wind=hit.drift||0,rise=R*(.6+3.3*(1-Math.exp(-t*.95))),low=hit.y<R*1.4;
+    // Smoke comes first in the batch, so the fire still glows through it. Dust skirt, stem, then the rolling cap.
+    for(let i=0;i<18;i++) {
+      const h=hash(i*1.7+seed),a=i*2.399,life=1.5+h*1.3,k=t/life;if(k>=1)continue;const r=R*(.5+2.3*(1-Math.exp(-t*2.4)))*(.7+h*.5);
+      out.puff(hit.x+Math.cos(a)*r,hit.y+(low?R*.1:-R*.25)+t*3*h,hit.z+Math.sin(a)*r,R*(.26+k*.55),scale([.70,.62,.52],light),.46*(1-k)*smooth(t*7),{seed:h,spin:a+t*(h-.5)});
     }
-    for(let i=0;i<20;i++) {
-      // Smoke comes first in the batch, so the fire still glows through it.
-      const h=hash(i+seed),a=i*2.399,life=1.9+h*1.4,age=t-.10-h*.14;if(age<0||age>life)continue;
-      const k=age/life,spread=R*(.35+.75*(1-Math.exp(-age*3))),lift=age*(15+h*13)+R*.2*(i%3);
-      out.puff(hit.x+Math.cos(a)*spread*(.4+h*.7)+(hit.drift||0)*age,hit.y+lift,hit.z+Math.sin(a)*spread*(.4+h*.7),R*(.36+k*1.0+h*.2),scale([.36,.335,.32].map(v=>v+k*.24),light),.62*(1-k)*smooth(age*6),{seed:h,spin:a+age*(h-.5)});
+    for(let i=0;i<14;i++) {
+      const h=hash(i*2.9+seed),f=i/13,life=2.4+h*1.5,age=t-.12-f*.25;if(age<0||age>life)continue;const k=age/life,y=rise*f*.86,sway=Math.sin(i*1.9+t*1.4)*R*.13;
+      out.puff(hit.x+sway+wind*age*f,hit.y+y,hit.z+Math.cos(i*2.7+t)*R*.13,R*(.34+.36*k+.2*Math.abs(f-.45)),scale([.24,.215,.20].map(v=>v+k*.26+f*.04),light),.74*(1-k)*smooth(age*6),{seed:h,spin:i+age*(h-.5)*1.6});
     }
     for(let i=0;i<26;i++) {
-      const h=hash(i*3+seed),a=i*2.399,up=.15+.85*hash(i*5+seed),life=.42+h*.5;if(t>life)continue;
-      const k=t/life,r=R*(.18+.82*(1-Math.exp(-t*7)))*(1-up*.45);
-      out.puff(hit.x+Math.cos(a)*r,hit.y+up*R*(.15+t*2.1),hit.z+Math.sin(a)*r,R*(.34+.34*Math.sqrt(k))*(1-k*.35),ramp(k*.95),(1-k*k)*.95,{add:.62-k*.4,seed:h,spin:a+t*2});
+      // The cap turns inside out: puffs climb in the middle, roll over the rim and sink on the outside.
+      const h=hash(i*4.3+seed),a=i*2.399,life=2.9+h*1.9,age=t-.10-h*.10;if(age<0||age>life)continue;
+      const k=age/life,wide=R*(.5+1.25*(1-Math.exp(-age*1.3))),roll=i*1.7-age*3.1*Math.exp(-age*.5),r=wide*(.55+.38*Math.cos(roll)),y=rise+R*.36*Math.sin(roll),under=.5-.5*Math.sin(roll);
+      const smoke=[.34,.315,.30].map((v,j)=>v+k*.28+(.10*(1-under)));out.puff(hit.x+Math.cos(a)*r+wind*age,hit.y+y,hit.z+Math.sin(a)*r,R*(.44+k*.62+h*.18),scale(smoke,light),.80*(1-k)**1.1*smooth(age*7),{seed:h,spin:a+age*(h-.5)*1.4});
+      // Embers inside the cap die out within a second.
+      const ember=(1-under*.2)*(1-smooth(age/(1.0+h*.5)));if(ember>.03&&i%2)out.puff(hit.x+Math.cos(a)*r*.8+wind*age,hit.y+y-R*.10,hit.z+Math.sin(a)*r*.8,R*(.24+.12*h),ramp(.38+age*.45),ember*.8,{add:.55,seed:h,spin:a});
     }
-    for(let i=0;i<24;i++) {
-      const h=hash(i*7+seed),a=i*2.399+h,life=.6+h*.9;if(t>life)continue;
-      const speed=R*(2.1+h*3.4),vy=22+hash(i*11+seed)*46,x=hit.x+Math.cos(a)*speed*t,z=hit.z+Math.sin(a)*speed*t,y=hit.y+vy*t-46*t*t;
-      out.streak(x,y,z,[Math.cos(a)*speed,vy-92*t,Math.sin(a)*speed],1.6+2.2*(1-t/life),.55,[1,.78,.38],1-t/life);
+    for(let i=0;i<8;i++) {
+      // Larger fragments draw a thin line of smoke.
+      const born=.02,n=7;for(let j=0;j<n;j++){const s=t-j*.055-born;if(s<=0||s>1.7)continue;const p=fragment(hit,i*3,s),w=1-j/n;if(p[1]<3)continue;out.puff(p[0],p[1],p[2],R*(.05+j*.018+.04*s),scale([.34,.31,.29],light),.42*w*(1-t/2.2),{seed:hash(i+j),spin:j});}
+    }
+    for(let i=0;i<30;i++) {
+      const h=hash(i*3+seed),a=i*2.399,up=.10+.9*hash(i*5+seed),life=.30+h*.42;if(t>life)continue;
+      const k=t/life,r=R*(.14+.80*(1-Math.exp(-t*8)))*(1-up*.45);
+      out.puff(hit.x+Math.cos(a)*r,hit.y+up*R*(.15+t*2.6),hit.z+Math.sin(a)*r,R*(.20+.30*Math.sqrt(k))*(1-k*.3),ramp(.10+k*.88),(1-k*k)*.95,{add:.45-k*.35,seed:h,spin:a+t*2});
+    }
+    // A short white flash and a thin pressure wave instead of a yellow veil over the whole quarter.
+    if(t<.13)out.puff(hit.x,hit.y,hit.z,R*(1.5+t*7),[1,.93,.78],.9*(1-t/.13),{add:1,kind:KIND.glow});
+    if(t<.75){
+      const k=t/.75,r=R*(.9+5.2*(1-(1-k)**2));out.flat(hit.x,hit.y+1,hit.z,r,[1,.95,.86],.50*(1-k)**1.4,{add:.35});out.flat(hit.x,hit.y+1.4,hit.z,r*.78,scale([.78,.70,.60],light),.34*(1-k));
+      out.puff(hit.x,hit.y,hit.z,r*.80,[1,.97,.9],.26*(1-k)**1.5,{add:.5,kind:KIND.ring});
+    }
+    for(let i=0;i<46;i++) {
+      const h=hash(i*7+seed),a=i*2.399+h,life=.5+h*1.25;if(t>life)continue;
+      const k=t/life,speed=R*(1.4+hash(i*13+seed)*4.6),drag=(1-Math.exp(-t*1.5))/1.5,vy=26+hash(i*11+seed)*62,x=hit.x+Math.cos(a)*speed*drag,z=hit.z+Math.sin(a)*speed*drag,y=hit.y+vy*drag-26*t*t;if(y<2)continue;
+      out.streak(x,y,z,[Math.cos(a)*speed*Math.exp(-t*1.5),vy*Math.exp(-t*1.5)-52*t,Math.sin(a)*speed*Math.exp(-t*1.5)],(1+R*.16)*(1-k*.6),.16+.36*(1-k),ramp(k*.62),(1-k*k),.85);
+      if(i%4===0)out.puff(x,y,z,R*.16*(1-k),[1,.62,.24],.5*(1-k),{add:1,kind:KIND.glow});
     }
   }
   function splash(out,hit,light,reduced=false) {
@@ -152,6 +174,25 @@
     }
     return drawn;
   }
+  // Little stars circle the head of a dazed ape.
+  function stars(out,g,time,reduced=false) {
+    const t=reduced?0:time,y=g.y+33;
+    for(let i=0;i<5;i++){const a=t*2.6+i*1.2566,r=9.5;out.puff(g.x+Math.cos(a)*r,y+Math.sin(a*2+i)*1.2,g.z+Math.sin(a)*r,3.1+.5*Math.sin(t*5+i*2),i%2?[1,.95,.72]:[1,.82,.30],.98,{kind:KIND.star,spin:Math.sin(t*3+i)*.5});}
+    if(!reduced)for(let i=0;i<10;i++){const a=t*2.6-i*.13;out.puff(g.x+Math.cos(a)*9.5,y+Math.sin(a*2)*1.2,g.z+Math.sin(a)*9.5,1.3-i*.09,[1,.9,.55],.40*(1-i/10),{kind:KIND.dot});}
+  }
+  // Roofs a jump may lead to: a ring on each, arrow and arc for the chosen one.
+  function jumpMarks(out,list,index,from,eye,time,reduced=false) {
+    list.forEach((q,i)=>{
+      const on=i===index,beat=reduced?.5:.5+.5*Math.sin(time*4),far=Math.hypot(q.x-eye[0],q.y-eye[1],q.z-eye[2]),c=on?[1,.86,.36]:[.62,.92,.98],w=Math.max(1.6,far*.0034);
+      // High enough to clear saw-tooth and mansard roofs.
+      out.flat(q.x,q.y+7.6,q.z,on?21+beat*3:16,[.08,.14,.17],on?.55:.4);out.flat(q.x,q.y+7.9,q.z,on?20+beat*3:15,c,on?1:.75);
+      if(on)out.flat(q.x,q.y+7.7,q.z,10,c,.45,{kind:KIND.dot});
+      out.beam([q.x,q.y+2,q.z],[q.x,q.y+(on?62:34),q.z],w*(on?1.5:1),w*.5,eye,c,on?.8:.5,.35);
+    });
+    const to=list[index];if(!to||!from)return;
+    const d=Math.hypot(to.x-from.x,to.z-from.z),path=[];for(let i=0;i<=24;i++){const k=i/24;path.push({x:from.x+(to.x-from.x)*k,y:from.y+12+(to.y-from.y-8)*k+4*k*(1-k)*(14+d*.15),z:from.z+(to.z-from.z)*k});}
+    trace(out,path,[1,.86,.36],eye,time,{alpha:1,spacing:8});
+  }
   function impactMarker(out,hit,color,eye,time) {
     const far=Math.hypot(hit.x-eye[0],hit.y-eye[1],hit.z-eye[2]),pulse=1+.07*Math.sin(time*3),s=far*.017*pulse;
     out.puff(hit.x,hit.y,hit.z,s*1.18,[.10,.16,.19],.7,{kind:KIND.ring});out.puff(hit.x,hit.y,hit.z,s,color,.95,{kind:KIND.ring});
@@ -177,6 +218,10 @@
           if(vKind<1.5)a=smoothstep(1.0,.72,r);
           else if(vKind<2.5)a=smoothstep(1.0,.93,r)*smoothstep(.70,.80,r);
           else if(vKind<3.5){a=max(0.0,1.0-r);a*=a;}
+          else if(vKind>6.5){
+            // Five-pointed star with a dark rim.
+            float w=atan(vUV.x,vUV.y),q=abs(fract(w/1.2566+.5)-.5)*1.2566,k=r*(cos(q)+sin(q)*1.05);
+            a=smoothstep(.62,.52,k);gl_FragColor=vec4(mix(vec3(.13,.16,.18)*vTint.a,vTint.rgb,smoothstep(.45,.36,k)),vTint.a)*a;return;}
           else if(vKind<4.5)a=smoothstep(1.0,.2,abs(vUV.y))*smoothstep(1.0,.55,abs(vUV.x));
           else a=smoothstep(1.0,.0,abs(vUV.y));
           gl_FragColor=vTint*a;
@@ -195,6 +240,6 @@
       return batch.count;
     }
   }
-  const api={Effects,Batch,KIND,explosion,splash,smokeColumn,flames,dust,waterJet,trace,impactMarker,DURATION};
+  const api={Effects,Batch,KIND,explosion,fragment,splash,smokeColumn,flames,dust,waterJet,trace,stars,jumpMarks,impactMarker,DURATION};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.GorillaEffects3D=api;
 })(typeof window!=='undefined'?window:globalThis);

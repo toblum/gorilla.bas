@@ -53,6 +53,19 @@ Jeder Push auf `main` löst über die vorhandene GitHub-App einen Build in Cooli
 
 Der Build benötigt Node.js 22 oder neuer und kopiert nur die einundzwanzig Spieldateien. Die Version aus `package.json` und die kurze Commit-ID erscheinen im Footer; `/version.json` enthält beide Werte maschinenlesbar. Dafür muss in Coolify unter **Advanced → Source commit availability** die Option **Available during build** gesetzt sein. Lokal lässt sich die Ausgabe mit `npm run build` erzeugen. Ohne Build bleibt der direkte Dateistart möglich.
 
+## Neu in Version 1.7: Springen und die letzte Banane
+
+Dieser Abschnitt beschreibt den 3D-Modus und geht älteren Abschnitten vor. 2D und Classic spielen sich unverändert.
+
+- **Springen (J),** einmal je Runde statt eines Wurfs: **◀ ▶** oder ein Klick auf einen Marker wählt ein Nachbardach, **Enter** springt, **Esc** bricht ab. Danach ist der Gegner dran, und die alten Wurfwerte beider Spieler passen nicht mehr. Auch der Computer springt gelegentlich. Die Kamera schiebt **Umschalt + J** nach links; I, K und L bleiben gleich.
+- **Letzte Banane:** Besiegt der Startspieler den anderen, bevor beide gleich oft am Zug waren, darf der Getroffene noch einmal werfen. Trifft auch er, steht es **unentschieden**: Niemand punktet, die nächste Stadt beginnt.
+- **Weiter:** Leertaste, Enter oder der gelbe Knopf überspringen Replay, Denkpause des Computers und Jubel, sobald die Einschläge vorbei sind. Läuft beim eigenen Zug noch das Replay, beendet der erste Druck nur das Replay. Wer schon Werte geändert hat, wirft sofort.
+- **Schnelles Spiel** im Startdialog: kein Replay, kurze Denkpausen, kurzer Jubel.
+- **Kurze Einführung:** drei Hinweise vor dem ersten Wurf, einmal je Browser. Im Startdialog lässt sie sich ab- und wieder einschalten.
+- **Korrekturtipps** rechnen mit dem aktuellen Wind und der gewählten Banane. Sie unterscheiden eigenes Vordach, eigenes Haus, Zielhaus und Turm im Weg. Beim Flummi zählt der erste Aufprall.
+- **Schwer** driftet weniger und fliegt bei gleicher Stärke kürzer. Der Krater bleibt riesig.
+- **Ruhigeres Spielfeld:** Höchstens eine große und eine kleine Meldung gleichzeitig. Sie weichen Wind, Karte, Replay und Gorillas aus. Auf sehr kleinen Schirmen entfällt die kleine Meldung; ihr Inhalt steht in der Bedienleiste.
+
 ## Neu in Version 1.6: Jede Runde eine andere Aufgabe
 
 Dieser Abschnitt beschreibt den 3D-Modus und geht älteren Abschnitten vor. 2D und Classic spielen sich unverändert.

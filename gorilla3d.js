@@ -101,34 +101,41 @@
     const phase=((t%period)+period)%period;
     return phase>start&&phase<start+duration?Math.sin((phase-start)/duration*Math.PI)**2:0;
   }
-  function pose(time=0, celebration=0, throwAge=-1, reduced=false, fallAge=-1) {
+  // leap: 0…1 on the way to another roof, landed: seconds since touching down, dazed: seeing stars.
+  const RUN=.22;
+  function pose(time=0, celebration=0, throwAge=-1, reduced=false, fallAge=-1, {leap=-1,landed=-1,dazed=false}={}) {
     const t=reduced?0:time/1000,motion=reduced?0:1;
     // Losing the roof: arms shoot up and paddle, legs kick, the body tips back a little.
     const fall=fallAge>=0?(reduced?1:smooth(fallAge/.22)):0,paddle=Math.sin(t*19)*fall*motion;
     const c=clamp(celebration)*(1-fall);
     const release=!reduced&&throwAge>=0 ? (1-smooth(throwAge/.72))*(1-fall) : 0;
-    const idle=(1-c)*(1-release)*(1-fall)*motion;
+    const jump=leap>=0?1:0,air=jump*smooth((leap-RUN)/.12),run=jump*(1-air)*smooth(leap/.05),reach=air*smooth((leap-.72)/.2);
+    // Knees give way before the take-off and once more on the new roof.
+    const squat=Math.max(jump*(1-smooth(Math.abs(leap-RUN+.02)/.06))*.5,landed>=0&&!reduced?(1-smooth((landed-.10)/.45))*smooth(landed/.05+.4):0);
+    const woozy=dazed?(1-c)*(1-release)*(1-fall)*(1-jump):0,idle=(1-c)*(1-release)*(1-fall)*(1-jump)*(1-woozy)*motion;
     const breath=Math.sin(t*2.1)*.55*motion;
     const look=pulse(t,5.5,2.3,11)*idle,scratch=pulse(t,8,2.4,15)*idle;
     const hop=Math.max(0,Math.sin(t*5))**2*2.8*c*motion;
     const sway=(Math.sin(t*2)*.035*idle+Math.sin(t*3.6)*.055*c)*motion;
-    const bones=[[-1,[0,hop,0],0,0],
-      [0,[Math.sin(t*2)*.45*idle,breath,0],.018*Math.sin(t*1.4)*idle-.2*fall,sway+paddle*.06],
-      [1,[0,24,-.1],-.035+breath*.06+look*.12-.22*fall,look*.12]];
+    const stagger=woozy*motion,knee=1-.34*squat-.14*woozy,stride=Math.sin(leap*88);
+    const bones=[[-1,[Math.sin(t*1.3)*1.1*stagger,hop,0],0,Math.sin(t*1.3)*.03*stagger],
+      [0,[Math.sin(t*2)*.45*idle,breath-4.3*squat-1.9*woozy,0],.018*Math.sin(t*1.4)*idle-.2*fall+.42*run+air*(.62-.95*reach)+.46*squat+woozy*(.17+.07*Math.sin(t*1.7)*motion),sway+paddle*.06+Math.sin(t*1.3+.6)*.11*stagger],
+      [1,[0,24,-.1],-.035+breath*.06+look*.12-.22*fall-.35*air*(1-reach)-.2*squat+woozy*(.20+.10*Math.sin(t*2.6)*motion),look*.12+woozy*(.20+.16*Math.sin(t*1.9)*motion)]];
     for(let arm=0;arm<2;arm++){
       const side=arm===0?-1:1;
       const cheer=c*(1.95+.3*Math.sin(t*4.5+side*.7)*motion);
       const follow=arm===1?release:0,gesture=arm===0?scratch:0;
-      bones.push([1,[side*8,19,-.5],-.08-follow*2.65-gesture*1.1+.055*Math.sin(t*2+side)*idle+side*paddle*.5,side*(.12+cheer+gesture*.2+fall*2.05)]);
-      bones.push([3+arm*2,[0,-6.1,0],-.14-c*.5-follow*.35-gesture*1.7-fall*(.35+.25*Math.sin(t*19+side)*motion),0]);
+      const dizzy=arm===0?woozy:0,swing=run*stride*side*1.1;
+      bones.push([1,[side*8,19,-.5],swing-air*(2.75-1.25*reach)-squat*1.05-dizzy*2.35-.08-follow*2.65-gesture*1.1+.055*Math.sin(t*2+side)*idle+side*paddle*.5,side*(.12+cheer+gesture*.2+fall*2.05+air*.28+squat*.35+dizzy*.12+woozy*.05)]);
+      bones.push([3+arm*2,[0,-6.1,0],-.14-c*.5-follow*.35-gesture*1.7-fall*(.35+.25*Math.sin(t*19+side)*motion)-run*.7-air*.25-dizzy*1.15-squat*.5,0]);
     }
     for(const side of [-1,1]){
       const step=Math.max(0,Math.sin(t*5+side*Math.PI/2))*c*motion;
-      const pitch=step*.32+side*(.35*fall+paddle*.4);
-      bones.push([0,[side*4.6,6+step*1.2+Math.sin(pitch)*4.7,-.6],pitch,0]);
+      const pitch=step*.32+side*(.35*fall+paddle*.4)-run*stride*side*.55+air*(.75-1.35*reach+side*.22*(1-reach)),lift=air?0:Math.abs(Math.sin(pitch))*(jump?4.7:0);
+      bones.push([0,[side*(4.6+.9*squat+.5*woozy),6*knee+step*1.2+(jump?lift:Math.sin(pitch)*4.7),-.6],pitch,0,knee]);
     }
     const blink=(pulse(t,2.4,.24,4.7)+pulse(t,2.77,.18,9.4))*motion;
-    bones.push([2,[0,1.1,4.1],0,0,1-blink*.96]);
+    bones.push([2,[0,1.1,4.1],0,0,(1-blink*.96)*(1-woozy*(.42+.18*Math.sin(t*2.3)*motion))]);
     return bones;
   }
   function transforms(bones) {
@@ -142,9 +149,15 @@
       result.push({r,sy,p:p.map((_,i)=>previous.p[i]+a[i*3]*p[0]+a[i*3+1]*p[1]+a[i*3+2]*p[2])});return result;
     },[]);
   }
+  /* Where a leaping ape is drawn: a short run-up across the roof, then the arc. Start and end are those of the
+     engine, only the way between them is shaped. */
+  function leapPlace(l) {
+    const k=Math.max(0,Math.min(1,l.age/(l.duration||1))),d=Math.hypot(l.to.x-l.from.x,l.to.z-l.from.z),start=Math.min(.12,9/Math.max(1,d)),j=Math.max(0,(k-RUN)/(1-RUN)),s=k<RUN?start*(k/RUN)**1.6:start+(1-start)*j,at=c=>l.from[c]+(l.to[c]-l.from[c])*s;
+    return {x:at('x'),z:at('z'),y:k<RUN?l.from.y:l.from.y+(l.to.y-l.from.y)*j+4*j*(1-j)*(14+d*.15),air:j};
+  }
   function append(destination,g,player,time,celebration=0,reduced=false,throwAge=-1) {
     if(!g.alive)return;
-    const bones=transforms(pose(time+player*1370,celebration,throwAge,reduced,g.fall?Math.max(0,g.fall.age||0):-1));
+    const bones=transforms(pose(time+player*1370,celebration,throwAge,reduced,g.fall?Math.max(0,g.fall.age||0):-1,{leap:g.leap?Math.max(0,Math.min(1,g.leap.age/(g.leap.duration||1))):-1,landed:g.landed??-1,dazed:Boolean(g.dazed)}));
     const co=Math.sin(g.heading??player*Math.PI),si=Math.cos(g.heading??player*Math.PI);
     for(let bone=0;bone<bones.length;bone++){
       const data=models[player][bone],{r,p,sy}=bones[bone];
@@ -212,6 +225,6 @@
       return true;
     }
   }
-  const api={append,pose,Portrait};
+  const api={append,pose,leapPlace,RUN,Portrait};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.GorillaModel3D=api;
 })(typeof window!=='undefined'?window:globalThis);

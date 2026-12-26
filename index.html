@@ -7,25 +7,25 @@
   <meta name="description" content="Zwei Gorillas, eine Skyline und explosive Bananen. Der lokale Retro-Klassiker für zwei – direkt im Browser.">
   <title>GORILLAS — Das Duell über den Dächern</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=1.6.0">
-  <link rel="stylesheet" href="start-dialog.css?v=1.6.0">
-  <script src="engine.js?v=1.6.0" defer></script>
-  <script src="engine3d.js?v=1.6.0" defer></script>
-  <script src="view3d.js?v=1.6.0" defer></script>
-  <script src="gorilla3d.js?v=1.6.0" defer></script>
-  <script src="sky3d.js?v=1.6.0" defer></script>
-  <script src="effects3d.js?v=1.6.0" defer></script>
-  <script src="city3d.js?v=1.6.0" defer></script>
-  <script src="sound.js?v=1.6.0" defer></script>
-  <script src="visuals.js?v=1.6.0" defer></script>
-  <script src="scenery.js?v=1.6.0" defer></script>
-  <script src="finale.js?v=1.6.0" defer></script>
-  <script src="classic-font.js?v=1.6.0" defer></script>
-  <script src="classic.js?v=1.6.0" defer></script>
-  <script src="classic-sound.js?v=1.6.0" defer></script>
-  <script src="classic-ui.js?v=1.6.0" defer></script>
-  <script src="welcome.js?v=1.6.0" defer></script>
-  <script src="game.js?v=1.6.0" defer></script>
+  <link rel="stylesheet" href="style.css?v=1.7.0">
+  <link rel="stylesheet" href="start-dialog.css?v=1.7.0">
+  <script src="engine.js?v=1.7.0" defer></script>
+  <script src="engine3d.js?v=1.7.0" defer></script>
+  <script src="view3d.js?v=1.7.0" defer></script>
+  <script src="gorilla3d.js?v=1.7.0" defer></script>
+  <script src="sky3d.js?v=1.7.0" defer></script>
+  <script src="effects3d.js?v=1.7.0" defer></script>
+  <script src="city3d.js?v=1.7.0" defer></script>
+  <script src="sound.js?v=1.7.0" defer></script>
+  <script src="visuals.js?v=1.7.0" defer></script>
+  <script src="scenery.js?v=1.7.0" defer></script>
+  <script src="finale.js?v=1.7.0" defer></script>
+  <script src="classic-font.js?v=1.7.0" defer></script>
+  <script src="classic.js?v=1.7.0" defer></script>
+  <script src="classic-sound.js?v=1.7.0" defer></script>
+  <script src="classic-ui.js?v=1.7.0" defer></script>
+  <script src="welcome.js?v=1.7.0" defer></script>
+  <script src="game.js?v=1.7.0" defer></script>
 </head>
 <body>
   <main class="page">
@@ -45,7 +45,7 @@
       <div class="arena">
         <canvas id="game" width="800" height="420" role="img" aria-label="Zwei Gorillas stehen auf gegenüberliegenden Hochhäusern. Winkel und Stärke werden unter dem Spielfeld eingegeben.">Zum Spielen benötigst du einen Browser mit Canvas-Unterstützung.</canvas>
         <canvas id="classic-game" width="640" height="350" tabindex="0" hidden role="img" aria-label="Classic: QBasic Gorillas. Winkel und Stärke nacheinander eingeben und mit Enter bestätigen."></canvas>
-        <canvas id="game3d" width="1200" height="720" tabindex="0" hidden role="img" aria-label="Dreidimensionale Stadt. Links ziehen dreht, rechts ziehen oder Shift und Ziehen verschiebt die Kamera, Mausrad zoomt. I J K L verschieben, A und D drehen, Plus und Minus zoomen, Pos1 zeigt die Übersicht."></canvas>
+        <canvas id="game3d" width="1200" height="720" tabindex="0" hidden role="img" aria-label="Dreidimensionale Stadt. Links ziehen dreht, rechts ziehen oder Shift und Ziehen verschiebt die Kamera, Mausrad zoomt. I K L und Umschalt+J verschieben, A und D drehen, Plus und Minus zoomen, Pos1 zeigt die Übersicht."></canvas>
         <canvas id="hud3d" width="1200" height="720" hidden aria-hidden="true"></canvas>
         <div class="view-tools" id="view-tools" hidden>
           <div class="view-buttons"><button type="button" id="view-toggle" aria-expanded="false" aria-controls="view-panel">Ansicht <span aria-hidden="true">▾</span></button><button type="button" id="camera-overview" title="Kamera zurücksetzen">Übersicht</button><button type="button" id="camera-player" title="Blick vom aktiven Gorilla über die Stadt">Am Wurf</button></div>
@@ -60,10 +60,11 @@
           <div class="wind-compass" id="wind-3d" role="img" aria-label="Wind" hidden><svg viewBox="-20 -20 40 40" aria-hidden="true"><circle r="18"/><path class="compass-front" d="M-3 -14L0 -18L3 -14Z"/><path id="wind-next" d="M0 10V-9M-5 -4L0 -10L5 -4" style="display:none"/><path id="wind-needle" d="M0 12V-11M-6 -4L0 -12L6 -4"/><circle id="wind-calm" r="3"/></svg><div><b id="wind-speed">WIND 0</b><small id="wind-detail">windstill</small><small id="wind-then" hidden></small></div></div>
           <button type="button" id="district-label" aria-expanded="false" aria-controls="round-brief" title="Aufgabe und Viertel-Regel dieser Runde"><span></span> <i aria-hidden="true">?</i></button>
           <div class="round-brief" id="round-brief" hidden><p id="brief-task" hidden></p><p id="brief-rule" hidden></p><button type="button" id="brief-code" title="Code kopieren und im Startdialog eingeben" hidden></button></div>
+          <div class="intro-card" id="intro" role="group" aria-label="Kurze Einführung" hidden><p role="status"><b><span id="intro-step"></span> <span id="intro-title"></span></b> <span id="intro-text"></span></p><div><button type="button" id="intro-next">Weiter</button><button type="button" id="intro-skip">Überspringen</button></div></div>
         </div>
         <div class="field-notes" id="field-notes" hidden><div id="event-toast" class="event-toast" role="status" aria-live="polite"></div><div id="miss-note" class="miss-note" aria-hidden="true" hidden></div></div>
         <div class="result" id="result" hidden>
-          <div class="result-card"><canvas id="winner-portrait" width="144" height="144" role="img" aria-label="Der Sieger jubelt"></canvas><canvas id="winner-portrait-3d" width="144" height="144" role="img" aria-label="Der Sieger jubelt" hidden></canvas><span class="eyebrow" id="result-eyebrow">VOLLTREFFER</span><h2 id="result-title">Punkt für Spieler 1!</h2><p id="result-description"></p><ul class="badges" id="result-awards" aria-label="Auszeichnungen" hidden></ul><table class="match-stats" id="match-stats" hidden><caption>Matchstatistik</caption><thead></thead><tbody></tbody></table><button class="primary-button" id="continue" type="button">Nächste Runde <span aria-hidden="true">→</span></button></div>
+          <div class="result-card" id="result-card"><canvas id="winner-portrait" width="144" height="144" role="img" aria-label="Der Sieger jubelt"></canvas><canvas id="winner-portrait-3d" width="144" height="144" role="img" aria-label="Der Sieger jubelt" hidden></canvas><span class="eyebrow" id="result-eyebrow">VOLLTREFFER</span><h2 id="result-title">Punkt für Spieler 1!</h2><p id="result-description"></p><ul class="badges" id="result-awards" aria-label="Auszeichnungen" hidden></ul><table class="match-stats" id="match-stats" hidden><caption>Matchstatistik</caption><thead></thead><tbody></tbody></table><button class="primary-button" id="continue" type="button">Nächste Runde <span aria-hidden="true">→</span></button></div>
         </div>
       </div>
       <div id="classic-controls" hidden>
@@ -85,19 +86,27 @@
             <span class="ammo-label">BANANE <kbd class="key">B</kbd></span>
             <div><button type="button" data-type="normal" aria-pressed="true" title="Normale Banane, unbegrenzt (Taste 1)"><b>Normal</b><small>∞</small></button><button type="button" data-type="heavy" aria-pressed="false" title="Abrissbirne: riesiger Krater, kaum Windeinfluss (Taste 2)"><b>Schwer</b><small>1×</small></button><button type="button" data-type="split" aria-pressed="false" title="Teilt sich am höchsten Punkt in drei, kleine Krater (Taste 3)"><b>Split</b><small>1×</small></button><button type="button" data-type="bouncer" aria-pressed="false" title="Prallt einmal ab, für Würfe um die Ecke (Taste 4)"><b>Flummi</b><small>1×</small></button></div>
           </div>
-          <button class="primary-button throw-button" id="throw" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4v4h-4z" fill="currentColor"/><path d="M7 6c-1 9 5 15 14 15l-1-5c-6 0-10-4-9-10H7z" fill="currentColor"/></svg><span>Banane werfen<small>LEERTASTE / ENTER ↵</small></span></button>
+          <div class="ammo jump-field" id="jump-field" hidden><span class="ammo-label"><span class="wide">STATT WURF </span><kbd class="key">J</kbd></span><div><button type="button" id="jump" aria-label="Springen" title="Einmal je Runde auf ein Nachbardach springen, statt zu werfen (Taste J)"><b><span class="wide">Springen</span><span class="slim">Sprung</span></b><small>1×</small></button></div></div>
+          <button class="primary-button throw-button" id="throw" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4v4h-4z" fill="currentColor"/><path d="M7 6c-1 9 5 15 14 15l-1-5c-6 0-10-4-9-10H7z" fill="currentColor"/></svg><span><span id="throw-label">Banane werfen</span><small>LEERTASTE / ENTER ↵</small></span></button>
         </form>
+        <div class="jump-bar" id="jump-bar" role="group" aria-label="Sprungziel wählen" hidden>
+          <button type="button" class="jump-step" id="jump-prev" aria-label="Voriges Dach, weiter links">◀</button>
+          <p role="status"><b id="jump-count">Dach 1 von 1</b><span id="jump-info"></span></p>
+          <button type="button" class="jump-step" id="jump-next" aria-label="Nächstes Dach, weiter rechts">▶</button>
+          <button type="button" class="jump-cancel" id="jump-cancel">Abbrechen<small>ESC</small></button>
+          <button type="button" class="primary-button" id="jump-go"><span>Hierhin springen<small>ENTER ↵</small></span></button>
+        </div>
       </div>
       </div>
-      <p id="direction-help" class="direction-help" hidden><b>Richtung:</b> 0° = genau zum Gegner · − links / + rechts aus Sicht des Gorillas (<b>Q / E</b>). <b>Zielen:</b> + und − gedrückt halten, auf den Zahlen seitlich ziehen oder den eigenen Gorilla greifen und ziehen. <b>Bananen:</b> B wechselt, 1–4 wählt außerhalb der Zahlenfelder. <b>Feinschritte:</b> Alt + Pfeil oder 45,5 eintippen. Der Stadtplan hat Norden oben.</p>
-      <div class="console-bottom"><span class="key-legend"><kbd class="key" title="Winkel hoch">▲</kbd><kbd class="key" title="Winkel runter">▼</kbd> Winkel <kbd class="key" title="Stärke weniger">◀</kbd><kbd class="key" title="Stärke mehr">▶</kbd> Stärke <span class="key-3d" hidden><kbd class="key">Q</kbd> <kbd class="key">E</kbd> Richtung <kbd class="key">B</kbd> Banane</span> <kbd class="key key-wide">Shift</kbd> 5er-Schritte</span><span>0° = Geradeaus · 90° = Senkrecht</span></div>
+      <p id="direction-help" class="direction-help" hidden><b>Richtung:</b> 0° = genau zum Gegner · − links / + rechts aus Sicht des Gorillas (<b>Q / E</b>). <b>Zielen:</b> + und − gedrückt halten, auf den Zahlen seitlich ziehen oder den eigenen Gorilla greifen und ziehen. <b>Bananen:</b> B wechselt, 1–4 wählt außerhalb der Zahlenfelder. <b>Springen:</b> J, dann ◀ ▶ und Enter; einmal je Runde statt eines Wurfs. <b>Feinschritte:</b> Alt + Pfeil oder 45,5 eintippen. Der Stadtplan hat Norden oben.</p>
+      <div class="console-bottom"><span class="key-legend"><kbd class="key" title="Winkel hoch">▲</kbd><kbd class="key" title="Winkel runter">▼</kbd> Winkel <kbd class="key" title="Stärke weniger">◀</kbd><kbd class="key" title="Stärke mehr">▶</kbd> Stärke <span class="key-3d" hidden><kbd class="key">Q</kbd> <kbd class="key">E</kbd> Richtung <kbd class="key">B</kbd> Banane <kbd class="key">J</kbd> Springen</span> <kbd class="key key-wide">Shift</kbd> 5er-Schritte</span><span>0° = Geradeaus · 90° = Senkrecht</span></div>
     </section>
     <section class="instructions" aria-label="So wird gespielt">
       <span><b>01 Zielen</b>Winkel und Stärke – der Wind redet mit.</span>
       <span><b>02 Werfen</b>Gebäude nehmen Bananen persönlich.</span>
       <span><b>03 Punkte</b>Wer zuerst das Ziel erreicht, fliegt zum Mond.</span>
     </section>
-    <footer><span>EINE HOMMAGE AN QBASIC GORILLAS · 1990</span><a href="https://github.com/pmachapman/basic-samples/blob/master/QBASIC/GORILLA.BAS" target="_blank" rel="noopener noreferrer">Das Original <span aria-hidden="true">↗</span></a><span id="build-version">VERSION 1.6.0 · lokal</span></footer>
+    <footer><span>EINE HOMMAGE AN QBASIC GORILLAS · 1990</span><a href="https://github.com/pmachapman/basic-samples/blob/master/QBASIC/GORILLA.BAS" target="_blank" rel="noopener noreferrer">Das Original <span aria-hidden="true">↗</span></a><span id="build-version">VERSION 1.7.0 · lokal</span></footer>
   </main>
   <dialog id="settings" aria-labelledby="settings-title">
     <div class="welcome-scene"><span class="welcome-kicker">GORILLAS / EST. 1990</span><h2 id="welcome-title">Eine Skyline.<br>Euer Duell.</h2><canvas id="welcome-art" width="400" height="230" aria-hidden="true"></canvas><canvas id="welcome-3d" width="400" height="230" aria-hidden="true" hidden></canvas><span class="welcome-caption" id="welcome-caption">2D · WINKEL + STÄRKE</span></div>
@@ -119,8 +128,9 @@
         <label>Gravitation (m/s²)<input id="setting-gravity" type="number" min="0.5" max="30" value="9.8" step="0.1" required></label>
       </div>
       <label class="aim-option"><input id="setting-aim-assist" type="checkbox" aria-describedby="aim-description"><span>Zielhilfe <small id="aim-description">Ein dezenter Pfeil zeigt die gewählte Wurfrichtung und Stärke.</small></span></label>
-      <label class="aim-option replay-option" id="replay-option" hidden><input id="setting-replay" type="checkbox" checked aria-describedby="replay-description"><span>Einschlag-Replay <small id="replay-description">Flugende und Explosion noch einmal groß in Zeitlupe sehen. Jederzeit überspringbar.</small></span></label>
-      <details class="settings-help"><summary>Spielregeln & Tipps</summary><ul class="rules-3d" id="rules-3d" hidden><li><b>Lies die Lage.</b> Mal blockt ein Turm die Mitte, mal steht das Ziel unter einem Dach oder hinter einem Hochhaus. Zu Rundenbeginn steht oben links, worauf es ankommt.</li><li><b>Türme kippen.</b> Mehrere Treffer in dieselbe Stelle bringen ein Haus zu Fall, zur beschädigten Seite. Wer darunter steht oder sechs Etagen tief fällt, verliert die Runde.</li><li><b>Jedes Viertel hat eine Regel,</b> etwa Böen im Hafen oder marode Mauern in der Altstadt.</li><li><b>Dächer nutzen.</b> Gastanks explodieren in Ketten, Wassertanks reißen Etagen auf. Kran und Luftschiff rücken nach jedem Wurf weiter. Kisten bringen Bananen.</li><li><b>Spezialbananen, je Runde eine:</b> Schwer reißt riesige Krater und trotzt dem Wind, Split teilt sich in drei, Flummi prallt einmal ab.</li><li><b>Tagesstadt:</b> Am selben Tag spielen alle in denselben Städten. Den Stadt-Code könnt ihr weitergeben.</li></ul><p class="settings-note" id="settings-note">Ein Treffer gewinnt die Runde. Gravitation: Erde 9,8 · Mond 1,6. Sonnenkontakt lädt die Banane auf: 20 % mehr Explosionsradius. Ein neues Match beginnt bei 0 : 0.</p></details>
+      <label class="aim-option replay-option" id="replay-option" hidden><input id="setting-replay" type="checkbox" checked aria-describedby="replay-description"><span>Einschlag-Replay <small id="replay-description">Flugende und Explosion noch einmal groß in Zeitlupe sehen. Mit der Leertaste überspringbar.</small></span></label>
+      <div class="more-options" id="more-options" hidden><label class="aim-option"><input id="setting-fast" type="checkbox"><span>Schnelles Spiel <small>Kein Replay, kurze Denkpausen, kurzer Jubel.</small></span></label><label class="aim-option"><input id="setting-intro" type="checkbox"><span>Kurze Einführung <small>Drei Hinweise vor dem ersten Wurf.</small></span></label></div>
+      <details class="settings-help"><summary>Spielregeln & Tipps</summary><ul class="rules-3d" id="rules-3d" hidden><li><b>Lies die Lage.</b> Mal blockt ein Turm die Mitte, mal steht das Ziel unter einem Dach oder hinter einem Hochhaus. Zu Rundenbeginn steht oben links, worauf es ankommt.</li><li><b>Türme kippen.</b> Mehrere Treffer in dieselbe Stelle bringen ein Haus zu Fall, zur beschädigten Seite. Wer darunter steht oder sechs Etagen tief fällt, verliert die Runde.</li><li><b>Jedes Viertel hat eine Regel,</b> etwa Böen im Hafen oder marode Mauern in der Altstadt.</li><li><b>Dächer nutzen.</b> Gastanks explodieren in Ketten, Wassertanks reißen Etagen auf. Kran und Luftschiff rücken nach jedem Wurf weiter. Kisten bringen Bananen.</li><li><b>Spezialbananen, je Runde eine:</b> Schwer reißt riesige Krater, driftet weniger und fliegt kürzer. Split teilt sich in drei. Flummi prallt einmal ab.</li><li><b>Springen,</b> einmal je Runde statt eines Wurfs: auf ein Nachbardach. Danach muss der Gegner neu zielen.</li><li><b>Letzte Banane:</b> Trifft der Startspieler zuerst, darf der andere noch einmal werfen. Trifft er auch, steht es unentschieden und niemand punktet.</li><li><b>Tagesstadt:</b> Am selben Tag spielen alle in denselben Städten. Den Stadt-Code könnt ihr weitergeben.</li></ul><p class="settings-note" id="settings-note">Ein Treffer gewinnt die Runde. Gravitation: Erde 9,8 · Mond 1,6. Sonnenkontakt lädt die Banane auf: 20 % mehr Explosionsradius. Ein neues Match beginnt bei 0 : 0.</p></details>
       <button class="primary-button welcome-start" type="submit">Auf die Dächer! <span aria-hidden="true">↗</span></button>
     </form>
   </dialog>

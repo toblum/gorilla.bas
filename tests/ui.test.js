@@ -16,7 +16,7 @@ test('Miss report names distance and side from the thrower\'s point of view', ()
   assert.equal(report.missText({ impact: { type: 'ground' } }), '', 'incomplete data stays silent');
   assert.equal(report.shortMiss(at(-38.2, -11.7)), '38 m zu kurz, 12 m links');
   assert.equal(report.shortMiss(null), 'daneben');
-  assert.match(report.impactText(at(-200, 0, 'building')), /im Weg/);
+  assert.match(report.impactText({ ...at(-200, 0, 'building'), blocked: true }), /im Weg/);
   assert.match(report.impactText(at(5, 0, 'ground')), /Straße/);
   assert.doesNotMatch(report.impactText(at(5, 0, 'ground')), /Fassade/);
 });
@@ -34,10 +34,63 @@ test('Aiming hints know the obstacle and the banana', () => {
   assert.match(report.correctionText(blocked(75), 500), /seitlich/, 'already steep');
   assert.match(report.correctionText({ ...blocked(70), along: -60 }, 500, { scenario: 'canopy' }), /flacher/);
   assert.match(report.correctionText(blocked(45), 500, { strength: .4 }), /wackelt/);
-  const long = { angle: 60, type: 'heavy', along: 40, across: 0, impact: { type: 'ground' } };
-  assert.equal(report.correctionText(long, 500, { next: 'heavy' }), 'Tipp: weniger Stärke.');
-  assert.equal(report.correctionText(long, 500, { next: 'normal' }), 'Tipp: weniger Stärke, Normal driftet mehr.');
-  assert.doesNotMatch(report.correctionText({ ...long, type: 'split' }, 500, { next: 'normal' }), /driftet/);
+});
+test('Aiming hints use the present wind and the chosen banana', () => {
+  // Harbour, throw 45/0/65: 49 m right of the target then, but the gust has turned and now pushes left.
+  const entry = { angle: 45, type: 'normal', along: 4, across: 49, impact: { type: 'ground' } };
+  assert.match(report.correctionText(entry, 500), /nach links/);
+  assert.equal(report.correctionText(entry, 500, { estimate: { along: 2, across: -52 } }), 'Tipp: 6° nach rechts.');
+  assert.equal(report.correctionText(entry, 500, { estimate: { along: 3, across: 1 } }), 'Tipp: Jetzt passt derselbe Wurf fast.');
+  assert.equal(report.correctionText({ ...entry, across: 0, along: 5 }, 500, { estimate: { along: -70, across: 0 } }), 'Tipp: mehr Stärke.', 'the heavy banana falls short');
+  assert.match(report.correctionText({ ...entry, stale: true }, 500), /neu anpeilen/);
+});
+test('Obstacles are named by whose house it is', () => {
+  const at = (kind, along = -480) => ({ angle: 60, type: 'normal', along, across: 0, blocked: true, impact: { type: 'building', building: 1 }, obstacle: { building: 1, kind } });
+  assert.equal(report.correctionText({ ...at('own'), portal: true }, 500, { strength: .4 }), 'Dein Vordach ist im Weg: flacher werfen.');
+  assert.equal(report.impactText({ ...at('own'), portal: true }), 'Am eigenen Vordach hängen geblieben.');
+  assert.match(report.correctionText(at('own'), 500), /eigenes Haus.*steiler/);
+  assert.match(report.correctionText(at('other', -160), 500, { strength: .4 }), /wackelt/);
+  assert.equal(report.missText(at('other', -160)), 'ein Haus stand im Weg', 'the distance to an obstacle is no miss distance');
+  assert.equal(report.missText(at('target', -14)), '14 m zu kurz');
+  assert.match(report.correctionText(at('target', -14), 500, { overhead: true }), /Dach über dem Ziel/);
+  assert.match(report.correctionText(at('target', -14), 500), /mehr Stärke/);
+});
+test('A bouncing banana is judged by its first contact', () => {
+  const entry = { type: 'bouncer', along: -84, across: 2, miss: 84, bounce: { x: 0, y: 0, z: 0, along: -84, across: 2 }, impact: { type: 'ground' } };
+  assert.equal(report.missText(entry), 'erster Aufprall 84 m zu kurz');
+  assert.equal(report.missNote(entry), 'Erster Aufprall 84 m zu kurz');
+  assert.equal(report.shortMiss(entry), 'erster Aufprall 84 m zu kurz');
+});
+test('Roofs in reach are listed from left to right and described for the jumper', () => {
+  const from = { x: 0, y: 80, z: 0 }, foe = { x: 500, y: 80, z: 0 };
+  const targets = [{ x: 0, y: 96, z: 90 }, { x: 100, y: 80, z: 0 }, { x: 10, y: 72, z: -94 }], ordered = report.orderJumps(targets, from, foe);
+  assert.deepEqual(ordered.map(t => t.z), [-94, 0, 90]); assert.equal(targets[0].z, 90, 'the engine list stays untouched');
+  assert.equal(report.jumpText(ordered[0], from, foe), '95 m nach links · 1 Etage tiefer');
+  assert.equal(report.jumpText(ordered[1], from, foe), '100 m auf den Gegner zu · gleiche Höhe');
+  assert.equal(report.jumpText(ordered[2], from, foe), '90 m nach rechts · 2 Etagen höher');
+  assert.match(report.jumpText({ x: -90, y: 80, z: 0 }, from, foe), /vom Gegner weg/);
+});
+test('Messages keep their home place and step aside for whatever is there', () => {
+  const phone = { width: 374, height: 420 }, note = { width: 190, height: 40 }, home = { x: 187, y: 14 };
+  const free = report.placeNote(note, phone, [], home); assert.deepEqual([free.x, free.y], [92, 14]);
+  const taken = [[8, 8, 150, 90], [190, 46, 360, 160], [244, 298, 360, 406], [160, 200, 200, 260], [8, 370, 200, 412]];
+  const place = report.placeNote(note, phone, taken, home), box = [place.x, place.y, place.x + note.width, place.y + note.height];
+  assert.equal(place.covered, 0); for (const other of taken) assert.equal(report.overlapArea(box, other), 0);
+  assert.ok(box[0] >= 0 && box[1] >= 0 && box[2] <= phone.width && box[3] <= phone.height);
+  assert.ok(report.placeNote({ width: 500, height: 500 }, phone, taken, home), 'an oversized note still gets a place');
+});
+test('Last banana, draw and collapses follow the engine\'s own judgement', () => {
+  assert.equal(report.eventNote({ type: 'lastchance', player: 1 }).text, 'LETZTE BANANE!'); assert.ok(report.eventNote({ type: 'draw' }).grand);
+  assert.equal(report.eventNote({ type: 'collapse', count: 90, big: false }), null); assert.equal(report.eventNote({ type: 'collapse', count: 8, big: true }).text, 'EINSTURZ!');
+});
+test('Only the winner\'s throw is called the winning one', () => {
+  const history = [{ angle: 25 }, null];
+  assert.deepEqual(report.decidingThrow({ reason: 'crushed', kind: 'own' }, 1, history), { label: 'Letzter Wurf', shot: history[0] });
+  assert.deepEqual(report.decidingThrow({ reason: 'self' }, 1, history).label, 'Letzter Wurf');
+  const both = [{ angle: 40 }, { angle: 50 }];
+  assert.deepEqual(report.decidingThrow({ reason: 'hit', kind: 'hit' }, 0, both), { label: 'Siegwurf', shot: both[0] }, 'also after a failed last banana');
+  assert.match(report.finisherText({ reason: 'crushed', kind: 'own' }, 'Ben'), /Ben hat sich mit dem eigenen Wurf begraben/);
+  assert.match(report.finisherText({ reason: 'crushed', kind: 'demolition' }, 'Ben'), /Turm hat Ben/);
 });
 test('A close call never adds a second, contradicting distance', () => {
   const entry = { along: 15, across: 39, miss: 42, impact: { type: 'ground' } };
@@ -50,6 +103,7 @@ test('Half steps are kept and written with a decimal comma', () => {
   assert.equal(report.half(45.3), 45.5); assert.equal(report.half(45), 45); assert.equal(report.half(-7.5), -7.5);
   assert.equal(report.shotLabel({ angle: 60.5, direction: 13, power: 68 }), '60,5° / +13° / 68');
   assert.equal(report.shotLabel({ angle: 60, direction: -2.5, power: 68 }), '60° / -2,5° / 68');
+  assert.equal(report.shotLabel({ angle: 60, direction: -0, power: 68 }), '60° / 0° / 68');
 });
 test('City codes are forgiving and different from day to day', () => {
   assert.equal(report.dailyCode(new Date(2026, 11, 26, 23, 59)), '2026-12-26');
@@ -116,7 +170,7 @@ test('Field notes stay sparse: ordinary events are silent, a chain is announced 
   assert.equal(report.eventNote({ type: 'collapse', count: 90 }).text, 'EINSTURZ!');
   assert.equal(report.eventNote({ type: 'fall', from: 96, to: 80 }).text, '2 ETAGEN TIEFER!');
   assert.equal(report.eventNote({ type: 'fall', from: 96, to: 48 }).text, 'ABSTURZ!');
-  assert.equal(report.eventNote({ type: 'topple' }).text, 'DER TURM KIPPT!');
+  assert.equal(report.eventNote({ type: 'topple' }).text, 'DER TURM KIPPT!'); assert.equal(report.eventNote({ type: 'topple', big: false }), null, 'a toppled chimney');
   assert.match(report.eventNote({ type: 'topple' }, 3).text, /DOMINO ×3/);
   assert.equal(report.eventNote({ type: 'bounce' }).text, 'ABPRALLER!');
   assert.ok(report.eventNote({ type: 'crushed' }).priority > report.eventNote({ type: 'topple' }).priority);
@@ -153,17 +207,20 @@ test('The report understands the real engine: a full match against the computer'
   let seed = 11;
   const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   const game = new Game3D({ cpu: 'hard', target: 1 }, random), stats = report.emptyStats();
-  for (let i = 0; i < 25 && game.winner === null; i++) {
+  for (let i = 0; i < 60 && game.winner === null; i++) {
+    if (game.phase === 'roundOver') { assert.equal(game.draw, true); game.continue(); }
     const plan = game.cpuShot();
     assert.ok(['angle', 'direction', 'power'].every(key => report.half(plan[key]) === plan[key]) && Object.hasOwn(report.BANANAS, plan.type));
+    if (Number.isInteger(plan.jump)) { assert.equal(game.jump(plan.jump), true); for (let n = 0; n < 100 && game.phase === 'jumping'; n++) game.update(.05); continue; }
     assert.equal(game.fire(plan.angle, plan.power, plan.direction, plan.type), true);
     for (let n = 0; n < 4000 && ['flying', 'impact'].includes(game.phase); n++) game.update(.05);
-    const player = 1 - game.turn;
+    const player = game.events.findLast(e => e.type === 'throw').player;
     report.recordThrow(stats, player, { round: game.round, miss: game.winner === null ? game.history[player].miss : NaN });
     if (game.winner === null) assert.notEqual(report.missText(game.history[player]), '');
   }
   assert.notEqual(game.winner, null);
-  assert.ok(game.stats[0].throws > 0 && report.validStats(stats));
+  assert.equal(report.decidingThrow(game.finisher, game.winner, game.history, game.lastShots).label, game.finisher.kind === 'own' ? 'Letzter Wurf' : 'Siegwurf');
+  assert.ok(game.stats[0].throws + game.stats[1].throws > 0 && report.validStats(stats));
   for (const row of report.statRows(game.stats, stats, true)) assert.ok(row.length === 3 && row.every(text => !/NaN|undefined/.test(text)), row.join());
   assert.doesNotMatch(report.finisherText(game.finisher, 'Ben'), /undefined|NaN/);
   assert.ok(report.DISTRICTS[game.district.id] && report.WEATHER[game.weather]);
