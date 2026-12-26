@@ -140,3 +140,23 @@ test('Round after round a prepared collapse threatens both or nobody, more often
   for (let n = 0; n < 9; n++) { const g = new Game3D({ seed: 'Riss' + n, target: 9 }, () => .5); for (let r = 0; r < 4; r++) { if (r) { g.winner = r % 2; g.phase = 'roundOver'; g.continue(); if (r === 2) { const list = g.homeChoices(); g.chooseHome(list.at(-1).building); } } const ways = [0, 1].map(p => Boolean(g.demolition(p))); assert.equal(ways[0], ways[1], `Riss${n} ${r}`); all++; if (ways[0]) both++; } }
   assert.ok(both / all > .2, `${both}/${all}`);
 });
+test('Later rounds have a real task again, and the offered roofs tell honestly what they are', () => {
+  let busy = 0, all = 0, mixed = 0, lists = 0; const kinds = new Set();
+  for (let n = 0; n < 8; n++) { const g = new Game3D({ seed: 'Dachwahl' + n, target: 9 }, () => .5); for (let r = 0; r < 3; r++) {
+    g.winner = r % 2; g.phase = 'roundOver'; g.continue(); all++; if ([0, 1].some(p => g.scenario[p].id !== 'open') || g.demolition(0)) busy++;
+    const player = g.homeChooser, list = g.homeChoices(); lists++; if (new Set(list.map(o => o.kind)).size > 1) mixed++;
+    for (const o of list) {
+      kinds.add(o.kind); assert.ok(['cover', 'open', 'risk', 'crate'].includes(o.kind)); assert.equal(o.risk, o.kind === 'risk'); if (o.kind === 'cover') assert.ok(o.open.foe[0] > 45 || o.open.foe[1] < 45);
+      for (const [from, to] of [o.open.mine, o.open.foe]) assert.ok(to - from >= 10 && from >= 15 && to <= 85, `${from} ${to}`);
+    }
+    const o = list.at(-1); assert.ok(g.chooseHome(o.building)); assert.equal(Boolean(g.demolition(1 - player)), o.risk, 'the warning holds'); assert.deepEqual([g.openRange(player), g.openRange(1 - player)], [o.open.mine, o.open.foe]);
+    for (const p of [0, 1]) { const [from, to] = g.openRange(p); for (const a of [from, to]) { const s = g.solve(p, a), h = g.simulate(a, s.power, s.direction, 'normal', p, true); assert.ok(h.type === 'gorilla' && h.player === 1 - p); } }
+  } }
+  assert.ok(busy / all > .65, `${busy}/${all}`); assert.ok(mixed / lists > .7, `${mixed}/${lists}`); assert.ok(kinds.size >= 3);
+});
+test('In a shootout a banana that leaves the field has no distance: any impact beats it, two are equal', () => {
+  const duel = throws => { const g = new Game3D({ seed: 'TEST1', target: 3 }, () => .5); g.turns = [1, 1]; g.turn = 1; g.callShootout(1, 1); const wind = [g.wind, g.windZ]; for (const t of throws) { assert.ok(g.fire(...t)); end(g); } return { g, wind }; };
+  const { g, wind } = duel([[45, 360, 0], [45, 360, 0]]); assert.deepEqual([g.shootout.round, g.winner, g.phase], [2, null, 'aiming']); assert.ok(g.shootout.throws.every(t => t.out && !t.hit)); assert.ok(Math.abs(g.wind - wind[0]) <= 1 && Math.abs(g.windZ - wind[1]) <= .5);
+  assert.equal(duel([[45, 360, 0], [45, 30, 0]]).g.winner, 0); assert.equal(duel([[45, 30, 0], [45, 360, 0]]).g.winner, 1);
+  const last = duel(Array(6).fill([45, 360, 0])).g; assert.equal(last.draw, true); const start = new Game3D({ seed: 'TEST1' }, () => .5), before = [start.wind, start.windZ]; start.callShootout(1, 1); assert.deepEqual([start.wind, start.windZ], before, 'the wind stays');
+});

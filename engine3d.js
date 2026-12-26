@@ -9,7 +9,7 @@
   const BANANAS = ['normal', 'heavy', 'split', 'bouncer'], SPECIALS = ['heavy', 'split', 'bouncer'], STOCK = [...SPECIALS, 'jump'], RAD = Math.PI / 180;
   // crater: size compared with a normal banana; wind: how much of the wind it feels; speed: launch speed for the same power;
   // arms: how far beside the body it still counts as a hit (a rubber ball slips past the hands).
-  const BANANA = { normal: { crater: 1, wind: 1, speed: 1, arms: 16 }, heavy: { crater: 2.2, wind: .6, speed: .938, arms: 16 }, split: { crater: .6, wind: 1, speed: 1, arms: 16 }, bouncer: { crater: 1, wind: 1.25, speed: 1, arms: 11 } };
+  const BANANA = { normal: { crater: 1, wind: 1, speed: 1, arms: 16 }, heavy: { crater: 2.2, wind: .6, speed: .938, arms: 16 }, split: { crater: .6, wind: 1, speed: 1, arms: 21 }, bouncer: { crater: 1, wind: 1.25, speed: 1, arms: 12 } };
   // A jump reaches roofs at this distance (metres) and height difference. BIG: storeys that make a collapse a big one.
   // SHAKY: below this strength a house counts as clearly damaged.
   const JUMP = { from: 60, to: 170, height: 64 }, BIG = 2, RUINS = .9, CRACKS = .95, MAX_ARC = 90, SHAKY = .6;
@@ -64,7 +64,7 @@
   // From the fifth throw of a round on even the clumsy ones get better by this factor, so that no duel drags on.
   const PATIENCE = .62;
   // NIGHT: hour of the deciding round, TRIES: pairs of roofs looked at between two rounds, THIN: points kept of a flight in the chronicle.
-  const NIGHT = 22.5, TRIES = 26, THIN = 16;
+  const NIGHT = 22.5, TRIES = 44, THIN = 16;
   // SHOOTOUTS: how often a tie is repeated before the round ends in a draw. EVEN: closer together than this (metres) is a tie.
   const LAST = 'Letzte Banane: Triffst du auch, entscheidet ein Stechen.', SHOOTOUTS = 3, EVEN = 1;
   // Trying out a means for a task: elevations, typical errors in metres (along, across), and the advantage that counts.
@@ -390,10 +390,14 @@
       // Mostly roofs with a taller house behind them, see undermine().
       const tall = list.map(o => [0, 1].map(p => this.leaners(p, o, p ? Math.PI : 0).some(e => e.ahead < 0))), steep = this.random() < CRACKS ? pairs.filter(pair => pair.every((o, p) => tall[list.indexOf(o)][p])) : [];
       this.blow(null); const { wind, windZ, gusts, nextWind } = this;
+      // First choice are pairs with something in the way; an open field only if this city offers nothing else.
+      let spare = null; const take = pair => { pair.forEach((o, p) => this.stand(p, o)); Object.assign(this, { wind, windZ, gusts: gusts && { ...gusts }, nextWind }); this.tame(); };
       for (let i = 0; i < TRIES && pairs.length; i++) {
-        const from = steep.length && i < 16 ? steep : pairs, [pair] = from.splice(this.integer(0, from.length - 1), 1); pair.forEach((o, p) => this.stand(p, o));
-        Object.assign(this, { wind, windZ, gusts: gusts && { ...gusts }, nextWind }); this.tame(); if (this.fair()) return true;
+        const from = steep.length && i < 16 ? steep : pairs, [pair] = from.splice(this.integer(0, from.length - 1), 1); take(pair);
+        const busy = [0, 1].every(p => this.describe(p).id !== 'open'); if (!busy && spare) continue;
+        if (this.fair()) { if (busy) return true; spare = pair; }
       }
+      if (spare) { take(spare); return true; }
       this.gorillas = was; this.buildings.forEach((b, i) => { if (owners[i] === undefined) delete b.player; else b.player = owners[i]; }); return false;
     }
     // Whose turn it is to choose a roof before the first throw of a round: the loser first. Null if nobody may.
@@ -402,16 +406,25 @@
        it stands now. */
     homeChoices(player = this.homeChooser) {
       if (player === null || player !== this.homeChooser) return [];
-      const key = [this.revision, player].join(), kept = homeCache.get(this); if (kept?.key === key) return kept.list.map(o => ({ ...o, band: [...o.band] }));
-      const home = this.homeOf(player), other = this.gorillas[1 - player], fits = o => player ? this.apart(other, o) : this.apart(o, other), random = seededRandom(`${this.seed}/${this.round}/roof/${player}`), copy = this.sketch(player);
-      const entry = (g, o, current) => { const band = g.openBand(player, 1); return { building: o.building, x: o.x, y: o.y, z: o.z, height: o.y, distance: Math.round(Math.hypot(o.x - other.x, o.z - other.z)), band: band ? [band.from, band.to] : [0, 0], current }; };
-      const g = this.gorillas[player], list = [entry(this, { building: home, x: g.x, y: g.y, z: g.z }, true)];
-      const rest = this.roofs().filter(o => o.building !== home && this.buildings[o.building].player === undefined && fits(o)).map(o => ({ o, k: random() - (this.leaners(player, o, player ? Math.PI : 0).some(e => e.ahead < 0) ? 1 : 0) })).sort((a, b) => a.k - b.k).map(e => e.o);
-      for (let i = 0; i < rest.length && i < 14 && list.length < 3; i++) {
-        const o = rest[i]; if (list.some(q => Math.hypot(q.x - o.x, q.z - o.z) < 90)) continue;
-        copy.stand(player, o); if (copy.fair()) list.push(entry(copy, o, false));
+      const key = [this.revision, player].join(), kept = homeCache.get(this); if (kept?.key === key) return structuredClone(kept.list);
+      const home = this.homeOf(player), other = this.gorillas[1 - player], fits = o => player ? this.apart(other, o) : this.apart(o, other), random = seededRandom(`${this.seed}/${this.round}/roof/${player}`);
+      // open: free elevations of both sides. risk: a cracked house beside this roof can be brought down on it.
+      const entry = (g, o, current) => {
+        const mine = g.openRange(player) || [0, 0], foe = g.openRange(1 - player) || [0, 0], risk = Boolean(g.demolition(1 - player)), covered = foe[0] > 45 || foe[1] < 45;
+        const crate = this.props.some(p => { const d = p.type === 'crate' && p.alive && Math.hypot(p.x - o.x, p.z - o.z); return d >= JUMP.from && d <= JUMP.to && Math.abs(p.y - o.y) <= JUMP.height; });
+        return { building: o.building, x: o.x, y: o.y, z: o.z, height: o.y, distance: Math.round(Math.hypot(o.x - other.x, o.z - other.z)), band: mine, open: { mine, foe }, risk, kind: risk ? 'risk' : covered ? 'cover' : crate ? 'crate' : 'open', current };
+      };
+      const g = this.gorillas[player], list = [entry(this, { building: home, x: g.x, y: g.y, z: g.z }, true)], spare = [];
+      const probe = this.sketch(player), sheltered = o => { probe.stand(player, o); const s = probe.solve(1 - player, 45), h = s && probe.simulate(45, s.power, s.direction, 'normal', 1 - player, true); return h?.type !== 'gorilla' || h.player !== player; };
+      const rest = this.roofs().filter(o => o.building !== home && this.buildings[o.building].player === undefined && fits(o)).map(o => ({ o, k: random() - (this.leaners(player, o, player ? Math.PI : 0).some(e => e.ahead < 0) ? .5 : 0) - (sheltered(o) ? .5 : 0) })).sort((a, b) => a.k - b.k).map(e => e.o);
+      // Three different kinds of roof if the city has them, otherwise whatever is fair.
+      for (let i = 0, seen = 0; i < rest.length && i < 14 && seen < 7 && list.length < 3; i++) {
+        const o = rest[i]; if ([...list, ...spare].some(q => Math.hypot(q.x - o.x, q.z - o.z) < 90)) continue;
+        const copy = this.sketch(player); copy.stand(player, o); if (!copy.fair()) continue;
+        copy.undermine(); const e = entry(copy, o, false); seen++; (list.some(q => q.kind === e.kind) ? spare : list).push(e);
       }
-      homeCache.set(this, { key, list }); return list.map(o => ({ ...o, band: [...o.band] }));
+      list.push(...spare.slice(0, 3 - list.length));
+      homeCache.set(this, { key, list }); return structuredClone(list);
     }
     chooseHome(building, player = this.homeChooser) {
       const o = this.homeChoices(player).find(c => c.building === building); if (!o) return false;
@@ -1294,6 +1307,15 @@
       for (const middle of [...order, 50, 40, 60, 70, 30, 77.5]) if (good(middle) && good(middle - 5) && good(middle + 5)) return { from: middle - 5, to: middle + 5 };
       return null;
     }
+    // The widest range of elevations between 15 and 85 degrees from which the target is really reached: [from, to], or null.
+    openRange(player) {
+      let best = null, from = null, last = null;
+      for (let angle = 15; angle <= 85; angle += 2.5) {
+        const s = this.solve(player, angle), r = s && this.simulate(angle, s.power, s.direction, 'normal', player, true);
+        if (r?.type === 'gorilla' && r.player !== player) { from ??= angle; last = angle; if (!best || last - from > best[1] - best[0]) best = [from, last]; } else from = null;
+      }
+      return best;
+    }
     /* ---------- Falling houses, foreseen ---------- */
     // Who would be caught by this fall: whoever stands on the part, and everyone it sweeps over.
     endangered(t) {
@@ -1752,23 +1774,25 @@
        nearer one wins; a tie is repeated. If even the last time both hit, the one closer to the middle counts. Returns true once the round is decided. */
     judge() {
       const o = this.shootout, player = this.turn, h = this.history[player], t = this.gorillas[1 - player], hit = o.struck === 1 - player, at = this.impacts.length ? this.impact : null;
-      const miss = hit ? 0 : h.portal ? round1(Math.hypot(at.x - t.x, at.y - t.y - 14, at.z - t.z)) : h.miss; const off = hit && at ? round1(Math.hypot(at.x - t.x, at.y - t.y - 14, at.z - t.z)) : miss; delete o.struck;
-      o.throws.push({ round: o.round, player, hit, miss, off, impact: at && { ...at } });
+      const miss = hit ? 0 : h.portal ? round1(Math.hypot(at.x - t.x, at.y - t.y - 14, at.z - t.z)) : h.miss; const off = hit && at ? round1(Math.hypot(at.x - t.x, at.y - t.y - 14, at.z - t.z)) : miss, out = !hit && !at; delete o.struck;
+      o.throws.push({ round: o.round, player, hit, miss, off, out, impact: at && { ...at } });
       if (o.throws.length % 2) return false;
       const [a, b] = o.throws.slice(-2);
       const final = o.round === SHOOTOUTS && a.hit && b.hit && a.off !== b.off;
-      if (!final && a.hit === b.hit && (a.hit || Math.abs(a.miss - b.miss) < EVEN)) {
+      // Out of the field is no distance at all: any impact beats it, and two such throws are equal.
+      if (!final && a.hit === b.hit && (a.hit || a.out && b.out || !a.out && !b.out && Math.abs(a.miss - b.miss) < EVEN)) {
         if (o.round < SHOOTOUTS) { this.callShootout(o.round + 1, o.first, o.throws); return false; }
         this.draw = true; this.scored = 0; this.emit('draw', t.x, t.y, t.z, { player: 1 - player }); return true;
       }
-      const best = (final ? a.off < b.off : a.hit || !b.hit && a.miss < b.miss) ? a : b, g = this.gorillas[best.player], loser = this.gorillas[1 - best.player]; if (best.impact) this.impact = best.impact;
+      const best = (final ? a.off < b.off : a.hit || !b.hit && (b.out || !a.out && a.miss < b.miss)) ? a : b, g = this.gorillas[best.player], loser = this.gorillas[1 - best.player]; if (best.impact) this.impact = best.impact;
       loser.alive = false; loser.fall = loser.push = null;
       this.crown({ player: best.player, type: 'normal', reason: 'shootout', kind: 'shootout', distance: Math.round(Math.hypot(g.x - loser.x, g.z - loser.z)) }); return true;
     }
     callShootout(round, first, throws = []) {
       this.shootout = { round, first, throws }; const g = this.gorillas[first]; for (const o of this.gorillas) o.dazed = false;
-      const { random } = this; this.random = seededRandom(`${this.seed}/${this.round}/duel/${round}`);
-      try { this.blow(null); this.tame(); } finally { this.random = random; } if (this.gusts) this.nextWind = { x: this.wind, z: this.windZ };
+      // The wind stays as it is; only a repeated shootout shifts it by a breath, so that nobody can throw the same hit for ever.
+      if (round > 1) { this.wind += this.wind > 0 ? -1 : 1; this.windZ += (seededRandom(`${this.seed}/${this.round}/duel/${round}`)() < .5 ? -1 : 1) * .5; }
+      if (this.gusts) this.nextWind = { x: this.wind, z: this.windZ };
       this.emit('shootout', g.x, g.y, g.z, { round, player: first });
     }
     finishShot() {

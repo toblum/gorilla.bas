@@ -54,6 +54,14 @@ Jeder Push auf `main` löst über die vorhandene GitHub-App einen Build in Cooli
 
 Der Build benötigt Node.js 22 oder neuer und kopiert nur die einundzwanzig Spieldateien. Die Version aus `package.json` und die kurze Commit-ID erscheinen im Footer; `/version.json` enthält beide Werte maschinenlesbar. Dafür muss in Coolify unter **Advanced → Source commit availability** die Option **Available during build** gesetzt sein. Lokal lässt sich die Ausgabe mit `npm run build` erzeugen. Ohne Build bleibt der direkte Dateistart möglich.
 
+## Neu in Version 2.1: Klarere Dachwahl und Ratschläge
+
+- **Dachkarten** nennen, wofür ein Dach gut ist (Deckung, freie Bahn, riskant, Kiste), und die freien Wurfwinkel für beide Seiten. Steht ein Haus daneben, das darauf fallen kann, warnt die Karte.
+- **Tipps** nennen die Richtung so, wie sie im Feld steht: „Richtung auf +4°“ statt „4° nach rechts“.
+- **Stechen:** Wer die Stadt verfehlt, verliert gegen jeden Einschlag. Verfehlen sie beide, wird wiederholt.
+- **Rissige Häuser:** Ein einmaliger Hinweis erklärt sie, auch ohne Zielhilfe.
+- **Meldungen** halten Abstand zur Fehlwurfmarke. Auf dem Handy bleibt **Banane werfen** neben dem geöffneten **?** frei.
+
 ## Neu in Version 2.0: Eine Stadt. Ein Tag. Ein Duell.
 
 Dieser Abschnitt beschreibt den 3D-Modus und geht älteren Abschnitten vor. 2D und Classic spielen sich unverändert.
@@ -224,7 +232,7 @@ Gebäude und Gorillas sind echte räumliche Geometrie; die Kamera lässt sich fr
 - **Linksziehen** mit Maus oder Ziehen mit Finger dreht die Kamera, das Mausrad zoomt. **Rechtsziehen** oder **Shift + Linksziehen** verschiebt den Blickpunkt über die Stadt; **I / J / K / L** bewegen ihn bei fokussiertem Spielfeld vorwärts, links, rückwärts und rechts. Die Verschiebung bleibt pro Spieler und nach Neuladen gespeichert. **Übersicht** setzt die Kamera zurück, **Am Wurf** zeigt die Stadt aus Richtung des aktiven Gorillas. Die Schaltflächen **+ / −** zoomen auch auf Touchscreens. Bei fokussiertem Spielfeld funktionieren **A / D**, **+ / −** und **Pos1**.
 - Der **Stadtplan** hat Norden oben. Er zeigt beide Gorillas, die Banane und die gewählte horizontale Richtung. Er bleibt von der Kamera unabhängig. Bei eingeschalteter Zielhilfe zeigt zusätzlich ein räumlicher Pfeil am Gorilla Winkel, Richtung und Stärke.
 - **Wind** wirkt in beiden horizontalen Achsen. `O` steht für Osten, `S` für Süden; negative Werte stehen für Westen beziehungsweise Norden. Gravitation wirkt nach unten.
-- Einschläge entfernen dauerhaft kleine Bausteine aus der Gebäudegeometrie. Darstellung und Kollision verwenden dieselben belegten Zellen; die Löcher lassen weitere Bananen passieren. Der Explosionsradius berücksichtigt Geschwindigkeit und Wind in allen drei Achsen. Die Sonne ist ein durchfliegbares räumliches Ziel und gibt wie bisher 20 % mehr Explosionsradius.
+- Einschläge entfernen dauerhaft kleine Bausteine aus der Gebäudegeometrie. Darstellung und Kollision verwenden dieselben belegten Zellen; die Löcher lassen weitere Bananen passieren. Der Explosionsradius berücksichtigt Geschwindigkeit und Wind in allen drei Achsen. Die Sonne ist ein durchfliegbares räumliches Ziel und gibt 60 % mehr Explosionsradius.
 - Direkte Treffer, Selbsttreffer, Spielerwechsel, Jubel, Punkte und das gemeinsame Bananenmond-Finale folgen denselben Regeln wie in 2D. Gorillas bleiben auf ihrer Ausgangshöhe, auch wenn das Dach beschädigt wird. Bäume, Autos, Bänke, Dachaufbauten und Boote sind Kulisse; Gebäude und Boden sind Hindernisse.
 - Der Modus, die komplette beschädigte Stadt, Wind, Richtungswerte und laufende Würfe werden in der Browser-Session gespeichert. Einstellungen und inaktive Browser-Tabs pausieren die Physik. Kamerabewegung und Zoom beeinflussen die Physik nicht.
 

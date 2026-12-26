@@ -357,6 +357,10 @@
     #ifdef NIGHT
     // One exposure for walls, windows, lamps and streets: shadows are lifted, everything bright rolls off alike.
     color*=1.0+.42*uArtificial;float top=max(color.r,max(color.g,color.b));color*=mix(1.0,(1.0+top*.16)/(1.0+top*.62),uArtificial);
+    // Rain: cool shadows against warm lights instead of one brown.
+    float soaked=uArtificial*uWet;color*=mix(vec3(1.0),mix(vec3(.72,.88,1.16),vec3(1.10,1.02,.90),smoothstep(.10,.46,top)),soaked);
+    #else
+    float soaked=0.0;
     #endif
     float day=1.0-.85*uArtificial,grey=dot(color,vec3(.30,.59,.11));color=max(vec3(0.0),mix(vec3(grey),color,1.0+.20*day));vec3 curve=min(color,vec3(1.0));color=mix(color,curve*curve*(3.0-2.0*curve),.42*day);vec3 h=vec3(haze*(1.10-.10*haze),haze*(1.16-.16*haze),haze*(1.30-.30*haze));gl_FragColor=vec4(mix(color,vHaze.rgb,h),uFade);}
     #if defined(FACADE)
@@ -400,10 +404,25 @@
         else r.z=mix(r.z,.07,accent);
         arch=(1.0-street)*(kind.x*step(mod(tag,5.0),1.5)+step(1.5,s)*step(s,2.5)*step(cell.y,1.5));
       }
+      // No two houses share one window: width, sill and head differ, here and there sits a small one (bath, stairs).
+      float plain=(1.0-street)*(1.0-loggia)*step(form,.5)*step(s,3.5);
+      if(plain>.5){r+=vec4(-(house.x-.5)*.13,(house.x-.5)*.13,(house.y-.5)*.12,(house.z-.5)*.10);
+        float small=step(.5,s)*step(.87,fract(house.w*5.0+dice.w*.6+step1*.37));r=mix(r,vec4(.36,.64,.42,.76),small);
+        r.w=min(r.w,.90);r.z=max(r.z,.06);depth*=1.35;}
       r=mix(r,vec4(.04,.96,.05,.93),loggia);depth+=2.6*loggia;
       float bend=(f.x*2.0-r.x-r.y)/(r.y-r.x);r.w-=arch*.15*min(1.0,bend*bend);
       float lintel=inside(f.x,r.x-.07,r.y+.07,w.x)*(inside(f.y,r.w,r.w+.10,w.y)+inside(f.y,r.z-.07,r.z,w.y))*kind.x*step(s,2.0);
       wall=mix(wall,vec3(.80,.75,.64)*(.8+.3*streak.a),lintel*.72);
+      // Plaster has been patched, on old houses the bricks show through; each house has its own cast.
+      wall*=mix(vec3(1.09,.99,.88),vec3(.92,1.0,1.07),house.y);
+      if(plain>.5){vec4 blot=texture2D(uNoise,uv*vec2(.017,.021)+house.zw);
+        float mend=smoothstep(.555,.575,blot.g+(weave.x-.5)*.05),bare=smoothstep(.63,.645,blot.b+(weave.x-.5)*.08)*step(.35,house.w)*step(.5,s)*step(s,2.5);
+        wall*=1.0+mend*(house.x>.5?.13:-.15);
+        float course=fract(uv.y*1.1),brick=max(step(course,.16),step(fract(uv.x*.55+.5*mod(floor(uv.y*1.1),2.0)),.08));wall=mix(wall,mix(vec3(.50,.27,.19),vec3(.62,.55,.46),brick*step(w.x,.05))*(.75+.5*weave.x),bare*.75);
+        // Raised surround, a pale sill and the shadow it throws on the wall.
+        float trim=step(.45,house.z)*inside(f.x,r.x-.055,r.y+.055,w.x)*inside(f.y,r.z-.02,r.w+.06,w.y);wall=mix(wall,wall*1.22+.03,trim);
+        float wide=inside(f.x,r.x-.08,r.y+.08,w.x);wall=mix(wall,wall*1.25+.05,wide*inside(f.y,r.z-.06,r.z,w.y));wall*=1.0-.42*wide*inside(f.y,r.z-.17,r.z-.06,w.y+.05);
+      }
       // Shop fronts with a coloured fascia above the glass.
       float shop=street*(1.0-kind.z),door=shop*step(beat-1.5,step1);
       vec4 trade=vec4(0.0);
@@ -469,13 +488,14 @@
       vec3 glass=mix(room,mirror,clamp(F*(1.0-broken)*(1.0-.45*max(drape,goods)),0.0,.92));
       glass+=on*mix(mix(vec3(1.0,.56,.22),vec3(1.0,.84,.56),dice.w),vec3(.52,.74,1.0),step(.90,dice.z)*.75)*((.70+.30*q.y)*mix(.52+.56*dice.y,.30+1.25*dice.y*dice.y,uArtificial)*(1.0-.34*blind)*(1.0-.45*max(drape,goods*.8))*mix(.30,.95,uArtificial));
       glass*=1.0-.88*broken;
-      wall*=mix(1.0,mix(.50,.86,step(g.y,r.z)),hole*(1.0-pane));
+      wall*=mix(1.0,mix(.38,.92,step(g.y,r.z)),hole*(1.0-pane));
       float around=surround(n),ao=vColor.a*(1.0-.58*clamp((around-vPlace.y-2.0)/64.0,0.0,1.0))*(1.0-.30*exp(-max(0.0,vPlace.y-3.0)*.17)),sun=max(0.0,dot(n,uSun)),vis=sunlit(sun)*step(.001,sun);
       vec3 light=uAmbient*((.90+.10*n.y)*ao)+uDirect*(sun*vis*vFacing.w)+lamps(n,around);
       vec3 color=mix(wall,vMap.rgb,bars*pane*.9)*light;
       float spark=max(0.0,dot(R,uSun));spark*=spark;spark*=spark;spark*=spark;spark*=spark;spark*=spark;spark*=spark;
       // The recess casts a short shadow over the top of the pane.
-      glass=glass*(1.0-.45*inside(q.y,.86,1.2,w.y*2.0))+uDirect*(spark*vis*1.2*(1.0-broken))+light*.05;
+      vec2 slant=vec2(dot(uSun,T),dot(uSun,uUp))/max(dot(uSun,n),.28)*depth/8.0;float lit=inside(g.x+slant.x,r.x,r.y,w.x+.02)*inside(g.y+slant.y,r.z,r.w,w.y+.02);
+      glass*=(1.0-.30*inside(q.y,.84,1.2,w.y*2.0))*mix(1.0,.42+.58*lit,(1.0-uArtificial)*vis);glass*=.72+.28*smoothstep(0.0,.16,min(q.x,1.0-q.x));glass+=uDirect*(spark*vis*1.2*(1.0-broken))+light*.05;
       color=mix(color,glass,pane*(1.0-bars*.92));
       #ifdef NIGHT
       color+=on*uArtificial*vec3(.42,.27,.12)*((hole-pane)*.8);
@@ -519,7 +539,7 @@
       vec3 V=normalize(uEye-vPlace.xyz),R=reflect(-V,normalize(n+vec3(wide.g-.5,0.0,wide.b-.5)*.10));float F=uWet*vMap.z*(.08+.80*hollow)*(.42+.58*(1.0-max(0.0,V.y))*(1.0-max(0.0,V.y)));
       color=mix(color,mirrorColor(R)*(1.0-.45*clamp((around-vPlace.y)/120.0,0.0,1.0)),F);
       #ifdef NIGHT
-      color+=uArtificial*uWet*vMap.z*vec3(1.0,.62,.30)*(.05+.30*hollow)*smoothstep(4.0,40.0,around);
+      color+=uArtificial*uWet*vMap.z*vec3(1.0,.60,.27)*(.09+.80*hollow+.22*smoothstep(.44,.62,wide.g))*smoothstep(4.0,40.0,around)*(1.0-.88*smoothstep(5.0,18.0,vPlace.y));
       #endif
       #endif
       float dirt=smoothstep(.12,.80,vExtra.z+(wide.r-.5)*.55+(tex.x-.5)*.3);
@@ -1576,7 +1596,7 @@
     }
     rim(x, a) { return .84 + .10 * Math.sin(a * 3 + x) + .08 * Math.sin(a * 5 + x * .7); }
     terrain() {
-      const { m, bounds: { left, right, back, front, shore } } = this, xs = [left - 6, left + 7, right - 7, right + 6], edge = shore + 44 - back, offsets = [-120, -40, -12, 0, 10, 24, 40, 62, 95, 140, 200, 300, 420, 560, 700, edge - 30, edge + 26, 1130, 1210, 1300, 1400, 1510, 1630, 1770, 1930, 2120, 2350, 2650, 3000, 3600, 5200].sort((a, b) => a - b);
+      const { m, bounds: { left, right, back, front, shore } } = this, xs = [left - 6, left + 7, right - 7, right + 6], edge = shore + 44 - back, offsets = [-120, -40, -12, 0, 10, 24, 40, 62, 95, 140, 200, 300, 360, 420, 490, 560, 630, 700, 860, 1000, edge - 30, edge + 26, 1130, 1210, 1300, 1400, 1510, 1630, 1770, 1930, 2120, 2350, 2650, 3000, 3600, 5200].sort((a, b) => a - b);
       for (let x = -5200; x < 5200;) { xs.push(x); x += Math.abs(x) < 1500 ? 62 : Math.abs(x) < 2700 ? 130 : 500; } xs.push(5200); xs.sort((a, b) => a - b);
       const f = this.frame;
       // Slopes come from the neighbours in this very grid, which spares four more heights per point.
@@ -2350,6 +2370,7 @@
       const canvas = this.canvas;
       canvas.addEventListener('contextmenu', e => e.preventDefault());
       canvas.addEventListener('pointerdown', e => {
+        const home = this.homePointer, seat = home && canvas.getBoundingClientRect(); if (home && this.cachedGame && overlap(home, rect(e.clientX - seat.left - 6, e.clientY - seat.top - 6, 12, 12)) > 0) { this.playerCamera(this.cachedGame); return; }
         if (![0, 2].includes(e.button)) return;
         e.preventDefault(); canvas.focus({ preventScroll: true });
         this.drag = { x: e.clientX, y: e.clientY, id: e.pointerId, pan: e.button === 2 || e.shiftKey };
@@ -2896,7 +2917,9 @@
     // By night the city itself lights the haze and the clouds above it; people stay up later here than elsewhere.
     nightGrade(l) {
       const k = l.artificial * (.35 + .65 * l.night), add = (c, to, f) => c.map((v, i) => v + to[i] * f); if (!(k > 0)) return l;
-      return { ...l, ambient: add(l.ambient, [.050, .040, .035], k), fog: add(l.fog, [.105, .062, .028], k * (1 - .4 * l.weather.grey)), windowRate: Math.max(l.windowRate, .34 * k) };
+      // Under rain clouds the glow of the city stays cool, otherwise everything turns the same brown.
+      const wet = clamp(l.weather.wet, 0, 1) * k, cool = c => c.map((v, i) => v * (1 + ([.74, .94, 1.28][i] - 1) * wet));
+      return { ...l, ambient: cool(add(l.ambient, [.050, .040, .035], k)), sky: cool(l.sky), fog: cool(add(l.fog, [.105, .062, .028], k * (1 - .4 * l.weather.grey) * (1 - .8 * wet))), windowRate: Math.max(l.windowRate, .34 * k) };
     }
     blendLight(a, b, k) {
       if (typeof a === 'number' && typeof b === 'number') return a + (b - a) * k; if (Array.isArray(a)) return a.map((v, i) => this.blendLight(v, b[i], k));
@@ -2920,9 +2943,9 @@
       }
       this.posts.forEach((from, i) => {
         const goal = i < 4 ? goals?.[i % goals.length] : null;
-        let to; if (goal) { const sway = 5 * Math.sin(t * .9 + i * 1.7), d = goal.map((v, k) => v + (k === 0 ? sway : k === 2 ? -sway * .6 : 0) - from[k]), l = Math.hypot(...d) || 1; to = from.map((v, k) => v + d[k] * (1 + 330 / l)); if (!i) { batch.flat(goal[0], goal[1] - 10.4, goal[2], 24, [1, .97, .86], .55 * dark, { add: 1, kind: fx.KIND.dot }); batch.puff(goal[0], goal[1] + 4, goal[2], 44, [.92, .95, 1], .24 * dark, { add: 1, kind: fx.KIND.glow }); } }
+        let to; if (goal) { const sway = 5 * Math.sin(t * .9 + i * 1.7), d = goal.map((v, k) => v + (k === 0 ? sway : k === 2 ? -sway * .6 : 12) - from[k]), l = Math.hypot(...d) || 1; to = from.map((v, k) => v + d[k] * (1 - 12 / l)); if (!i) { batch.flat(goal[0], goal[1] - 10.4, goal[2], 24, [1, .97, .86], .55 * dark, { add: 1, kind: fx.KIND.dot }); batch.puff(goal[0], goal[1] + 16, goal[2], 40, [.92, .95, 1], .13 * dark, { add: 1, kind: fx.KIND.glow }); } }
         else { const a = i * 2.4 + Math.sin(t * .11 + i * 2) * 1.5, tilt = .62 + .22 * Math.sin(t * .17 + i); to = [from[0] + Math.cos(a) * Math.cos(tilt) * 620, from[1] + Math.sin(tilt) * 620, from[2] + Math.sin(a) * Math.cos(tilt) * 620]; }
-        batch.beam(from, to, 2, goal ? 30 : 40, view.eye, [.90, .95, 1], (goal ? .50 : goals ? .44 : .34) * dark); if (goal) batch.beam(from, to, .8, 11, view.eye, [1, 1, 1], .30 * dark); if (i < 4) batch.puff(...from, 9, [.95, .98, 1], .7 * dark, { add: 1, kind: fx.KIND.glow });
+        batch.beam(from, to, 2, goal ? 15 : 40, view.eye, [.90, .95, 1], (goal ? .50 : goals ? .44 : .34) * dark); if (goal) batch.beam(from, to, .8, 6, view.eye, [1, 1, 1], .30 * dark); if (i < 4) batch.puff(...from, 9, [.95, .98, 1], .7 * dark, { add: 1, kind: fx.KIND.glow });
       });
     }
     applyLighting(game) {
@@ -3191,8 +3214,8 @@
       gl.depthFunc(gl.GREATER); plain(rest, { uOutline: 0, uTintOnly: [-1, 0, 0, .30] }); gl.depthFunc(gl.LESS); plain(rest, { uOutline: 2.5 * pixel, uTintOnly: ink }); plain(rest, { uOutline: 1.35 * pixel, uTintOnly: [.87, .85, .76, 1] });
       for (const a of apes) {
         // Below the threshold of the lens glow by day; at night a breath of it helps to find the ape.
-        const range = [a.from, a.count], size = eye ? 28 / Math.max(1, Math.hypot(a.x - eye[0], a.y - eye[1], a.z - eye[2]) * pixel) : Infinity, traced = eye && (size < 40 || game?.phase === 'aiming' && game.turn !== a.player), color = signalColors[a.player], line = color.map(v => v * (.86 - .08 * night)), body = color.map((v, i) => v * .20 + ink[i] * .8);
-        if (traced) { gl.depthFunc(gl.ALWAYS); plain(range, { uOutline: (size < 40 ? 4.3 : 3.6) * pixel, uTintOnly: ink }); plain(range, { uOutline: (size < 40 ? 2.7 : 2.1) * pixel, uTintOnly: [...line, 1] }); plain(range, { uOutline: 0, uTintOnly: [...body, 1] }); gl.depthFunc(gl.LESS); }
+        const range = [a.from, a.count], size = eye ? 28 / Math.max(1, Math.hypot(a.x - eye[0], a.y - eye[1], a.z - eye[2]) * pixel) : Infinity, traced = eye && (size < 40 || game?.phase === 'aiming' && game.turn !== a.player), color = signalColors[a.player], edge = clamp(size * .05, 1.15, 2.1), line = color.map(v => v * (.86 - .08 * night)), body = color.map((v, i) => v * .20 + ink[i] * .8);
+        if (traced) { gl.depthFunc(gl.ALWAYS); plain(range, { uOutline: (edge + clamp(size * .035, .8, 1.5)) * pixel, uTintOnly: ink }); plain(range, { uOutline: edge * pixel, uTintOnly: [...line, 1] }); plain(range, { uOutline: 0, uTintOnly: [...body, 1] }); gl.depthFunc(gl.LESS); }
         else { gl.depthFunc(gl.GREATER); plain(range, { uOutline: 0, uTintOnly: [...line, .28] }); gl.depthFunc(gl.LESS); plain(range, { uOutline: 2.6 * pixel, uTintOnly: ink }); plain(range, { uOutline: 1.3 * pixel, uTintOnly: [...line, 1] }); }
       }
       gl.depthMask(true); this.use('solid'); this.drawRange(0, buffer.count);
@@ -3247,13 +3270,15 @@
       // Drivers caught by the blast lean on their horns.
       if (!reduced && this.life?.alarms.length) { let left = 14; for (const a of this.life.actors) if (a.alarmed && a.pace < .3 && left > 0 && hash(a.phase * 3.1) < .6) { const far = Math.hypot(a.pose[0] - view.eye[0], a.pose[1] - view.eye[1], a.pose[2] - view.eye[2]); if (far > 800) continue; left--; for (const d of [0, .33]) { const k = (this.life.time * 1.4 + a.phase + d) % 1; batch.puff(a.pose[0], a.pose[1] + 8, a.pose[2], 1.6 + k * 4.5, [1, .88, .5], .7 * (1 - k) * smoothstep(k * 6), { kind: fx.KIND.ring }); } } }
       if (this.land?.kind === 'island') { const v = this.land.volcano, y = this.land.height(v.x, v.z); fx.smokeColumn(batch, { x: v.x, y: y + 6, z: v.z }, t * .5, lit, { strength: reduced ? .4 : 1.5, wind, windZ, tone: .55, height: 150, count: 13 }); batch.puff(v.x, y + 14, v.z, 46, [1, .42, .16], .16 + .5 * this.light.artificial, { add: 1, kind: fx.KIND.glow }); }
+      // Both players stand firmly on their roofs: a soft dark spot where feet meet the ground.
+      for (const g of game.gorillas) if (g.alive !== false) batch.flat(g.x, g.y + .5, g.z, 13, [.03, .035, .05], .42, { kind: fx.KIND.dot });
       this.blueLights(batch, t, view, reduced); this.searchBeams(batch, game, view, reduced);
     }
     // Blue light sweeps over the closed street.
     blueLights(batch, t, view, reduced) {
-      const fx = window.GorillaEffects3D, dark = this.light.artificial; (this.closures?.gates || []).forEach((g, i) => { const on = Math.sin(t * 7 + i * 1.7), [x, y, z] = g.light; batch.puff(x, y, z, 11 + 5 * Math.abs(on), on > 0 ? [.22, .48, 1] : [.42, .66, 1], .30 + .34 * dark, { add: 1, kind: fx.KIND.glow }); if (dark > .2) batch.flat(x, 1.6, z, 26, [.16, .34, .9], (.10 + .22 * Math.max(0, on)) * dark, { add: 1, kind: fx.KIND.dot }); });
+      const fx = window.GorillaEffects3D, dark = this.light.artificial; (this.closures?.gates || []).forEach((g, i) => { const on = Math.sin(t * 7 + i * 1.7), [x, y, z] = g.light; batch.puff(x, y, z, 15 + 7 * Math.abs(on), on > 0 ? [.22, .48, 1] : [.42, .66, 1], .30 + .34 * dark, { add: 1, kind: fx.KIND.glow }); if (dark > .2) batch.flat(x, 1.6, z, 26, [.16, .34, .9], (.10 + .22 * Math.max(0, on)) * dark, { add: 1, kind: fx.KIND.dot }); });
       // Patrol cars and the fire engine stay visible as blue sparks from the far end of the city.
-      for (const [i, k] of [this.life?.truck, ...(this.life?.squad || [])].entries()) if (k) { const [x, y, z] = k.pose, far = Math.hypot(x - view.eye[0], y - view.eye[1], z - view.eye[2]), on = reduced ? .6 : Math.sin(t * 8 + i * 2.1), size = Math.max(14, far * .034); batch.puff(x, y + 9, z, size * (.8 + .35 * Math.abs(on)), on > 0 ? [.20, .46, 1] : [.50, .72, 1], .42 + .3 * dark, { add: 1, kind: fx.KIND.glow }); batch.puff(x, y + 9, z, size * .2, [.75, .88, 1], .9 * Math.abs(on), { add: 1, kind: fx.KIND.dot }); }
+      for (const [i, k] of [this.life?.truck, ...(this.life?.squad || [])].entries()) if (k) { const [x, y, z] = k.pose, far = Math.hypot(x - view.eye[0], y - view.eye[1], z - view.eye[2]), on = reduced ? .6 : Math.sin(t * 8 + i * 2.1), size = Math.max(17, far * .046); batch.puff(x, y + 9, z, size * (.8 + .35 * Math.abs(on)), on > 0 ? [.20, .46, 1] : [.50, .72, 1], .42 + .3 * dark, { add: 1, kind: fx.KIND.glow }); batch.puff(x, y + 9, z, size * .2, [.75, .88, 1], .9 * Math.abs(on), { add: 1, kind: fx.KIND.dot }); }
     }
     // Grit from the breaking edge while it falls, a long rolling cloud once it lies.
     towerDust(batch, tower, t) {
@@ -3473,12 +3498,17 @@
       if (finale) { c.globalAlpha = Math.min(1, (1.9 - left) / .4); const s = game.scores || [0, 0], who = reel.winner; shadowed(`${names[who]} gewinnt`, w / 2, bar + (small ? 34 : 52), small ? 20 : 34, playerColors[who]); shadowed(`${s[who]} : ${s[1 - who]}`, w / 2, bar + (small ? 58 : 86), small ? 15 : 22, '#fff3d0'); c.globalAlpha = 1; }
     }
     /* The present picture with a caption, for saving. Drawn anew, for a finished WebGL picture cannot be read back. */
+    newCanvas() { return document.createElement('canvas'); }
     picture({ title = '', lines = [] } = {}) {
-      const out = document.createElement('canvas'), W = out.width = this.canvas.width, H = this.canvas.height, k = W / Math.max(1, this.width), foot = title || lines.length ? Math.round((26 + lines.length * 18 + (title ? 26 : 0)) * k) : 0; out.height = H + foot; const c = out.getContext('2d'); if (!c) return null;
-      const game = this.reel?.game || this.cachedGame, last = this.lastReel;
+      const out = this.newCanvas(), W = out.width = this.canvas.width, H = this.canvas.height, k = W / Math.max(1, this.width), foot = title || lines.length ? Math.round((26 + lines.length * 18 + (title ? 26 : 0)) * k) : 0; out.height = H + foot; const c = out.getContext('2d'); if (!c) return null;
+      const game = this.reel?.game || this.cachedGame, running = Boolean(this.reel), { Film } = window.GorillaView3D; let last = this.lastReel;
       // After the film the picture is its last one: the winner on the highest roof, at night. The renderer goes back to the match by itself.
-      if (!this.reel && last && last.game === game && game.phase === 'matchOver') { for (let n = 0; !last.done && n < 500; n++) last.step(.05); this.reel = last; }
-      if (game && this.lastAim) this.draw(game, this.lastTime, this.lastAim, false, true); c.drawImage(this.canvas, 0, 0); if (this.reel) c.drawImage(this.hud, 0, 0, W, H);
+      // Without a film (reduced motion, quick mode) its last scene is set up for the picture alone: never the winner from afar or behind a wall.
+      if (!running && game?.phase === 'matchOver' && Number.isInteger(game.winner) && this.lastAim) {
+        if (last?.game !== game && Film.can(game)) { last = new Film(game); last.before = { showHour: this.showHour ?? null, searchlights: this.searchlights ?? null }; }
+        if (last?.game === game) { for (let n = 0; !last.done && n < 500; n++) last.step(.05); last.onEnd = null; last.time = last.duration - .001; this.reel = last; this.draw(game, this.lastTime, this.lastAim, false, true); }
+      }
+      if (game && this.lastAim) this.draw(game, this.lastTime, this.lastAim, false, true); c.drawImage(this.canvas, 0, 0); if (!running && this.reel) this.endFilm('done'); if (running && this.reel) c.drawImage(this.hud, 0, 0, W, H);
       if (foot) { c.fillStyle = '#263e46'; c.fillRect(0, H, W, foot); c.fillStyle = '#ffdf91'; c.font = `bold ${Math.round(20 * k)}px "Courier New",monospace`; let y = H + 30 * k; if (title) { c.fillText(String(title).slice(0, 80), 18 * k, y); y += 22 * k; } c.fillStyle = '#fff3d0'; c.font = `${Math.round(13 * k)}px "Courier New",monospace`; for (const l of lines) { c.fillText(String(l).slice(0, 120), 18 * k, y); y += 18 * k; } }
       return out;
     }
@@ -3498,7 +3528,7 @@
     }
     // Everything a name tag must not cover; the page is only measured now and then.
     takenPlaces() {
-      if (this.placesAt === undefined || Math.abs(this.clock - this.placesAt) >= 400 || this.placesWidth !== this.width) { this.placesAt = this.clock; this.placesWidth = this.width; this.pagePlaces = this.places('#wind-3d,#district-label,#round-brief,#field-notes,#view-tools'); }
+      if (this.placesAt === undefined || Math.abs(this.clock - this.placesAt) >= 400 || this.placesWidth !== this.width) { this.placesAt = this.clock; this.placesWidth = this.width; this.pagePlaces = this.places('#wind-3d,#district-label,#round-brief,#field-notes,#view-tools,#event-toast.visible,#miss-note'); }
       return [...this.pagePlaces, ...Object.values(this.hudRects()).filter(r => r?.visible)];
     }
     // Numbered badges over the roofs in reach.
@@ -3517,7 +3547,7 @@
     }
     drawHUD(game, aim) {
       const c = this.ctx, w = this.width, h = this.height; c.clearRect(0, 0, w, h); const small = w < 500, distance = Math.round(Math.hypot(game.gorillas[0].x - game.gorillas[1].x, game.gorillas[0].z - game.gorillas[1].z)), { shared, map: slot } = this.layout;
-      this.panels = []; this.pointer = null; this.profileBox = null; this.shown = this.layout.ribbon ? 'profile' : shared ? this.tab : 'map';
+      this.panels = []; this.pointer = this.homePointer = null; this.profileBox = null; this.shown = this.layout.ribbon ? 'profile' : shared ? this.tab : 'map';
       if (this.fold > 0) {
         // Folding: the cards sink behind their lower edge.
         const section = this.profileSection(game, aim), sink = (1 - smoothstep(this.fold)) * slot.height; c.save(); if (sink) { c.beginPath(); c.rect(0, 0, w, slot.bottom); c.clip(); c.translate(0, sink); }
@@ -3533,7 +3563,9 @@
         const g = stage[i], f = this.figures[i]; if (!g?.alive || this.camera.riding || this.dawnRun) continue; const aiming = game.phase === 'aiming', name = game.options.names[i], active = game.turn === i && aiming && (game.homeChooser === null || game.homeChooser === undefined), target = game.turn !== i && (aiming || game.phase === 'impact' && !this.camera.cinema.active), short = small ? name.slice(0, 10) + (name.length > 10 ? '…' : '') : name, middle = f && { x: (f.left + f.right) / 2, y: (f.top + f.bottom) / 2 };
         // Half under a card or cut off by the edge the target counts as out of sight: the pointer names it instead.
         const lost = target && f && (f.top < -.3 * f.height || this.takenPlaces().some(r => overlap(f, r) > 0));
-        if (!middle || lost || middle.x < 4 || middle.x > w - 4 || middle.y < 4 || middle.y > h - 4) { if (target && !this.jump) { const q = this.project(g.x, g.y + 16, g.z); taken.push(this.edgePointer(q, `${short} · ${distance} m`, playerColors[i], taken)); } continue; }
+        if (!middle || lost || middle.x < 4 || middle.x > w - 4 || middle.y < 4 || middle.y > h - 4) { const q = this.project(g.x, g.y + 16, g.z); if (target && !this.jump) taken.push(this.edgePointer(q, `${short} · ${distance} m`, playerColors[i], taken));
+          // Whoever has turned away from the own ape finds it again: the arrow leads there, a tap on it as well.
+          else if (active && !this.jump && !this.camera.transition) { const { pointer } = this; taken.push(this.homePointer = this.edgePointer(q, `${short} · AM WURF`, playerColors[i], taken)); this.pointer = pointer; } continue; }
         if (!target && clearView(g) < 1) { c.strokeStyle = '#22383f'; c.lineWidth = 4.5; c.beginPath(); c.moveTo(middle.x, f.top - 4); c.lineTo(middle.x, f.top - 17); c.stroke(); c.strokeStyle = playerColors[i]; c.lineWidth = 2.4; c.stroke(); continue; }
         const text = short + (active ? (small ? ' ◀' : ' · AM WURF') : target ? ` · ${distance} m` : ''); c.font = `bold ${small ? 9 : 11}px "Courier New"`; const tw = c.measureText(text).width + 16, th = small ? 18 : 21;
         const spots = [[middle.x, f.top - th / 2 - 7], [f.right + tw / 2 + 5, f.top + th / 2], [f.left - tw / 2 - 5, f.top + th / 2], [middle.x, f.bottom + th / 2 + 6], [f.right + tw / 2 + 5, f.bottom - th], [f.left - tw / 2 - 5, f.bottom - th]].map(([x, y], k) => { const dx = clamp(x, tw / 2 + 4, w - tw / 2 - 4) - x; if (k === 0 || k === 3) x += clamp(dx, -tw / 2 + 6, tw / 2 - 6); const box = rect(x - tw / 2, y - th / 2, tw, th); return { x, y, box, bad: box.left < 2 || box.right > w - 2 || box.top < 2 || box.bottom > h - 2 || [...taken, ...this.figures.filter((q, j) => q && j !== i)].some(q => overlap(box, q) > 0) }; }), spot = spots.find(q => !q.bad); if (!spot) continue;
@@ -3641,6 +3673,9 @@
       const canyon = !ribbon && game.district?.rule?.id === 'canyon', hurdles = this.hurdles(game, q), step = [50, 100, 200, 400].find(n => scale * n >= 15) || 800, unit = CELL * wide; if (!ribbon) for (let y = step; at(0, y)[1] > py + 5; y += step) { c.fillStyle = '#d3c9a22e'; c.fillRect(px + gutter, at(0, y)[1], pw - gutter, 1); }
       for (const e of q.samples) { const b = e.building === null || e.building === undefined ? null : game.buildings[e.building], tone = !b ? '#8c8a72' : hurdles.has(e.building) ? '#f0a04b' : b.strength < .3 ? '#e07a52' : b.strength < .6 ? '#cfa35f' : '#93a9a4', [x] = at(e.d - CELL / 2, 0); for (const [low, high] of e.spans || (e.top ? [[0, e.top]] : [])) { const Y = at(0, high)[1]; c.fillStyle = b?.portal && low > b.portal.y ? '#ff9d5c' : tone; c.fillRect(x, Y, unit + .6, (high - low) * scale); c.fillStyle = '#e6e2c8'; c.fillRect(x, Y, unit + .6, 1); } }
       // A small warning over every house that stands in the line between the two.
+      // A cracked house carries a red zigzag over its roof.
+      const cracked = new Map(); for (const e of q.samples) if (e.top && game.buildings[e.building]?.strength < .6) { const o = cracked.get(e.building); cracked.set(e.building, { from: Math.min(o?.from ?? e.d, e.d), to: Math.max(o?.to ?? e.d, e.d), top: Math.max(o?.top ?? 0, e.top) }); } this.crackMarks = [];
+      for (const [i, { from, to, top }] of cracked) { const [X, Y] = at((from + to) / 2, top), x = clamp(X, px + gutter + 6, px + pw - 6), y = clamp(Y - (hurdles.has(i) ? 21 : 8), py + 9, py + ph - 8); for (const [ink, width] of [['#22383f', 4.6], ['#ff5b3a', 2.2]]) { c.strokeStyle = ink; c.lineWidth = width; c.beginPath(); c.moveTo(x + 2, y - 6); c.lineTo(x - 3, y - 1); c.lineTo(x + 3, y + 1); c.lineTo(x - 2, y + 6); c.stroke(); } this.crackMarks.push({ building: i, x, y }); }
       for (const { d, top } of hurdles.values()) { const [x, y] = at(d, top), Y = Math.max(py + 11, y - 3); c.fillStyle = '#22383f'; c.beginPath(); c.moveTo(x, Y); c.lineTo(x - 7, Y - 11); c.lineTo(x + 7, Y - 11); c.fill(); c.fillStyle = '#ffb347'; c.beginPath(); c.moveTo(x, Y - 2); c.lineTo(x - 5, Y - 10); c.lineTo(x + 5, Y - 10); c.fill(); }
       if (canyon) for (const y of [120, 220]) { c.strokeStyle = '#9fd6e2'; c.lineWidth = 1; c.setLineDash([3, 3]); c.beginPath(); c.moveTo(px + gutter, at(0, y)[1]); c.lineTo(px + pw, at(0, y)[1]); c.stroke(); c.setLineDash([]); }
       c.fillStyle = '#c9b689'; c.fillRect(px, py + ph - 5, pw, 5);

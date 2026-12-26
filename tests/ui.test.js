@@ -140,7 +140,11 @@ test('In a duel by link the match waits for the right person', () => {
 });
 test('The day of a match is told in hours and roofs', () => {
   assert.equal(report.clock(9.5), '09:30'); assert.equal(report.clock(22.999), '23:00'); assert.equal(report.clock(26), '02:00'); assert.equal(report.clock(23.9999), '00:00');
-  assert.equal(report.homeText({ distance: 611.6, height: 96.2, band: [45, 70] }), '612 m zum Gegner · 96 m hoch · freie Bahn 45–70°'); assert.equal(report.homeText({ distance: 500, y: 80 }), '500 m zum Gegner · 80 m hoch');
+  assert.equal(report.homeText({ distance: 611.6, height: 96.2, band: [45, 70] }), '612 m entfernt · frei für dich 45–70°'); assert.equal(report.homeText({ distance: 500, y: 80 }), '500 m entfernt');
+  const roof = { distance: 500, kind: 'risk', band: [0, 0], open: { mine: [40, 65], foe: [50, 70] }, risk: true };
+  assert.equal(report.homeText(roof), '500 m entfernt · frei für dich 40–65° · für Gegner 50–70° · Nachbarhaus kann darauf fallen');
+  assert.equal(report.roofTitle(roof, 1, 3), 'Riskant · Dach 2 von 3'); assert.equal(report.roofTitle({ kind: 'x' }, 0, 2), 'Dach 1 von 2');
+  assert.equal(report.homeText({ distance: 500, open: { mine: null, foe: 'x' } }), '500 m entfernt');
 });
 test('Slow motion is kept for hits, falling houses and very close calls', () => {
   const plain = [{ type: 'throw' }, { type: 'explosion' }], miss = { along: 46, across: 0, miss: 46, impact: { type: 'ground' } };
@@ -204,8 +208,15 @@ test('Only throws that came down freely count as near misses', () => {
   game.fire(62, 71, -25); for (let n = 0; n < 4000 && ['flying', 'impact'].includes(game.phase); n++) game.update(.05);
   assert.ok(Number.isNaN(report.missDistance(game.history[0]))); assert.equal(report.throwFacts(game.events).topples, game.stats[0].collapses, 'announced and counted collapses agree');
 });
+test('Advice names the direction as the field shows it', () => {
+  const entry = { along: 0, across: -52, impact: { type: 'ground' }, direction: -2 };
+  assert.equal(report.correctionText(entry, 500), 'Tipp: Richtung auf +4°.');
+  assert.equal(report.correctionText({ ...entry, across: 52, direction: 1.5 }, 500), 'Tipp: Richtung auf −4,5°.');
+  assert.equal(report.shootoutThrow({ hit: false, miss: 900, impact: null }), 'an der Stadt vorbei');
+});
+
 test('A first throw in a crosswind gets advice instead of "straight ahead"', () => {
-  assert.equal(report.windAdvice(-36, 520, true), 'Wind ~35 m nach links: 4° nach rechts.');
+  assert.equal(report.windAdvice(-36, 520, true), 'Wind ~35 m nach links: Richtung auf +4°.');
   assert.equal(report.windAdvice(36, 520, false), 'Wind trägt nach rechts.', 'degrees belong to the aiming aid');
   for (const calm of [0, 8, -14, NaN, undefined]) assert.equal(report.windAdvice(calm, 520, true), '');
 });

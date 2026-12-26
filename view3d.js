@@ -434,6 +434,12 @@
     }
     return best?{eye:best.eye,target:mid}:null;
   }
+  // The street after a fall: a little higher and nearer than before, wherever the rubble can be seen from.
+  function rubbleView(game,tower,from) {
+    const p=breakLine(game,tower),{dir:d,height:h}=tower,target=[p.x+d.x*h*.5,10,p.z+d.z*h*.5];
+    for(const t of [.35,.2,0])for(const y of [34,48,26]){const eye=[from[0]+(target[0]-from[0])*t,y,from[2]+(target[2]-from[2])*t];if(!game.terrainAt(...eye)&&!obstacle(game,[target[0],20,target[2]],eye,14))return {eye,target};}
+    return {eye:[from[0],60,from[2]],target};
+  }
   // How close a damaged house is to breaking, as the engine sees it: weakest storey, side it gives to, 0 sound … 1 falling.
   function strain(b) {
     if(!b.weak||!(b.strength<.85))return null;
@@ -553,7 +559,9 @@
       if(game.winner!==null&&game.phase!=='impact'&&!(game.topples||[]).some(q=>q.age<(q.duration||0)+1.2))return {key:'hero',...game.gorillas[game.winner],...this.hero,lift:14,distance:210,pitch:.3};
       const tower=(game.topples||[]).filter(q=>q.age<(q.duration||0)+2.2).reduce((a,q)=>!a||q.height>a.height?q:a,null);
       if(tower){
-        if(this.cinematic&&tower.height>=64&&(chase.street===undefined||chase.streetOf!==tower.id)){chase.street=canyonView(game,tower);chase.streetOf=tower.id;}
+        if(this.cinematic&&tower.height>=64&&(chase.street===undefined||chase.streetOf!==tower.id)){chase.street=canyonView(game,tower);chase.streetOf=tower.id;chase.after=undefined;}
+        // Once it lies there: down the street over the rubble, to the crowd and the engines, until the next one may throw.
+        if(this.cinematic&&tower.height>=64&&chase.street&&tower.age>(tower.duration||1)+.35){chase.after??=rubbleView(game,tower,chase.street.eye);const {eye,target}=chase.after,q=looking(eye,target);return {key:'after'+tower.id,x:target[0],y:target[1],z:target[2],fixed:{...q,target,distance:q.distance/(this.frame?stretch(this.frame.width/this.frame.height):1)}};}
         if(this.cinematic&&tower.height>=64&&chase.street&&tower.age<(tower.duration||1)+.9){const {eye,target}=chase.street,q=looking(eye,target);return {key:'street'+tower.id,x:target[0],y:target[1],z:target[2],fixed:{...q,target,distance:q.distance/(this.frame?stretch(this.frame.width/this.frame.height):1)}};}
         return towerView(game,tower,chase.hit||game.impact);
       }
@@ -774,10 +782,17 @@
     /* The winner on the highest roof left in the city. */
     crown(){
       if(this.peak)return this.peak;const s=this.shadow;let best=null;for(let i=0;i<s.buildings.length;i++)this.open(i,Infinity);
-      for(const b of s.buildings)for(let y=b.ny-1;y>=0&&!(best&&(y+1)*CELL<=best.y);y--){
-        let n=0,X=0,Z=0;for(let z=0;z<b.nz;z++)for(let x=0;x<b.nx;x++)if(!b.removed.has(x+b.nx*(z+b.nz*y))){n++;X+=x;Z+=z;}
-        if(n<9)continue;const cx=X/n,cz=Z/n;let near=null;for(let z=0;z<b.nz;z++)for(let x=0;x<b.nx;x++)if(!b.removed.has(x+b.nx*(z+b.nz*y))){const d=Math.hypot(x-cx,z-cz);if(!near||d<near.d)near={d,x,z};}
-        best={x:b.x+(near.x+.5)*CELL,y:(y+1)*CELL,z:b.z+(near.z+.5)*CELL};break;
+      // Room for shoulders and head: beside a stepped-back storey half of the winner would vanish in the wall.
+      for(const roomy of [true,false])if(!best)for(const b of s.buildings){
+        if(roomy&&b.landmark==='industrial')continue; // Its chimney mouth takes up the whole roof.
+        const full=(x,y,z)=>x>=0&&z>=0&&x<b.nx&&z<b.nz&&y<b.ny&&!b.removed.has(x+b.nx*(z+b.nz*y)),near=[-2,-1,0,1,2];
+        for(let y=b.ny-1;y>=0&&!(best&&(y+1)*CELL<=best.y);y--){
+          const cells=[];let X=0,Z=0;for(let z=0;z<b.nz;z++)for(let x=0;x<b.nx;x++)if(full(x,y,z)){cells.push([x,z]);X+=x;Z+=z;}
+          if(cells.length<9)continue;const cx=X/cells.length,cz=Z/cells.length;let at=null;
+          for(const [x,z] of cells){const d=Math.hypot(x-cx,z-cz);if(at&&d>=at.d)continue;
+            if(roomy&&(![-1,0,1].every(u=>[-1,0,1].every(v=>full(x+u,y,z+v)))||near.some(u=>near.some(v=>[1,2,3,4].some(k=>full(x+u,y+k,z+v))))))continue;at={d,x,z};}
+          if(!at)continue;best={x:b.x+(at.x+.5)*CELL,y:(y+1)*CELL,z:b.z+(at.z+.5)*CELL};break;
+        }
       }
       return this.peak=best||this.game.gorillas[this.winner];
     }
@@ -1055,6 +1070,6 @@
       return this.actors;
     }
   }
-  const api={daylight,explosionLight,streetLayout,coastline,weathers,hash,smoothstep,obstacle,eyeOf,clearPose,stretch,rect,overlap,panelLayout,lens,lensLift,frameDuel,overviewPose,surveyPose,foreground,towerView,decisiveFall,forecast,climax,canyonView,Film,smoothPath,strain,breakLine,fallingMass,clipSight,seenShare,findThrower,hitPose,fallHidden,towerPoints,circuits,CameraRig,ImpactReplay,AmbientLife};
+  const api={daylight,explosionLight,streetLayout,coastline,weathers,hash,smoothstep,obstacle,eyeOf,clearPose,stretch,rect,overlap,panelLayout,lens,lensLift,frameDuel,overviewPose,surveyPose,foreground,towerView,decisiveFall,forecast,climax,canyonView,rubbleView,Film,smoothPath,strain,breakLine,fallingMass,clipSight,seenShare,findThrower,hitPose,fallHidden,towerPoints,circuits,CameraRig,ImpactReplay,AmbientLife};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.GorillaView3D=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

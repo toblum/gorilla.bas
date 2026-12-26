@@ -93,6 +93,8 @@
   }
   // Something in the city ended this throw well before the target.
   const hindered = entry => entry.obstacle?.kind === 'own' || entry.obstacle?.kind !== 'target' && ['building', 'prop'].includes(entry.impact?.type) && entry.along < -45;
+  // A direction as the field shows it, with its sign.
+  const signed = value => { const d = ((value + 180) % 360 + 360) % 360 - 180; return `${d > 0 ? '+' : ''}${number(half(d))}`.replace('-', '−'); };
   /* Only shown with the aiming aid: a direction to try, never a finished solution. `estimate` is where the same
      throw would land now, with the present wind and the chosen banana; without it the measured miss has to do. */
   function correctionText(entry, distance, { estimate = null, scenario = '', strength = 1, overhead = false, banana = '', cleared = false, plain = false } = {}) {
@@ -117,7 +119,7 @@
     if (plain) return ''; // Degrees and strength belong to the aid.
     const now = Number.isFinite(estimate?.along) && Number.isFinite(estimate?.across) ? estimate : entry;
     const hints = [], degrees = Math.round(Math.atan2(now.across, Math.max(60, distance + now.along)) * 180 / Math.PI);
-    if (degrees) hints.push(`${Math.abs(degrees)}° nach ${degrees > 0 ? 'links' : 'rechts'}`);
+    if (degrees) hints.push(Number.isFinite(entry.direction) ? `Richtung auf ${signed(entry.direction - degrees)}°` : `${Math.abs(degrees)}° nach ${degrees > 0 ? 'links' : 'rechts'}`);
     if (Math.abs(now.along) >= 8) hints.push(now.along > 0 ? 'weniger Stärke' : 'mehr Stärke');
     if (hints.length) return `${lead}: ${hints.join(', ')}.`;
     return now !== entry && Math.hypot(entry.along, entry.across) >= 20 ? `${lead}: Jetzt passt derselbe Wurf fast.` : '';
@@ -126,8 +128,8 @@
      the correction in degrees belongs to the aiming aid. Empty when the wind hardly matters. */
   function windAdvice(across, distance, aid) {
     if (!Number.isFinite(across) || Math.abs(across) < 15 || !(distance > 0)) return '';
-    const [way, back] = across > 0 ? ['rechts', 'links'] : ['links', 'rechts'], degrees = Math.round(Math.atan2(Math.abs(across), distance) * 180 / Math.PI);
-    return aid && degrees ? `Wind ~${Math.round(Math.abs(across) / 5) * 5} m nach ${way}: ${degrees}° nach ${back}.` : `Wind trägt nach ${way}.`;
+    const way = across > 0 ? 'rechts' : 'links', degrees = Math.round(Math.atan2(Math.abs(across), distance) * 180 / Math.PI);
+    return aid && degrees ? `Wind ~${Math.round(Math.abs(across) / 5) * 5} m nach ${way}: Richtung auf ${signed(across > 0 ? -degrees : degrees)}°.` : `Wind trägt nach ${way}.`;
   }
   // Without the aiming aid: how the changed wind alone would move the same throw. Metres, never a correction.
   function shiftText(shift) {
@@ -285,13 +287,19 @@
   const throwCount = count => `${count} ${count === 1 ? 'Wurf' : 'Würfe'}`;
   const STOCK = { heavy: 'Schwer', split: 'Split', bouncer: 'Flummi', jump: 'Sprung' };
   /* Sudden death after a double hit: one throw each, the closer one wins. */
-  const shootoutThrow = entry => entry.hit ? 'Treffer' : Number.isFinite(entry.miss) ? `${entry.miss < 10 ? number(Math.round(entry.miss * 10) / 10) : Math.round(entry.miss)} m daneben` : 'weit daneben';
+  const shootoutThrow = entry => entry.hit ? 'Treffer' : entry.impact === null ? 'an der Stadt vorbei' : Number.isFinite(entry.miss) ? `${entry.miss < 10 ? number(Math.round(entry.miss * 10) / 10) : Math.round(entry.miss)} m daneben` : 'weit daneben';
   function shootoutText(shootout, names) {
     const throws = (shootout?.throws ?? []).slice(-2); return throws.map(entry => `${names[entry.player]}: ${shootoutThrow(entry)}`).join(' · ');
   }
   // One day per match: the clock of the round, also past midnight.
   const clock = hour => { const minutes = Math.round((((hour % 24) + 24) % 24) * 60) % 1440; return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`; };
-  const homeText = home => `${Math.round(home.distance)} m zum Gegner · ${Math.round(home.height ?? home.y)} m hoch${Array.isArray(home.band) && Number.isFinite(home.band[0]) ? ` · freie Bahn ${Math.round(home.band[0])}–${Math.round(home.band[1])}°` : ''}`;
+  // What a roof is good for, then the free angles of both sides as far as the engine knows them.
+  const ROOF_KINDS = { cover: 'Deckung', open: 'Freie Bahn', risk: 'Riskant', crate: 'Kiste' };
+  const roofTitle = (home, index, count) => `${ROOF_KINDS[home.kind] ? `${ROOF_KINDS[home.kind]} · ` : ''}Dach ${index + 1} von ${count}`;
+  const homeText = home => {
+    const range = band => Array.isArray(band) && Number.isFinite(band[0]) && Number.isFinite(band[1]) && band[1] > band[0] ? `${Math.round(band[0])}–${Math.round(band[1])}°` : '', mine = range(home.open?.mine ?? home.band), foe = range(home.open?.foe);
+    return [`${Math.round(home.distance)} m entfernt`, mine && `frei für dich ${mine}`, foe && `für Gegner ${foe}`, home.risk && home.kind !== 'crate' && 'Nachbarhaus kann darauf fallen'].filter(Boolean).join(' · ');
+  };
   /* A duel by link: the whole match travels behind the # of an address, which browsers never send to a server.
      Whatever arrives there was written by somebody else, so only known characters and sane values get through. */
   const DUEL = /^#?duell=([A-Za-z0-9_-]{8,6000})$/;
@@ -346,7 +354,7 @@
   }
   // Seconds the computer thinks, dials and holds. Its pause overlaps a running replay.
   const cpuPace = (level, fast, still) => { const pace = fast ? [.2, .4, .1] : level === 'easy' ? [.5, .9, .3] : [.25, .6, .2]; return still ? [pace[0], 0, pace[2]] : pace; };
-  const api = { cpuPace, DISTRICTS, WEATHER, BANANAS, BANANA_INFO, AWARDS, isBigCollapse, half, number, shotLabel, capital, missText, missNote, closeCall, missDistance, shortMiss, sightDot, worthReplay, impactText, blockText, correctionText, windAdvice, shiftText, advisedThrow, wayAhead, placeText, shortTask, tipText, fallText, hindered, sinceThrow, unsettled, jumpText, orderJumps, overlapArea, placeNote, windParts, windText, windRotation, emptyStats, validStats, throwFacts, recordThrow, roundAwards, grantAwards, statRows, finisherText, decidingThrow, cleanCode, dailyCode, starText, cleanProgress, progressText, dailyBest, throwCount, STOCK, shootoutThrow, shootoutText, crateText, clock, homeText, readDuel, duelUrl, cleanName, fairDuel, duelActor, eventNote };
+  const api = { cpuPace, DISTRICTS, WEATHER, BANANAS, BANANA_INFO, AWARDS, isBigCollapse, half, number, shotLabel, capital, missText, missNote, closeCall, missDistance, shortMiss, sightDot, worthReplay, impactText, blockText, correctionText, windAdvice, shiftText, advisedThrow, wayAhead, placeText, shortTask, tipText, fallText, hindered, sinceThrow, unsettled, jumpText, orderJumps, overlapArea, placeNote, windParts, windText, windRotation, emptyStats, validStats, throwFacts, recordThrow, roundAwards, grantAwards, statRows, finisherText, decidingThrow, cleanCode, dailyCode, starText, cleanProgress, progressText, dailyBest, throwCount, STOCK, shootoutThrow, shootoutText, crateText, clock, homeText, roofTitle, readDuel, duelUrl, cleanName, fairDuel, duelActor, eventNote };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GorillaReport = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 if (typeof window !== 'undefined' && window.document) (() => {
@@ -450,7 +458,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     $('setting-gravity').max = original ? '' : '30';
     $('setting-gravity').step = original ? 'any' : '0.1';
     if (!original && !$('setting-gravity').checkValidity()) $('setting-gravity').value = 9.8;
-    $('settings-note').textContent = original ? 'Originalregeln: feste Rundenzahl, Namen bis 10 Zeichen, beliebige positive Gravitation. Winkel und Stärke werden nacheinander mit Enter bestätigt.' : 'Ein Treffer gewinnt die Runde. Gravitation: Erde 9,8 · Mond 1,6. Sonnenkontakt lädt die Banane auf: 20 % mehr Explosionsradius. Ein neues Match beginnt bei 0 : 0.';
+    $('settings-note').textContent = original ? 'Originalregeln: feste Rundenzahl, Namen bis 10 Zeichen, beliebige positive Gravitation. Winkel und Stärke werden nacheinander mit Enter bestätigt.' : 'Ein Treffer gewinnt die Runde. Gravitation: Erde 9,8 · Mond 1,6. Sonnenkontakt lädt die Banane auf: ' + (previewMode === '3d' ? 60 : 20) + ' % mehr Explosionsradius. Ein neues Match beginnt bei 0 : 0.';
     $('replay-option').hidden = $('more-options').hidden = $('cpu-option').hidden = $('city-option').hidden = $('rules-3d').hidden = previewMode !== '3d'; updateCityOption();
     if (previewMode === '3d') $('settings-note').textContent = 'Ein direkter Treffer gewinnt die Runde. Gravitation: Erde 9,8 · Mond 1,6. Fliegt die Banane bei klarem Himmel durch die Sonne, lädt sie sich auf und reißt einen deutlich größeren Krater. Der Uhrzeitregler verschiebt auch die Sonne; die Flugbahn bleibt gleich. Ein neues Match beginnt bei 0 : 0.';
     $('mode-description').textContent = original ? 'Classic: QBasic Gorillas von 1990. Originale EGA-Pixel, ursprüngliche Spielregeln und PC-Lautsprecher-Melodien.' : $('mode-3d').checked ? rendererError || 'Werft durch eine räumliche Stadt, die ihr zerlegen könnt: zu zweit an einem Gerät oder gegen den Computer. Richtung 0° zeigt genau zum Gegner.' : 'Das Originalgefühl: Winkel und Stärke bestimmen euren Wurf.';
@@ -1054,7 +1062,14 @@ if (typeof window !== 'undefined' && window.document) (() => {
     if (mission && missionEnd) return say(missionEnd.text, '');
     // Two short lines: the name tag tells the distance, the "?" explains the rest.
     const wind = preview ? '' : report.windAdvice(typicalDrift(), distance, advises(me)), what = task(me), hint = mission?.hint;
-    say(hint || (what ? report.shortTask(what, phone.matches) : 'Werte einstellen oder den Gorilla ziehen.'), info || wind || (preview || hint?.length > 40 ? '' : '0° zeigt genau zum Gegner.'));
+    const crack = !preview && !info && !hint && crackedNear(me);
+    say(hint || (what ? report.shortTask(what, phone.matches) : 'Werte einstellen oder den Gorilla ziehen.'), info || crack && 'Rissige Häuser kippen leicht, auch auf Gorillas.' || wind || (preview || hint?.length > 40 ? '' : '0° zeigt genau zum Gegner.'));
+  }
+  // Said once per browser, with or without the aiming aid: the turn in which it is shown uses it up.
+  const crackKey = 'gorillas-crack-v1'; let crackTurn = null;
+  function crackedNear(player) {
+    if (!countWeak()) return false; const turn = `${game.seed}/${game.round}/${player}`; if (crackTurn !== null) return crackTurn === turn;
+    if (readStore(crackKey).seen) return false; crackTurn = turn; writeStore(crackKey, { seen: true }); return true;
   }
   // The wind's sideways push on an ordinary throw that would reach the target.
   function typicalDrift() {
@@ -1160,6 +1175,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
   // Where the city is too small the hint lies over the number fields instead; the throw button stays free.
   function sheetBriefing(on) {
     const brief = $('round-brief'), home = on ? deck : arena; brief.classList.toggle('sheet', on); brief.style.cssText = '';
+    if (on && !$('shot-form').hidden) { const floor = deck.getBoundingClientRect(), key = $('throw').getBoundingClientRect(), free = floor.bottom - key.top; if (key.height && free > 0 && key.top - floor.top > 90) brief.style.bottom = `${Math.ceil(free + 4)}px`; }
     if (brief.parentElement !== home) home.append(brief);
   }
   // The open hint looks for a place where it covers neither an ape nor a panel, and moves when the camera brings one there.
@@ -1239,6 +1255,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     const target = targets[jumpChoice.index];
     $('jump-count').textContent = `Dach ${jumpChoice.index + 1} von ${targets.length}`;
     $('jump-info').textContent = `${report.jumpText(target, from, game.gorillas[1 - game.turn])}${game.buildings[target.building]?.strength < .6 ? ' · wackelt!' : ''}${crateOn(target)}`;
+    if (jumpChoice.home !== undefined) $('jump-count').textContent = report.roofTitle(target, jumpChoice.index, targets.length);
     if (jumpChoice.home !== undefined) $('jump-info').textContent = `${report.homeText(target)}${target.current ? ' · hier stehst du' : ''}${crateOn(target)}`;
     renderer3d?.setJumpPreview?.(targets, jumpChoice.index, { home: jumpChoice.home });
   }
@@ -1455,6 +1472,8 @@ if (typeof window !== 'undefined' && window.document) (() => {
     const rects = renderer3d?.hudRects?.();
     if (rects) taken.push(...[rects.replay, rects.map, rects.profile, rects.tabs].map(boxOf).filter(box => box?.every(Number.isFinite) && box[2] > box[0]));
     else taken.push(...(renderer3d?.panels || []));
+    // The mark of the last miss and the pointer at the edge, as drawn.
+    for (const mark of [renderer3d?.missLabel, renderer3d?.pointer]) { const box = mark && boxOf(mark); if (box?.every(Number.isFinite) && box[2] > box[0]) taken.push(box); }
     // Apes with their name tags as drawn; without that knowledge at least the bodies.
     const figures = renderer3d?.figureRects?.();
     // Name tags look for another spot by themselves. An ape right in front of the lens fills the picture and does not count.

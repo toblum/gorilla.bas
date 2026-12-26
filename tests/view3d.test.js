@@ -389,3 +389,29 @@ test('A winner in a hole climbs out for the picture and stands on whole ground, 
  for(let i=0;i<30;i++)draw();const at=city.staged(g,0);assert.ok(at.y>=y+7&&game.terrainAt(at.x,at.y-4,at.z)&&!game.terrainAt(at.x,at.y+6,at.z),JSON.stringify([y,at.x,at.y,at.z]));
  const on=Object.create(game,{gorillas:{value:[at,game.gorillas[1]]}});assert.ok(lab.view.seenShare(on,city.camera.pose,at,{...city.camera.frame,blocked:city.camera.frame.stage},.8)>=.8,JSON.stringify([city.camera.pose,at]));assert.equal([g.x,g.y,g.z].join(),place);
 });
+test('Whoever has turned away from the own ape gets a pointer to it; behind the thrower it is gone',()=>{
+ for(const size of ['1280','844','390']){const game=lab.game('oldtown'),city=bareCity(lab.load(),lab.PAGE[size]);let t=0;const draw=()=>city.draw(game,t+=2000,lab.AIM,true);draw();assert.equal(city.homePointer,null);
+  const g=game.gorillas[game.turn],p=city.camera.pose;p.target=[g.x+Math.sin(p.yaw)*600,60,g.z+Math.cos(p.yaw)*600];p.yaw+=Math.PI;p.distance=300;draw();const b=city.homePointer;assert.ok(b,size+': pointer');assert.ok(b.left>=0&&b.right<=lab.PAGE[size].width&&b.top>=0&&b.bottom<=lab.PAGE[size].height);
+  city.playerCamera(game);draw();draw();assert.equal(city.homePointer,null);assert.ok(city.figureRects()[game.turn]);}
+});
+test('A cracked house carries its sign in the profile',()=>{
+ const game=lab.game('oldtown'),{city}=lab.renderer(undefined,lab.PAGE[1280]);let t=0;city.draw(game,t+=100,lab.AIM,true);const e=city.section.samples.find(e=>e.top&&game.buildings[e.building]?.player===undefined&&e.building!==null),b=game.buildings[e.building];
+ b.strength=.9;city.draw(game,t+=100,lab.AIM,true);assert.ok(!city.crackMarks.some(m=>m.building===e.building));b.strength=.2;city.draw(game,t+=100,lab.AIM,true);assert.ok(city.crackMarks.some(m=>m.building===e.building));
+});
+test('The picture to keep shows the last scene of the film even if no film ran, and leaves the match alone',()=>{
+ const game=finished('F4'),city=bareCity(lab.load(),lab.PAGE[900]);let t=0;city.draw(game,t+=50,lab.AIM,true);const before=JSON.stringify(game.snapshot()),drawn=[],draw=city.draw;city.draw=function(...a){drawn.push(this.reel?.shadow.crowned&&this.reel.shadow.gorillas[game.winner].alive);return draw.apply(this,a);};
+ // The page of the lab has no 2D canvas for pictures: the drawing alone is watched.
+ city.newCanvas=()=>({getContext:()=>new Proxy({},{get:()=>()=>{},set:()=>true})});try{assert.ok(city.picture({title:'x'}));}finally{delete city.newCanvas;}
+ assert.ok(drawn.length>=2&&drawn.every(Boolean),JSON.stringify(drawn));assert.equal(city.reel,null);assert.equal(JSON.stringify(game.snapshot()),before);
+});
+test('After a big fall the slow motion ends on the rubble in the street, seen freely, and the turn is not delayed',()=>{
+ const run=on=>{const game=new Game3D({seed:'C7'}),rig=new CameraRig();rig.frame={key:'a',width:900,height:400};rig.cinematic=on;let t=0,after=0,free=0;rig.update(game,0,false);const b=game.buildings.map((b,i)=>({b,i})).filter(o=>o.b.ny>14&&o.b.player===undefined)[0];
+  const at={x:b.b.x+b.b.width/2,y:b.b.ny*8*.35,z:b.b.z+b.b.depth/2},s=[50,60,40].map(a=>game.solve(game.turn,a,{to:at})).find(Boolean);b.b.wear=b.b.wear.map((w,y)=>y>1&&y<8?.97:w);game.fire(s.angle,Math.min(200,s.power),s.direction,'heavy');let steps=0;
+  while(['flying','impact'].includes(game.phase)&&steps++<3000){game.update(.02);rig.update(game,t+=20,false);if(rig.chase?.plan?.key.startsWith('after')){after++;const p=rig.chase.plan.pose,e=lab.view.eyeOf(p);if(!game.terrainAt(...e))free++;}}
+  return {steps,after,free,fell:game.topples.length||0};};
+ const on=run(true),off=run(false);assert.ok(on.after>20&&on.free===on.after,JSON.stringify([on,off]));assert.equal(on.steps,off.steps);assert.equal(off.after,0);
+});
+test('The winner of the film stands clear of every wall: C7 has a stepped roof',()=>{
+ for(const seed of ['C7','F4','T3','TEST4']){const game=new Game3D({seed});game.fire(60,60,0);for(let i=0;i<4000&&game.phase!=='aiming';i++)game.update(.05);game.winner=0;game.phase='matchOver';
+  const p=new lab.view.Film(game).crown();for(const [u,v] of [[0,0],[14,0],[-14,0],[0,14],[0,-14]])for(const y of [5,16,28])assert.ok(!game.terrainAt(p.x+u,p.y+y,p.z+v),`${seed} ${[u,y,v]}`);assert.ok(game.terrainAt(p.x,p.y-4,p.z),seed);}
+});
