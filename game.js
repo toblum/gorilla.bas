@@ -132,11 +132,16 @@
     return aid && degrees ? `Wind ~${Math.round(Math.abs(across) / 5) * 5} m nach ${way}: Richtung auf ${signed(across > 0 ? -degrees : degrees)}°.` : `Wind trägt nach ${way}.`;
   }
   // Without the aiming aid: how the changed wind alone would move the same throw. Metres, never a correction.
-  function shiftText(shift) {
+  function shiftText(shift, high = false) {
     const tens = value => Math.round(Math.abs(value) / 5) * 5, parts = [];
     if (Math.abs(shift?.across) >= 8) parts.push(`~${tens(shift.across)} m weiter nach ${shift.across > 0 ? 'rechts' : 'links'}`);
     if (Math.abs(shift?.along) >= 8) parts.push(`~${tens(shift.along)} m ${shift.along > 0 ? 'weiter' : 'kürzer'}`);
-    return parts.length ? `Wind jetzt: ${parts.join(', ')}.` : '';
+    return parts.length ? `${high ? 'Höhenwind' : 'Wind'} jetzt: ${parts.join(', ')}.` : '';
+  }
+  // What the high wind does to the throw being set, in metres; empty for a throw that stays below it.
+  function highText(share) {
+    const { along, across } = share || {}, far = v => Math.max(5, Math.round(Math.abs(v) / 5) * 5); if (!(Math.hypot(along, across) >= 3)) return '';
+    return `Höhenwind ~${Math.abs(across) >= Math.abs(along) ? `${far(across)} m ${across > 0 ? 'rechts' : 'links'}` : `${far(along)} m ${along > 0 ? 'weiter' : 'kürzer'}`}`;
   }
   /* The throw a hint asks for: the last one, turned back by the shown degrees and with the power that covers the
      distance (range grows with the square of the power). Used to test a promise, never shown. */
@@ -354,7 +359,7 @@
   }
   // Seconds the computer thinks, dials and holds. Its pause overlaps a running replay.
   const cpuPace = (level, fast, still) => { const pace = fast ? [.2, .4, .1] : level === 'easy' ? [.5, .9, .3] : [.25, .6, .2]; return still ? [pace[0], 0, pace[2]] : pace; };
-  const api = { cpuPace, DISTRICTS, WEATHER, BANANAS, BANANA_INFO, AWARDS, isBigCollapse, half, number, shotLabel, capital, missText, missNote, closeCall, missDistance, shortMiss, sightDot, worthReplay, impactText, blockText, correctionText, windAdvice, shiftText, advisedThrow, wayAhead, placeText, shortTask, tipText, fallText, hindered, sinceThrow, unsettled, jumpText, orderJumps, overlapArea, placeNote, windParts, windText, windRotation, emptyStats, validStats, throwFacts, recordThrow, roundAwards, grantAwards, statRows, finisherText, decidingThrow, cleanCode, dailyCode, starText, cleanProgress, progressText, dailyBest, throwCount, STOCK, shootoutThrow, shootoutText, crateText, clock, homeText, roofTitle, readDuel, duelUrl, cleanName, fairDuel, duelActor, eventNote };
+  const api = { cpuPace, DISTRICTS, WEATHER, BANANAS, BANANA_INFO, AWARDS, isBigCollapse, half, number, shotLabel, capital, missText, missNote, closeCall, missDistance, shortMiss, sightDot, worthReplay, impactText, blockText, correctionText, windAdvice, shiftText, highText, advisedThrow, wayAhead, placeText, shortTask, tipText, fallText, hindered, sinceThrow, unsettled, jumpText, orderJumps, overlapArea, placeNote, windParts, windText, windRotation, emptyStats, validStats, throwFacts, recordThrow, roundAwards, grantAwards, statRows, finisherText, decidingThrow, cleanCode, dailyCode, starText, cleanProgress, progressText, dailyBest, throwCount, STOCK, shootoutThrow, shootoutText, crateText, clock, homeText, roofTitle, readDuel, duelUrl, cleanName, fairDuel, duelActor, eventNote };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GorillaReport = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 if (typeof window !== 'undefined' && window.document) (() => {
@@ -1124,7 +1129,17 @@ if (typeof window !== 'undefined' && window.document) (() => {
     const house = game.buildings[id] ?? houseAt(entry.impact), foe = game.gorillas[1 - game.turn];
     return report.correctionText(entry, distance, { estimate: plain ? null : estimate, cleared, plain, banana: bananaType, scenario: game.scenario?.[game.turn]?.id, strength: house?.strength, overhead: Boolean(house?.portal) && entry.impact.y > (entry.obstacle?.kind === 'own' ? house.portal.y : foe.y) + 4 });
   }
-  function windShiftHint() { try { return report.shiftText(game.windShift?.(game.turn, bananaType)); } catch { return ''; } }
+  function windShiftHint() {
+    try { const then = game.history[game.turn]?.wind; return report.shiftText(game.windShift?.(game.turn, bananaType), then?.x === game.wind && then?.z === game.windZ); } catch { return ''; }
+  }
+  // Share of the high wind in the throw now set; reckoned anew only when something about it changes.
+  let highKey = '', highLabel = '';
+  function highWind() {
+    const angle = $('angle').valueAsNumber, power = $('power').valueAsNumber, up = game.phase === 'aiming' && canAim() ? game.aloft : null, key = up && [angle, power, up.x, up.z, game.turn, game.round, bananaType, game.gorillas[game.turn].x].join('|') || '';
+    if (key === highKey) return highLabel; highKey = key; highLabel = '';
+    if (key && Number.isFinite(angle) && Number.isFinite(power) && game.reachesAloft(game.turn, angle, power, bananaType)) { const [all, low] = [true, false].map(high => game.windDrift(game.turn, angle, power, bananaType, high)); highLabel = report.highText({ along: all.along - low.along, across: all.across - low.across }); }
+    return highLabel;
+  }
   /* "1 ≈ 14 m" next to the strength: what one step means near the target at the present angle. Two solutions in free
      flight, 40 m apart, tell the slope without telling the answer. */
   let scaleKey = '', scaleAge = 0;
@@ -1164,7 +1179,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     line('brief-task', own, own?.hint); line('brief-rule', rule, rule?.text);
     const weather = game.weatherRule, tip = report.tipText(own?.tip); $('brief-weather').textContent = weather || ''; $('brief-weather').hidden = !weather; $('brief-tip').textContent = tip; $('brief-tip').hidden = !tip;
     $('brief-stock').hidden = Boolean(mission); const boxes = report.crateText(game.props); $('brief-crates').hidden = !boxes; if (boxes) line('brief-crates', { name: 'Kisten' }, boxes);
-    $('brief-duel').hidden = Boolean(mission) || !duels();
+    $('brief-duel').hidden = Boolean(mission) || !duels(); $('brief-aloft').hidden = Boolean(mission);
     $('brief-code').hidden = !game.seed; if (!$('brief-code').dataset.copied) $('brief-code').textContent = `Stadt-Code ${game.seed}`;
   }
   function showBriefing(open) {
@@ -1408,13 +1423,15 @@ if (typeof window !== 'undefined' && window.document) (() => {
     const next = windAhead(), nextSpeed = next ? Math.hypot(next.x, next.z) : 0;
     const turned = nextSpeed < .5 ? null : report.windRotation(next.x, next.z, renderer3d?.camera.pose.yaw ?? 0);
     if (turned !== nextAngle) { nextAngle = turned; $('wind-next').style.display = turned === null ? 'none' : 'block'; if (turned !== null) $('wind-next').setAttribute('transform', `rotate(${turned})`); }
-    const label = `${speed}${text}${next ? `${Math.round(nextSpeed)}|${game.windHolds ?? ''}` : ''}`;
+    const high = highWind(), label = `${high}${speed}${text}${next ? `${Math.round(nextSpeed)}|${game.windHolds ?? ''}` : ''}`;
     if (windLabel === label) return;
     windLabel = label;
     $('wind-then').hidden = !next; $('wind-then').textContent = next ? (game.windHolds > 1 ? `bleibt noch ${game.windHolds} Züge` : `danach ${Math.round(nextSpeed) || 'windstill'}`) : '';
+    $('wind-high').hidden = !high; $('wind-high').textContent = high;
     $('wind-needle').style.display = calm ? 'none' : ''; $('wind-calm').style.display = calm ? '' : 'none';
     $('wind-speed').textContent = `WIND ${speed}`; $('wind-detail').textContent = text;
     $('wind-3d').setAttribute('aria-label', calm ? 'Windstille' : `Wind ${speed}, zum Gegner gesehen: ${text}`);
+    if (high) $('wind-3d').setAttribute('aria-label', `${$('wind-3d').getAttribute('aria-label')}. ${high}`);
     if (next) $('wind-3d').setAttribute('aria-label', `${$('wind-3d').getAttribute('aria-label')}. Beim nächsten Wurf: ${Math.round(nextSpeed)}`);
   }
 

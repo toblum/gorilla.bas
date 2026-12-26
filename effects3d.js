@@ -68,6 +68,9 @@
     if(!(t>=0)||t>=DURATION)return;
     if(hit.type==='water'){splash(out,hit,light,reduced);return;}
     if(reduced){if(t<.8)out.puff(hit.x,hit.y,hit.z,R*1.1,[1,.72,.36],.75*(1-t/.8),{kind:KIND.puff});return;}
+    /* Fire adds up: many puffs seen from close by would bleach the whole picture. The nearer the camera and the bigger
+       the blast, the smaller, thinner and redder the glowing parts, so that the ape and the damage stay visible. */
+    const near=clamp((hit.away??1e9)/(R*11),.3,1),F=Math.min(R,15+(R-15)*.4)*(.62+.38*near),glow=(.35+.65*near)*(1-.2*(hit.night||0)),heat=.16*(1-near);
     const seed=(hit.x*7.3+hit.z*3.1)%50,wind=hit.drift||0,rise=R*(.6+3.3*(1-Math.exp(-t*.95))),low=hit.y<R*1.4;
     // Smoke comes first in the batch, so the fire still glows through it. Dust skirt, stem, then the rolling cap.
     for(let i=0;i<18;i++) {
@@ -84,7 +87,7 @@
       const k=age/life,wide=R*(.5+1.25*(1-Math.exp(-age*1.3))),roll=i*1.7-age*3.1*Math.exp(-age*.5),r=wide*(.55+.38*Math.cos(roll)),y=rise+R*.36*Math.sin(roll),under=.5-.5*Math.sin(roll);
       const smoke=[.34,.315,.30].map((v,j)=>v+k*.28+(.10*(1-under)));out.puff(hit.x+Math.cos(a)*r+wind*age,hit.y+y,hit.z+Math.sin(a)*r,R*(.44+k*.62+h*.18),scale(smoke,light),.80*(1-k)**1.1*smooth(age*7),{seed:h,spin:a+age*(h-.5)*1.4});
       // Embers inside the cap die out within a second.
-      const ember=(1-under*.2)*(1-smooth(age/(1.0+h*.5)));if(ember>.03&&i%2)out.puff(hit.x+Math.cos(a)*r*.8+wind*age,hit.y+y-R*.10,hit.z+Math.sin(a)*r*.8,R*(.24+.12*h),ramp(.38+age*.45),ember*.8,{add:.55,seed:h,spin:a});
+      const ember=(1-under*.2)*(1-smooth(age/(1.0+h*.5)));if(ember>.03&&i%2)out.puff(hit.x+Math.cos(a)*r*.8+wind*age,hit.y+y-R*.10,hit.z+Math.sin(a)*r*.8,F*(.24+.12*h),ramp(.38+heat+age*.45),ember*.8*glow,{add:.55,seed:h,spin:a});
     }
     for(let i=0;i<8;i++) {
       // Larger fragments draw a thin line of smoke.
@@ -92,20 +95,20 @@
     }
     for(let i=0;i<30;i++) {
       const h=hash(i*3+seed),a=i*2.399,up=.10+.9*hash(i*5+seed),life=.30+h*.42;if(t>life)continue;
-      const k=t/life,r=R*(.14+.80*(1-Math.exp(-t*8)))*(1-up*.45);
-      out.puff(hit.x+Math.cos(a)*r,hit.y+up*R*(.15+t*2.6),hit.z+Math.sin(a)*r,R*(.20+.30*Math.sqrt(k))*(1-k*.3),ramp(.10+k*.88),(1-k*k)*.95,{add:.45-k*.35,seed:h,spin:a+t*2});
+      const k=t/life,r=F*(.14+.80*(1-Math.exp(-t*8)))*(1-up*.45);
+      out.puff(hit.x+Math.cos(a)*r,hit.y+up*F*(.15+t*2.6),hit.z+Math.sin(a)*r,F*(.20+.30*Math.sqrt(k))*(1-k*.3),ramp(.10+heat+k*(.88-heat)),(1-k*k)*.95*(.55+.45*glow),{add:(.45-k*.35)*glow,seed:h,spin:a+t*2});
     }
     // A short white flash and a thin pressure wave instead of a yellow veil over the whole quarter.
-    if(t<.13)out.puff(hit.x,hit.y,hit.z,R*(1.5+t*7),[1,.93,.78],.9*(1-t/.13),{add:1,kind:KIND.glow});
+    if(t<.13)out.puff(hit.x,hit.y,hit.z,F*(1.5+t*7),[1,.93,.78],.9*glow*(1-t/.13),{add:1,kind:KIND.glow});
     if(t<.75){
-      const k=t/.75,r=R*(.9+5.2*(1-(1-k)**2));out.flat(hit.x,hit.y+1,hit.z,r,[1,.95,.86],.50*(1-k)**1.4,{add:.35});out.flat(hit.x,hit.y+1.4,hit.z,r*.78,scale([.78,.70,.60],light),.34*(1-k));
-      out.puff(hit.x,hit.y,hit.z,r*.80,[1,.97,.9],.26*(1-k)**1.5,{add:.5,kind:KIND.ring});
+      const k=t/.75,r=R*(.9+5.2*(1-(1-k)**2));out.flat(hit.x,hit.y+1,hit.z,r,[1,.95,.86],.50*glow*(1-k)**1.4,{add:.35*glow});out.flat(hit.x,hit.y+1.4,hit.z,r*.78,scale([.78,.70,.60],light),.34*(1-k));
+      out.puff(hit.x,hit.y,hit.z,r*.80,[1,.97,.9],.26*glow*(1-k)**1.5,{add:.5,kind:KIND.ring});
     }
     for(let i=0;i<46;i++) {
       const h=hash(i*7+seed),a=i*2.399+h,life=.5+h*1.25;if(t>life)continue;
       const k=t/life,speed=R*(1.4+hash(i*13+seed)*4.6),drag=(1-Math.exp(-t*1.5))/1.5,vy=26+hash(i*11+seed)*62,x=hit.x+Math.cos(a)*speed*drag,z=hit.z+Math.sin(a)*speed*drag,y=hit.y+vy*drag-26*t*t;if(y<2)continue;
-      out.streak(x,y,z,[Math.cos(a)*speed*Math.exp(-t*1.5),vy*Math.exp(-t*1.5)-52*t,Math.sin(a)*speed*Math.exp(-t*1.5)],(1+R*.16)*(1-k*.6),.16+.36*(1-k),ramp(k*.62),(1-k*k),.85);
-      if(i%4===0)out.puff(x,y,z,R*.16*(1-k),[1,.62,.24],.5*(1-k),{add:1,kind:KIND.glow});
+      out.streak(x,y,z,[Math.cos(a)*speed*Math.exp(-t*1.5),vy*Math.exp(-t*1.5)-52*t,Math.sin(a)*speed*Math.exp(-t*1.5)],(1+F*.16)*(1-k*.6),.16+.36*(1-k),ramp(heat+k*.62),(1-k*k),.85*glow);
+      if(i%4===0)out.puff(x,y,z,F*.16*(1-k),[1,.62,.24],.5*glow*(1-k),{add:1,kind:KIND.glow});
     }
   }
   function splash(out,hit,light,reduced=false) {

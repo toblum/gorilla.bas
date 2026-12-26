@@ -86,6 +86,8 @@ const events = (g, type) => g.events.filter(e => e.type === type);
 test('3D: every round offers both sides a range of at least 10 degrees with 2 by 2 hit windows', () => {
   const g = city(11), plans = new Set(); let previous = null;
   for (let round = 0; round < 45; round++) {
+    // The range is judged in calm heights; in the high wind of the first throw a hit has to remain possible, too.
+    for (const player of [0, 1]) assert.ok(g.hitWindow(player, 1) >= 1, `round ${round}, player ${player}, high wind`); g.founding = true;
     for (const player of [0, 1]) { const band = g.openBand(player); assert.ok(band && band.to - band.from >= 10, `round ${round}, player ${player}`); assert.equal(g.windowAt(player, (band.from + band.to) / 2), 2); }
     for (const player of [0, 1]) { const s = g.scenario[player]; assert.equal(s.id, g.theme); assert.ok(s.name && s.hint.length > 20); }
     assert.notEqual(g.theme, previous); previous = g.theme; plans.add(previous);
@@ -309,7 +311,7 @@ test('3D: no single normal hit fells an obstacle, two or three do', () => {
 test('3D: the same power throws a heavy banana about 12 percent shorter; correction knows wind and sort', () => {
   const reach = type => { const g = arena(); g.gorillas.forEach(o => { o.y = -34; }); const s = g.launch(0, 45, 60, 0, type), t = 2 * s.vy / 9.8; return pointAt(s, t, 0, 9.8).x + 200; };
   assert.ok(Math.abs(reach('heavy') / reach('normal') - .88) < .01);
-  const g = arena(); g.wind = 4; near(g, 0, 50, 6, 3); settle(g); const h = g.history[0], c = g.correction(0); assert.deepEqual(h.wind, { x: 4, z: 0 }); assert.ok(Math.abs(c.along - h.along) < 2 && Math.abs(c.across - h.across) < 2, `${JSON.stringify(c)} ${h.along} ${h.across}`);
+  const g = arena(); g.wind = 4; near(g, 0, 50, 6, 3); settle(g); const h = g.history[0], c = g.correction(0); assert.deepEqual([h.wind.x, h.wind.z], [4, 0]); assert.ok(Math.abs(c.along - h.along) < 2 && Math.abs(c.across - h.across) < 2, `${JSON.stringify(c)} ${h.along} ${h.across}`);
   g.windZ = 8; assert.ok(g.correction(0).across > c.across + 20); g.windZ = 0; assert.ok(g.correction(0, 'heavy').along < c.along - 30); assert.equal(g.correction(1), null);
 });
 test('3D: history names the obstacle and judges a bouncer by its first impact', () => {
@@ -321,7 +323,7 @@ test('3D: history names the obstacle and judges a bouncer by its first impact', 
 });
 test('3D: a bouncer is no better than a normal banana for direct throws', () => {
   const g = city(8), hits = { normal: 0, bouncer: 0 };
-  for (let i = 0; i < 30; i++) { if (i) g.newRound(); const band = g.openBand(0), a = (band.from + band.to) / 2; for (let d = 0; d < 8; d++) { const w = d * Math.PI / 4 + .2; for (const type of ['normal', 'bouncer']) { const s = g.solve(0, a, { along: Math.cos(w) * 15, across: Math.sin(w) * 15, type }), r = g.simulate(a, s.power, s.direction, type, 0); if (r.type === 'gorilla' && r.player === 1) hits[type]++; } } }
+  for (let i = 0; i < 30; i++) { if (i) g.newRound(); g.founding = true; const band = g.openBand(0), a = (band.from + band.to) / 2; for (let d = 0; d < 8; d++) { const w = d * Math.PI / 4 + .2; for (const type of ['normal', 'bouncer']) { const s = g.solve(0, a, { along: Math.cos(w) * 15, across: Math.sin(w) * 15, type }), r = g.simulate(a, s.power, s.direction, type, 0); if (r.type === 'gorilla' && r.player === 1) hits[type]++; } } }
   assert.ok(hits.bouncer < hits.normal * 1.1, JSON.stringify(hits));
 });
 test('3D: one threshold decides what a big collapse is', () => {

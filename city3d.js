@@ -356,9 +356,9 @@
     void finish(vec3 color,float haze){
     #ifdef NIGHT
     // One exposure for walls, windows, lamps and streets: shadows are lifted, everything bright rolls off alike.
-    color*=1.0+.42*uArtificial;float top=max(color.r,max(color.g,color.b));color*=mix(1.0,(1.0+top*.16)/(1.0+top*.62),uArtificial);
+    color*=1.0+.95*uArtificial;float top=max(color.r,max(color.g,color.b));color*=mix(1.0,(1.0+top*.16)/(1.0+top*.62),uArtificial);
     // Rain: cool shadows against warm lights instead of one brown.
-    float soaked=uArtificial*uWet;color*=mix(vec3(1.0),mix(vec3(.72,.88,1.16),vec3(1.10,1.02,.90),smoothstep(.10,.46,top)),soaked);
+    float soaked=uArtificial*uWet;color*=mix(vec3(1.0),mix(vec3(.86,1.0,1.24),vec3(1.10,1.02,.90),smoothstep(.10,.46,top)),soaked);
     #else
     float soaked=0.0;
     #endif
@@ -2919,7 +2919,7 @@
       const k = l.artificial * (.35 + .65 * l.night), add = (c, to, f) => c.map((v, i) => v + to[i] * f); if (!(k > 0)) return l;
       // Under rain clouds the glow of the city stays cool, otherwise everything turns the same brown.
       const wet = clamp(l.weather.wet, 0, 1) * k, cool = c => c.map((v, i) => v * (1 + ([.74, .94, 1.28][i] - 1) * wet));
-      return { ...l, ambient: cool(add(l.ambient, [.050, .040, .035], k)), sky: cool(l.sky), fog: cool(add(l.fog, [.105, .062, .028], k * (1 - .4 * l.weather.grey) * (1 - .8 * wet))), windowRate: Math.max(l.windowRate, .34 * k) };
+      return { ...l, ambient: cool(add(l.ambient, [.19, .205, .25], k)), sky: cool(l.sky), fog: cool(add(l.fog, [.115, .095, .100], k * (1 - .25 * l.weather.grey) * (1 - .25 * wet))), windowRate: Math.max(l.windowRate, .42 * k) };
     }
     blendLight(a, b, k) {
       if (typeof a === 'number' && typeof b === 'number') return a + (b - a) * k; if (Array.isArray(a)) return a.map((v, i) => this.blendLight(v, b[i], k));
@@ -3089,7 +3089,7 @@
       for (let i = 0; i < 7; i++) { const a = -1.2 + i * .343, b = a + .343, w = t => (.55 + 1.55 * Math.sin((t + 1.2) / 2.4 * Math.PI)) * k; m.line(at(a), at(b), w(a) * 1.5, i === 0 || (type === 'heavy' && i === 6) ? '#80603a' : type === 'split' && i === 3 ? '#e98f4c' : type === 'bouncer' && i % 2 ? '#f58bb0' : color, w(b) * 1.5); }
       m.surface(MAT.matte);
     }
-    explosion(batch, hit, reduced) { if (hit.type === 'water' && this.land?.dry?.(hit.x, hit.z)) hit = { ...hit, type: 'ground', y: this.land.ground(hit.x, hit.z) + 2 }; window.GorillaEffects3D.explosion(batch, { ...hit, drift: clamp((this.cachedGame?.wind || 0) * .5, -12, 12) }, this.lit, reduced); }
+    explosion(batch, hit, reduced) { if (hit.type === 'water' && this.land?.dry?.(hit.x, hit.z)) hit = { ...hit, type: 'ground', y: this.land.ground(hit.x, hit.z) + 2 }; const away = this.lens ? Math.hypot(hit.x - this.lens[0], hit.y - this.lens[1], hit.z - this.lens[2]) : Infinity; window.GorillaEffects3D.explosion(batch, { ...hit, away, night: this.light?.artificial || 0, drift: clamp((this.cachedGame?.wind || 0) * .5, -12, 12) }, this.lit, reduced); }
     // The ape as it is shown: run-up and arc of a jump, and the moment after touching down.
     /* A winner standing in a hole climbs to the nearest whole piece of the roof around it, so that the dance is seen. Only
        what is shown changes. */
@@ -3678,6 +3678,7 @@
       for (const [i, { from, to, top }] of cracked) { const [X, Y] = at((from + to) / 2, top), x = clamp(X, px + gutter + 6, px + pw - 6), y = clamp(Y - (hurdles.has(i) ? 21 : 8), py + 9, py + ph - 8); for (const [ink, width] of [['#22383f', 4.6], ['#ff5b3a', 2.2]]) { c.strokeStyle = ink; c.lineWidth = width; c.beginPath(); c.moveTo(x + 2, y - 6); c.lineTo(x - 3, y - 1); c.lineTo(x + 3, y + 1); c.lineTo(x - 2, y + 6); c.stroke(); } this.crackMarks.push({ building: i, x, y }); }
       for (const { d, top } of hurdles.values()) { const [x, y] = at(d, top), Y = Math.max(py + 11, y - 3); c.fillStyle = '#22383f'; c.beginPath(); c.moveTo(x, Y); c.lineTo(x - 7, Y - 11); c.lineTo(x + 7, Y - 11); c.fill(); c.fillStyle = '#ffb347'; c.beginPath(); c.moveTo(x, Y - 2); c.lineTo(x - 5, Y - 10); c.lineTo(x + 5, Y - 10); c.fill(); }
       if (canyon) for (const y of [120, 220]) { c.strokeStyle = '#9fd6e2'; c.lineWidth = 1; c.setLineDash([3, 3]); c.beginPath(); c.moveTo(px + gutter, at(0, y)[1]); c.lineTo(px + pw, at(0, y)[1]); c.stroke(); c.setLineDash([]); }
+      const high = window.Gorillas3D?.ALOFT, Y = high && game.aloft && !ribbon ? at(0, high)[1] : 0; if (Y > py + 12) { c.strokeStyle = '#ffd58a'; c.lineWidth = 1; c.setLineDash([5, 3]); c.beginPath(); c.moveTo(px + gutter, Y); c.lineTo(px + pw, Y); c.stroke(); c.setLineDash([]); c.fillStyle = '#ffd58a'; c.font = 'bold 9px "Courier New"'; c.textAlign = 'left'; c.fillText('HÖHENWIND', px + gutter + 4, Y - 3); }
       c.fillStyle = '#c9b689'; c.fillRect(px, py + ph - 5, pw, 5);
       for (const p of q.props) { const full = (game.props || []).find(o => o.id === p.id); if (!full?.alive) continue; const [x, y] = at(p.d, p.y); if (full.blast) { c.strokeStyle = p.type === 'gastank' ? '#ff8a62b0' : '#79d0eab0'; c.lineWidth = 1; c.setLineDash([2, 2]); c.beginPath(); c.ellipse(x, y, full.blast * wide, full.blast * scale, 0, 0, Math.PI * 2); c.stroke(); c.setLineDash([]); } this.symbol(p.type, x, y - 3, .9); }
       const past = game.options?.trace !== false && game.history?.[game.turn], stroke = (points, color, width, dash = []) => { c.strokeStyle = color; c.lineWidth = width; c.setLineDash(dash); c.beginPath(); points.forEach((e, i) => i ? c.lineTo(...e) : c.moveTo(...e)); c.stroke(); c.setLineDash([]); };

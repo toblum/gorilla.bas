@@ -176,6 +176,8 @@ test('A landing is named by its ground and an object by its kind', () => {
 test('Without the aid the changed wind is told in metres, never as a correction', () => {
   assert.equal(report.shiftText({ along: 3, across: -21 }), 'Wind jetzt: ~20 m weiter nach links.');
   assert.equal(report.shiftText({ along: -14, across: 9 }), 'Wind jetzt: ~10 m weiter nach rechts, ~15 m kürzer.');
+  assert.equal(report.shiftText({ along: 3, across: -21 }, true), 'Höhenwind jetzt: ~20 m weiter nach links.');
+  assert.deepEqual([{ along: 12, across: -31 }, { along: -22, across: 3 }, { along: 1, across: 1 }, null].map(report.highText), ['Höhenwind ~30 m links', 'Höhenwind ~20 m kürzer', '', '']);
   for (const none of [null, undefined, { along: 7, across: -7 }, { along: NaN, across: NaN }]) assert.equal(report.shiftText(none), '');
 });
 test('The computer keeps nobody waiting', () => {

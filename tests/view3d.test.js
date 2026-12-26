@@ -309,7 +309,8 @@ const replaySight=(game,city,before)=>{
 const watchReplay=(game,city,throwing,done=()=>{})=>{city.setCinema(false);let t=city.clock||0,seen=0,all=0,cuts=0,eye='';const draw=()=>city.draw(game,t+=50,lab.AIM,false);draw();const before=game.buildings.map(b=>new Set(b.removed));assert.ok(game.fire(...throwing));
  for(let i=0;i<900&&(game.phase!=='aiming'&&game.phase!=='roundOver'||city.replay);i++){game.update(.05);draw();const r=city.replay;if(!r)continue;done(r);if(''+r.clip.eye!==eye){cuts++;eye=''+r.clip.eye;}if(i%3)continue;all++;if(replaySight(game,city,before))seen++;}return {seen,all,cuts};};
 test('City BTEST2, throw 75/87/0: the falling tower never stands in front of the replay camera; the next throw does not show the old fall again',()=>{
- const game=new Game3D({seed:'BTEST2'}),city=bareCity(lab.load(),lab.PAGE[900],false);game.dayHour=20+40/60;const r=watchReplay(game,city,[75,87,0]);assert.ok(game.topples.length,'the tower falls');assert.ok(r.all>30&&r.seen/r.all>=.9,`${r.seen}/${r.all}`);assert.ok(r.cuts<=3,`${r.cuts} views`);
+ const game=new Game3D({seed:'BTEST2'}),city=bareCity(lab.load(),lab.PAGE[900],false);game.dayHour=20+40/60;game.founding=true; // calm heights: this very throw fells the tower
+ const r=watchReplay(game,city,[75,87,0]);assert.ok(game.topples.length,'the tower falls');assert.ok(r.all>30&&r.seen/r.all>=.9,`${r.seen}/${r.all}`);assert.ok(r.cuts<=3,`${r.cuts} views`);
  if(game.phase==='aiming')watchReplay(game,city,[80,60,0],clip=>{if(clip.tower)assert.ok(clip.tower.live.age<=game.impact.age+.2,'an old fall');});
 });
 test('Replays keep their subject in sight at least 90 % of the time, whichever house falls',()=>{

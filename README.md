@@ -54,6 +54,13 @@ Jeder Push auf `main` löst über die vorhandene GitHub-App einen Build in Cooli
 
 Der Build benötigt Node.js 22 oder neuer und kopiert nur die einundzwanzig Spieldateien. Die Version aus `package.json` und die kurze Commit-ID erscheinen im Footer; `/version.json` enthält beide Werte maschinenlesbar. Dafür muss in Coolify unter **Advanced → Source commit availability** die Option **Available during build** gesetzt sein. Lokal lässt sich die Ausgabe mit `npm run build` erzeugen. Ohne Build bleibt der direkte Dateistart möglich.
 
+## Neu in Version 2.2: Höhenwind, hellere Nacht, klarer Einschlag
+
+- **Höhenwind:** Über 380 m weht ein zweiter Wind, der nach jedem Wurf dreht. Würfe bis etwa 60° bleiben darunter. Steigt der eingestellte Wurf hinein, steht beim Kompass, wohin es ihn trägt, zum Beispiel „Höhenwind ~30 m rechts“. Das Profil zeigt die Grenze. Beim Stechen gilt für beide derselbe Höhenwind, in Aufträgen weht keiner.
+- **Nacht:** Häuser, Dächer und Straßen sind auch bei Regen gut zu unterscheiden.
+- **Einschlag:** Der Feuerball bleicht das Bild aus der Nähe nicht mehr aus; Gorilla und Schaden bleiben sichtbar.
+- **Duell per Link:** Links aus älteren Versionen lassen sich nicht mehr öffnen, weil sich die Flugbahnen geändert haben.
+
 ## Neu in Version 2.1: Klarere Dachwahl und Ratschläge
 
 - **Dachkarten** nennen, wofür ein Dach gut ist (Deckung, freie Bahn, riskant, Kiste), und die freien Wurfwinkel für beide Seiten. Steht ein Haus daneben, das darauf fallen kann, warnt die Karte.

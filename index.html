@@ -7,26 +7,26 @@
   <meta name="description" content="Zwei Gorillas, eine Skyline und explosive Bananen. Der lokale Retro-Klassiker für zwei – direkt im Browser.">
   <title>GORILLAS — Das Duell über den Dächern</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=2.1.0">
-  <link rel="stylesheet" href="start-dialog.css?v=2.1.0">
-  <script src="engine.js?v=2.1.0" defer></script>
-  <script src="engine3d.js?v=2.1.0" defer></script>
-  <script src="missions3d.js?v=2.1.0" defer></script>
-  <script src="view3d.js?v=2.1.0" defer></script>
-  <script src="gorilla3d.js?v=2.1.0" defer></script>
-  <script src="sky3d.js?v=2.1.0" defer></script>
-  <script src="effects3d.js?v=2.1.0" defer></script>
-  <script src="city3d.js?v=2.1.0" defer></script>
-  <script src="sound.js?v=2.1.0" defer></script>
-  <script src="visuals.js?v=2.1.0" defer></script>
-  <script src="scenery.js?v=2.1.0" defer></script>
-  <script src="finale.js?v=2.1.0" defer></script>
-  <script src="classic-font.js?v=2.1.0" defer></script>
-  <script src="classic.js?v=2.1.0" defer></script>
-  <script src="classic-sound.js?v=2.1.0" defer></script>
-  <script src="classic-ui.js?v=2.1.0" defer></script>
-  <script src="welcome.js?v=2.1.0" defer></script>
-  <script src="game.js?v=2.1.0" defer></script>
+  <link rel="stylesheet" href="style.css?v=2.2.0">
+  <link rel="stylesheet" href="start-dialog.css?v=2.2.0">
+  <script src="engine.js?v=2.2.0" defer></script>
+  <script src="engine3d.js?v=2.2.0" defer></script>
+  <script src="missions3d.js?v=2.2.0" defer></script>
+  <script src="view3d.js?v=2.2.0" defer></script>
+  <script src="gorilla3d.js?v=2.2.0" defer></script>
+  <script src="sky3d.js?v=2.2.0" defer></script>
+  <script src="effects3d.js?v=2.2.0" defer></script>
+  <script src="city3d.js?v=2.2.0" defer></script>
+  <script src="sound.js?v=2.2.0" defer></script>
+  <script src="visuals.js?v=2.2.0" defer></script>
+  <script src="scenery.js?v=2.2.0" defer></script>
+  <script src="finale.js?v=2.2.0" defer></script>
+  <script src="classic-font.js?v=2.2.0" defer></script>
+  <script src="classic.js?v=2.2.0" defer></script>
+  <script src="classic-sound.js?v=2.2.0" defer></script>
+  <script src="classic-ui.js?v=2.2.0" defer></script>
+  <script src="welcome.js?v=2.2.0" defer></script>
+  <script src="game.js?v=2.2.0" defer></script>
 </head>
 <body>
   <main class="page">
@@ -59,10 +59,10 @@
         </div>
         <div class="weather"><div class="wind-indicator" id="wind" role="img" aria-label="Windstille"><span id="wind-label">WINDSTILLE</span><svg id="wind-gauge" viewBox="0 0 140 16" aria-hidden="true"><path class="wind-axis" d="M70 1V15"/><path id="wind-arrow" d="M70 8H70"/></svg></div><div class="place-tags"><span id="gravity-label">g 9,8</span></div></div>
         <div class="briefing" id="briefing" hidden>
-          <div class="place-card"><div class="wind-compass" id="wind-3d" role="img" aria-label="Wind" hidden><svg viewBox="-20 -20 40 40" aria-hidden="true"><circle r="18"/><path class="compass-front" d="M-3 -14L0 -18L3 -14Z"/><path id="wind-next" d="M0 10V-9M-5 -4L0 -10L5 -4" style="display:none"/><path id="wind-needle" d="M0 12V-11M-6 -4L0 -12L6 -4"/><circle id="wind-calm" r="3"/></svg><div><b id="wind-speed">WIND 0</b><small id="wind-detail">windstill</small><small id="wind-then" hidden></small></div></div>
+          <div class="place-card"><div class="wind-compass" id="wind-3d" role="img" aria-label="Wind" hidden><svg viewBox="-20 -20 40 40" aria-hidden="true"><circle r="18"/><path class="compass-front" d="M-3 -14L0 -18L3 -14Z"/><path id="wind-next" d="M0 10V-9M-5 -4L0 -10L5 -4" style="display:none"/><path id="wind-needle" d="M0 12V-11M-6 -4L0 -12L6 -4"/><circle id="wind-calm" r="3"/></svg><div><b id="wind-speed">WIND 0</b><small id="wind-detail">windstill</small><small id="wind-then" hidden></small><small id="wind-high" hidden></small></div></div>
           <button type="button" id="district-label" class="key-3d" aria-label="Aufgabe, Viertel und Wind erklären" aria-expanded="false" aria-controls="round-brief" title="Aufgabe und Viertel-Regel dieser Runde"><span></span> <i aria-hidden="true">?</i></button></div>
         </div>
-        <div class="round-brief" id="round-brief" hidden><p id="brief-wind" class="brief-tip" hidden></p><p id="brief-task" hidden></p><p id="brief-tip" class="brief-tip" hidden></p><p id="brief-rule" hidden></p><p id="brief-weather" hidden></p><p id="brief-crates" hidden></p><p id="brief-duel"><b>Stechen:</b> Trifft auch die letzte Banane, wirft jeder noch einmal. Näher dran gewinnt.</p><p id="brief-city"><b>Eine Stadt, ein Tag:</b> Schäden bleiben bis zum Matchende, mit jeder Runde wird es später. Der Verlierer wählt zuerst sein Dach.</p><p id="brief-stock"><b>Vorrat:</b> gilt fürs ganze Match. Wer eine Runde verliert, bekommt ein Stück dazu.</p><button type="button" id="brief-code" title="Code kopieren und im Startdialog eingeben" hidden></button></div>
+        <div class="round-brief" id="round-brief" hidden><p id="brief-wind" class="brief-tip" hidden></p><p id="brief-task" hidden></p><p id="brief-tip" class="brief-tip" hidden></p><p id="brief-rule" hidden></p><p id="brief-weather" hidden></p><p id="brief-crates" hidden></p><p id="brief-duel"><b>Stechen:</b> Trifft auch die letzte Banane, wirft jeder noch einmal. Näher dran gewinnt.</p><p id="brief-aloft"><b>Höhenwind:</b> Über 380 m weht ein zweiter Wind, der nach jedem Wurf dreht. Steile Würfe steigen hinein, unter etwa 60° bleibt es ruhig.</p><p id="brief-city"><b>Eine Stadt, ein Tag:</b> Schäden bleiben bis zum Matchende, mit jeder Runde wird es später. Der Verlierer wählt zuerst sein Dach.</p><p id="brief-stock"><b>Vorrat:</b> gilt fürs ganze Match. Wer eine Runde verliert, bekommt ein Stück dazu.</p><button type="button" id="brief-code" title="Code kopieren und im Startdialog eingeben" hidden></button></div>
         <div class="field-notes" id="field-notes" hidden><div id="event-toast" class="event-toast" role="status" aria-live="polite"></div><div id="miss-note" class="miss-note" aria-hidden="true" hidden></div></div>
         <div class="result" id="result" hidden>
           <div class="result-card" id="result-card"><div class="result-scroll" id="result-scroll" tabindex="-1"><canvas id="winner-portrait" width="144" height="144" role="img" aria-label="Der Sieger jubelt"></canvas><canvas id="winner-portrait-3d" width="144" height="144" role="img" aria-label="Der Sieger jubelt" hidden></canvas><span class="eyebrow" id="result-eyebrow">VOLLTREFFER</span><h2 id="result-title">Punkt für Spieler 1!</h2><p id="result-stars" class="result-stars" role="img" hidden></p><p id="result-description"></p><p id="result-duel" class="result-duel" hidden></p><div class="result-stock" id="result-stock" hidden><p id="stock-label"></p><div role="group" aria-labelledby="stock-label"><button type="button" data-stock="heavy" aria-pressed="false"><b>Schwer</b><small></small></button><button type="button" data-stock="split" aria-pressed="false"><b>Split</b><small></small></button><button type="button" data-stock="bouncer" aria-pressed="false"><b>Flummi</b><small></small></button><button type="button" data-stock="jump" aria-pressed="false"><b>Sprung</b><small></small></button></div></div><ul class="badges" id="result-awards" aria-label="Auszeichnungen" hidden></ul><table class="match-stats" id="match-stats" hidden><caption>Matchstatistik</caption><thead></thead><tbody></tbody></table></div><button class="primary-button" id="continue" type="button">Nächste Runde <span aria-hidden="true">→</span></button><div class="result-more"><button type="button" id="result-again" hidden>Nochmal</button><button type="button" id="result-list" hidden>Alle Aufträge</button></div></div>
@@ -113,7 +113,7 @@
       <span><b>02 Werfen</b>Gebäude nehmen Bananen persönlich.</span>
       <span><b>03 Punkte</b>Wer zuerst das Ziel erreicht, fliegt zum Mond.</span>
     </section>
-    <footer><span>EINE HOMMAGE AN QBASIC GORILLAS · 1990</span><a href="https://github.com/pmachapman/basic-samples/blob/master/QBASIC/GORILLA.BAS" target="_blank" rel="noopener noreferrer">Das Original <span aria-hidden="true">↗</span></a><span id="build-version">VERSION 2.1.0 · lokal</span></footer>
+    <footer><span>EINE HOMMAGE AN QBASIC GORILLAS · 1990</span><a href="https://github.com/pmachapman/basic-samples/blob/master/QBASIC/GORILLA.BAS" target="_blank" rel="noopener noreferrer">Das Original <span aria-hidden="true">↗</span></a><span id="build-version">VERSION 2.2.0 · lokal</span></footer>
   </main>
   <dialog id="settings" aria-labelledby="settings-title">
     <div class="welcome-scene"><span class="welcome-kicker">GORILLAS / EST. 1990</span><h2 id="welcome-title">Eine Skyline.<br>Euer Duell.</h2><canvas id="welcome-art" width="400" height="230" aria-hidden="true"></canvas><canvas id="welcome-3d" width="400" height="230" aria-hidden="true" hidden></canvas><span class="welcome-caption" id="welcome-caption">2D · WINKEL + STÄRKE</span></div>
