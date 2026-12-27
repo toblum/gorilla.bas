@@ -425,7 +425,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     }
   } catch { /* Storage may be unavailable or an older save invalid. */ }
   function saveSession() {
-    try { sessionStorage.setItem(sessionKey, JSON.stringify({ mode, classicOptions: mode === 'classic' ? game.options : undefined, game: game.snapshot(), inputs: [$('angle').value, $('power').value, $('direction').value], camera: mode === '3d' ? renderer3d?.camera.snapshot() : null, sound: sound.enabled, stats, prefs, city3d, link: link && { me: link.me }, banana: bananaType, cpuPlan: cpuPlan?.to ? { to: cpuPlan.to } : null, screen: started ? 'game' : 'welcome', finaleAge: finale?.age || 0 })); } catch { /* Playing also works without storage. */ }
+    try { sessionStorage.setItem(sessionKey, JSON.stringify({ mode, classicOptions: mode === 'classic' ? game.options : undefined, game: game.snapshot(), inputs: [$('angle').value, $('power').value, $('direction').value], camera: mode === '3d' ? renderer3d?.camera.snapshot() : null, sound: sound.enabled, stats, prefs, city3d, link: link && { me: link.me, watching: link.watching && { move: link.watching.move, rest: link.watching.rest } }, banana: bananaType, cpuPlan: cpuPlan?.to ? { to: cpuPlan.to } : null, screen: started ? 'game' : 'welcome', finaleAge: finale?.age || 0 })); } catch { /* Playing also works without storage. */ }
   }
   function populateSettings() {
     for (let i = 0; i < 2; i++) $(`setting-name-${i}`).value = game.options.names[i];
@@ -902,7 +902,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     $('result-title').textContent = done ? 'Geschafft!' : 'Nicht geschafft'; $('result-stars').hidden = !done; $('result-stars').textContent = done ? report.starText(missionEnd.stars) : ''; $('result-stars').setAttribute('aria-label', `${missionEnd.stars} von 3 Sternen`);
     $('result-description').textContent = done ? `${report.throwCount(missionEnd.throws)}.${daily ? missionEnd.record ? ' Neuer Bestwert für heute!' : ` Bestwert heute: ${best}.` : missionEnd.record && missionEnd.stars === 3 ? ' Besser geht es nicht.' : missionEnd.stars < 3 ? ' Mit weniger Würfen gibt es mehr Sterne.' : ''}` : `${missionEnd.text}${mission.hint ? ` Tipp: ${mission.hint}` : ''}`;
     $('match-stats').hidden = $('result-awards').hidden = $('result-stock').hidden = true; $('message').textContent = done ? 'Geschafft!' : missionEnd.text;
-    $('continue').textContent = done && next ? 'Nächster Auftrag →' : done && !daily ? 'Alle Aufträge' : 'Nochmal'; $('result-again').hidden = !(done && !daily); $('result-list').hidden = false;
+    $('continue').textContent = done && next && !daily ? 'Nächster Auftrag →' : done && !daily ? 'Alle Aufträge' : 'Nochmal'; $('result-again').hidden = !(done && !daily); $('result-list').hidden = false;
     if (opening) { fitTitle(); if (!$('settings').open) $('continue').focus({ preventScroll: true }); if (!done) sound.play('miss'); }
   }
   function updateMission(dt) { if (missionEnd && (missionAge += dt) && $('result').hidden) showMissionCard(); }
@@ -1821,7 +1821,9 @@ if (typeof window !== 'undefined' && window.document) (() => {
   // Also the rematch: same players and rules, score back to 0 : 0.
   function startMatch(options, { code = '', task: chosen = null, ready = null, duel: seat = null } = {}) {
     const spatial = mode === '3d';
-    renderer3d?.closeReplay(); fallKey = ''; setFall(null); closeJump(false); renderer3d?.stopFilm?.(); renderer3d?.stopDawn?.(); dawning = filming = filmShown = cinemaSeen = false; still = null; link = spatial ? seat : null; $('handoff').hidden = true; $('jump-bar').hidden = true; $('shot-form').hidden = false; drawAge = 0; firstBlow = null;
+    renderer3d?.closeReplay(); fallKey = ''; setFall(null); closeJump(false); renderer3d?.stopFilm?.(); renderer3d?.stopDawn?.();
+    // Stopping them tells the old match that they are over, and it may answer with its finale or its choice of roofs.
+    if (finale) closeFinale(); closeJump(false); dawning = filming = filmShown = cinemaSeen = false; still = null; link = spatial ? seat : null; $('handoff').hidden = true; arena.parentElement.classList.remove('handing'); $('jump-bar').hidden = true; $('shot-form').hidden = false; drawAge = 0; firstBlow = null;
     if (spatial) {
       mission = chosen; missionEnd = null; refill = null;
       if (mission) { const options3d = game.options; game = window.Missions3D.create(mission); game.options.aimAssist = !mission.unaided && Boolean(options.aimAssist); if (mission.id === 'daily') game.options.names = [options3d.names[0], 'Ziel']; }
@@ -1831,6 +1833,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     } else { mission = missionEnd = null; game = new Game(); game.reset(options); }
     syncMissionBar();
     stats = report.emptyStats(); cpuPlan = null; bananaType = 'normal'; showBriefing(false); clearNotes(); skipEvents(); missEntry = null;
+    for (const id of ['result-stars', 'result-again', 'result-list']) $(id).hidden = true;
     // Reset the camera before saving, including a reload before the first animation frame.
     if (spatial) renderer3d.camera.update(game, renderer3d.clock, reducedMotion);
     savedInputs = savedCamera = null;
@@ -1930,7 +1933,11 @@ if (typeof window !== 'undefined' && window.document) (() => {
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveSession(); });
   for (const id of ['angle', 'power', 'direction']) $(id).addEventListener('input', () => { touched = true; saveSession(); });
   placeHelp(); if (mode === '3d' && window.Missions3D) mission = findMission(game.mission?.id, game);
-  if (mode === '3d' && started && [0, 1].includes(savedLink?.me)) link = { me: savedLink.me };
+  if (mode === '3d' && started && [0, 1].includes(savedLink?.me)) {
+    // A received move that was still being shown goes on from where it was; the engine checks each move once more.
+    const watched = savedLink.watching, isMove = move => Boolean(move) && typeof move === 'object';
+    link = { me: savedLink.me, watching: watched && Array.isArray(watched.rest) && watched.rest.every(isMove) && (watched.move === null || isMove(watched.move)) ? { move: watched.move, rest: watched.rest, age: 0 } : null };
+  }
   if (mode === '3d' && !ensure3D()) renderBlocked = true;
   applyMode();
   skipEvents(); missEntry = game.history?.[1 - game.turn] ?? null;

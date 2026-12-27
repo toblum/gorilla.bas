@@ -1391,7 +1391,7 @@
       const seen = (t, copy) => ({ building: t.building, dir: { ...t.dir }, level: Math.round(t.pivot.y / CELL), height: t.height, falls: true, dangerTo: copy.endangered(t) });
       if (type === 'split') {
         // Three pieces, one after the other, each in the city its forerunner has left behind.
-        const copy = this.sketch(); copy.turn = player; copy.phase = 'aiming'; copy.ammo[player].split = 1; copy.turns = [9, 9]; if (!copy.fire(angle, power, direction, type)) return null;
+        const copy = this.sketch(); copy.turn = player; copy.phase = 'aiming'; copy.ammo[player].split = 1; Object.defineProperty(copy, 'aloft', { value: this.aloft }); copy.turns = [9, 9]; if (!copy.fire(angle, power, direction, type)) return null;
         let found = null, count = 0; const look = () => { for (; count < copy.topples.length; count++) { const o = seen(copy.topples[count], copy); if (!found || !found.dangerTo.length && o.dangerTo.length) found = o; } };
         for (let i = 0; i < 24000 && copy.phase === 'flying'; i++) { copy.tick(); look(); }
         if (found) return found;

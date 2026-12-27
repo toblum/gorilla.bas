@@ -223,7 +223,7 @@ test('A house across a street closes it: barriers stand, traffic turns round and
   for(let i=0;i<4;i++)draw();q.age=q.duration+3;q.landed=true;draw();draw();if(!city.closures?.gates.length)continue;tried++;
   const {areas,gates}=city.closures,inside=(x,z,e)=>areas.some(a=>x>a.x0+e&&x<a.x1-e&&z>a.z0+e&&z<a.z1-e);for(const g of gates)assert.ok(!inside(g.x,g.z,0),'barriers stand outside the rubble');
   const cars=()=>city.life.actors.filter(a=>['car','taxi','van','bus','truck'].includes(a.kind)&&!a.buried),before=cars().map(a=>a.travel);
-  for(let i=0;i<160;i++){city.life.update((t+=50)/1000,false);for(const a of cars())assert.ok(!inside(a.pose[0],a.pose[2],4),`${a.kind} in the rubble at step ${i}`);}
+  for(let i=0;i<160;i++){city.life.update(t+=50,false);for(const a of cars())assert.ok(!inside(a.pose[0],a.pose[2],4),`${a.kind} in the rubble at step ${i}`);}
   assert.ok(cars().some((a,i)=>a.travel!==before[i]),'the rest of the city drives on');const saved=JSON.stringify(game.snapshot());draw();assert.equal(JSON.stringify(game.snapshot()),saved);
   const heaps=()=>city.smoulder(game).filter(s=>s.burning&&s.y===9).length;assert.ok(heaps()>0,'the fallen house goes on burning');
   game.newRound();draw();assert.equal(heaps(),0);assert.ok(!city.closures?.gates.length);assert.ok(city.life.actors.every(a=>!a.buried));

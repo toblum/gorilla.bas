@@ -41,3 +41,9 @@ test('A blast close to the camera glows less than the same one far away', () => 
   const glow = away => { let sum = 0; const add = (alpha, size, more) => { sum += alpha * (more?.add || 0) * size * size; }; effects.explosion({ puff: (x, y, z, size, color, alpha, more) => add(alpha, size, more), flat() {}, streak() {} }, { x: 0, y: 100, z: 0, radius: 45, age: .06, type: 'gorilla', away }, [1, 1, 1]); return sum; };
   assert.ok(glow(90) < glow(2000) * .4); assert.equal(glow(undefined), glow(1e9));
 });
+test('The forecast of a split banana flies through the present high wind', () => {
+  const g = make('HOCH3'); g.ammo[g.turn].split = 1; const { player, angle, power, direction } = { player: g.turn, angle: 76, ...(({ power, direction }) => ({ power, direction }))(g.solve(g.turn, 76)) };
+  const now = g.launch(player, angle, power, direction, 'split').aloft, seen = [], { sketch } = g; assert.ok(g.reachesAloft(player, angle, power, 'split'));
+  g.sketch = function () { const copy = sketch.call(this), { fire } = copy; copy.fire = function (...a) { const done = fire.apply(this, a); seen.push(this.shot.aloft); return done; }; return copy; };
+  g.fallForecast(player, angle, power, direction, 'split'); assert.deepEqual(seen, [now]);
+});
