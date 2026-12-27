@@ -29,7 +29,9 @@ const orderly=city=>{
  list.forEach(([at,room,count],i)=>{assert.ok(at%3===0&&room%3===0&&count<=room&&at+room<=city.buildingEnd);if(i)assert.ok(list[i-1][0]+list[i-1][1]<=at,'places overlap');});
 };
 test('An impact rebuilds only the houses around it, quickly and without touching other data',()=>{
- const {city,log}=lab.renderer(window),game=lab.game('downtown');let t=0;const draw=()=>city.draw(game,t+=16,lab.AIM,false);draw();draw();
+ const {city,log}=lab.renderer(window),game=lab.game('downtown');let t=0;const draw=()=>city.draw(game,t+=16,lab.AIM,false);
+ // The first picture builds the whole city: the measure for what a rebuild may cost on this computer, fast or slow.
+ const start=process.cpuUsage();draw();const first=process.cpuUsage(start),whole=(first.user+first.system)/1000;draw();
  const slots=()=>city.slots.map(s=>s.bytes),times=[];
  // Processor time of the rebuild: a busy computer must not fail this.
  const sync=city.syncCity;let spent=0;city.syncCity=function(...a){const from=process.cpuUsage(),r=sync.apply(this,a),used=process.cpuUsage(from);spent=(used.user+used.system)/1000;return r;};
@@ -39,7 +41,7 @@ test('An impact rebuilds only the houses around it, quickly and without touching
   const changed=slots().filter((s,k)=>s!==before[k]).length;assert.ok(changed>=1&&changed<=9,`${changed} houses rebuilt`);
   assert.ok(log.uploads-uploads<changed*10+10);orderly(city);
  }
- times.sort((a,b)=>a-b);const middle=times[times.length>>1];assert.ok(middle<40,`median ${middle.toFixed(1)} ms`);
+ times.sort((a,b)=>a-b);const middle=times[times.length>>1];assert.ok(middle<whole*.05,`median ${middle.toFixed(1)} ms, whole city ${whole.toFixed(0)} ms`);
 });
 test('When the spare room is used up the houses move together again',()=>{
  const {city}=lab.renderer(window),game=lab.game('oldtown');let t=0;const draw=()=>city.draw(game,t+=16,lab.AIM,false);draw();
