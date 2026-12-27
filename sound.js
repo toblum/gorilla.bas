@@ -51,6 +51,8 @@
     draw: { tones: [[523, 523, .16], [392, 392, .16], [523, 523, .16], [392, 392, .16], [330, 311, .3], [262, 247, .55]], noise: [], delay: .5 },
     // A round for two points: the bell rings twice, the second time higher.
     double: { tones: [[523, 523, .09], [784, 784, .2], [659, 659, .09], [1047, 1047, .34]], noise: [['bandpass', 1600, 4200, .5, .07, .3]], delay: .15 },
+    // The last flight of the match.
+    rocket: { tones: [[44, 30, .8], [38, 60, 1.4]], noise: [['lowpass', 180, 900, 1.2, .3], ['lowpass', 1400, 160, 4.6, .42, .9], ['bandpass', 2600, 700, 2.4, .08, .9]], volume: .03 },
     select: { tones: [[420, 560, .035]], noise: [], volume: .025 },
     tick: { tones: [[300, 300, .012]], noise: [], volume: .016 }
   };

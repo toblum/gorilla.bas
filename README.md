@@ -1,6 +1,6 @@
 # GORILLAS .BAS
 
-Eine spielbare, deutsche Web-Hommage an QBasic Gorillas mit wählbarem Classic-, 2D- und 3D-Modus: zwei lokale Spieler (in 3D auch gegen den Computer), eine zufällige Hochhaus-Skyline und explosive Bananen. HTML, CSS und JavaScript, ohne Framework, Installation, externe Schriftarten oder Build-Schritt.
+Eine spielbare, deutsche Web-Hommage an QBasic Gorillas mit vier Spielweisen, Classic, 2D, 3D und Bananapolis: zwei lokale Spieler (in Bananapolis auch gegen den Computer), eine zufällige Hochhaus-Skyline und explosive Bananen. HTML, CSS und JavaScript, ohne Framework, Installation, externe Schriftarten oder Build-Schritt.
 
 ## Starten
 
@@ -17,7 +17,7 @@ Dann [http://127.0.0.1:8080](http://127.0.0.1:8080) öffnen. Der lokale Server e
 
 ## Selbst hosten
 
-Diese zweiundzwanzig Dateien gemeinsam in einen Ordner auf einem beliebigen statischen Webserver hochladen:
+Diese vierunddreißig Dateien samt Unterordner `3d/` gemeinsam in einen Ordner auf einem beliebigen statischen Webserver hochladen:
 
 ```text
 index.html
@@ -27,6 +27,7 @@ welcome.js
 engine.js
 engine3d.js
 missions3d.js
+rocket3d.js
 view3d.js
 sky3d.js
 effects3d.js
@@ -42,6 +43,17 @@ classic.js
 classic-ui.js
 classic-sound.js
 favicon.svg
+3d/index.html
+3d/style.css
+3d/start-dialog.css
+3d/welcome.js
+3d/engine3d.js
+3d/view3d.js
+3d/city3d.js
+3d/gorilla3d.js
+3d/sound.js
+3d/finale.js
+3d/game.js
 ```
 
 Die Startdatei ist `index.html`. Auch ein Unterordner funktioniert, da alle Assets relativ verlinkt sind. Kein Backend und keine Datenbank nötig. JavaScript-Dateien müssen als JavaScript ausgeliefert werden; normale Webserver tun das automatisch. `tests/` und diese Anleitung müssen nicht veröffentlicht werden.
@@ -52,7 +64,15 @@ Die öffentliche Adresse ist [gorillas.sparebytes.dev](https://gorillas.sparebyt
 
 Jeder Push auf `main` löst über die vorhandene GitHub-App einen Build in Coolify aus. Nixpacks führt `npm test && npm run build` aus; anschließend liefert Nginx ausschließlich das Verzeichnis `/dist` über HTTPS aus. Für Pull Requests von Repository-Inhabern, Mitgliedern und Collaborators erstellt Coolify automatisch eine isolierte Vorschau unter `https://<PR-NUMMER>.gorillas.sparebytes.dev`; Fork-PRs fremder Personen werden nicht automatisch ausgeführt.
 
-Der Build benötigt Node.js 22 oder neuer und kopiert nur die zweiundzwanzig Spieldateien. Die Version aus `package.json` und die kurze Commit-ID erscheinen im Footer; `/version.json` enthält beide Werte maschinenlesbar. Dafür muss in Coolify unter **Advanced → Source commit availability** die Option **Available during build** gesetzt sein. Lokal lässt sich die Ausgabe mit `npm run build` erzeugen. Ohne Build bleibt der direkte Dateistart möglich.
+Der Build benötigt Node.js 22 oder neuer und kopiert nur die vierunddreißig Spieldateien. Die Version aus `package.json` und die kurze Commit-ID erscheinen im Footer; `/version.json` enthält beide Werte maschinenlesbar. Dafür muss in Coolify unter **Advanced → Source commit availability** die Option **Available during build** gesetzt sein. Lokal lässt sich die Ausgabe mit `npm run build` erzeugen. Ohne Build bleibt der direkte Dateistart möglich.
+
+## Neu in Version 2.3: Bananapolis und das einfache 3D
+
+Im Startdialog stehen vier Spielweisen: **Classic**, **2D**, **3D** und **Bananapolis**.
+
+- **3D** ist der 3D-Modus aus Version 1.4, unverändert: Winkel, Richtung, Stärke, ein Treffer gewinnt. Er liegt als eigene Seite in `3d/`. Der Startdialog übergibt Namen und Regeln; **Neues Match** führt zurück, **×** dort zurück ins laufende Match. Neue Funktionen kommen nur in Bananapolis dazu.
+- **Bananapolis** ist der erweiterte 3D-Modus mit Zerstörung, Sonderbananen, Aufträgen, Computergegner und Duell per Link. Ältere Abschnitte nennen ihn noch „3D-Modus“.
+- **Abflug:** Nach dem Film des Tages springt der Sieger auf eine riesige Bananenrakete und hebt vom höchsten Dach ab, mit Feuerwerk über der eigenen Stadt und Kurs auf den Bananenmond. Hinter dem Ergebnis fliegt er weiter. **Weiter** überspringt alles; bei reduzierter Bewegung gibt es stattdessen ein Standbild.
 
 ## Neu in Version 2.2: Höhenwind, hellere Nacht, klarer Einschlag
 

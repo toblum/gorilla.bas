@@ -4,7 +4,7 @@ const engine=require('../engine3d.js'),view=require('../view3d.js'),gorilla=requ
 const read=name=>fs.readFileSync(path.join(__dirname,'..',name),'utf8');
 function load(){
  const node=()=>({style:{},hidden:false,addEventListener(){},append(){},setAttribute(){},querySelector:()=>node()});
- const window={Gorillas3D:engine,GorillaView3D:view,GorillaModel3D:gorilla,devicePixelRatio:1};
+ const window={Gorillas3D:engine,GorillaView3D:view,GorillaModel3D:gorilla,GorillaRocket3D:require('../rocket3d.js'),devicePixelRatio:1};
  const document={createElement:node,getElementById:()=>null};
  // Same realm as the tests: a separate vm context makes every global lookup slow and would falsify timings.
  for(const file of ['sky3d.js','effects3d.js','city3d.js'])vm.compileFunction(read(file),['window','document'],{filename:file})(window,document);

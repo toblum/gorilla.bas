@@ -2,6 +2,7 @@
 (function(root) {
   'use strict';
   const spatial=typeof module!=='undefined'&&module.exports?require('./engine3d.js'):root.Gorillas3D;
+  const rocket=typeof module!=='undefined'&&module.exports?require('./rocket3d.js'):root.GorillaRocket3D;
   const copy=value=>JSON.parse(JSON.stringify(value));
   const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
   const angleDelta=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
@@ -741,8 +742,8 @@
     out.push([...p.at(-1)]);return out;
   }
   class Film {
-    constructor(game,{duration=15}={}) {
-      const all=(game.chronicle||[]).filter(r=>r?.throws),city=Math.max(0,...all.map(r=>r.city||0)),rounds=all.filter(r=>(r.city||0)===city),hours=[];let last=null;
+    constructor(game,{duration=15,launch=0}={}) {
+      this.launch=launch;this.loop=false;const all=(game.chronicle||[]).filter(r=>r?.throws),city=Math.max(0,...all.map(r=>r.city||0)),rounds=all.filter(r=>(r.city||0)===city),hours=[];let last=null;
       // The clock only ever runs forward, over midnight as well.
       for(const r of rounds){let h=Number.isFinite(r.hour)?r.hour:last??12;while(last!==null&&h<last-.01)h+=24;hours.push(last=h);}
       this.game=game;this.duration=clamp(duration,6,40);this.rounds=rounds;this.time=0;this.scenes=[];this.winner=game.winner??(game.scores?.[0]>=game.scores?.[1]?0:1);
@@ -759,8 +760,16 @@
       shadow.ruins=[];shadow.craters=[];this.stand(0);this.pose=this.view(0);
     }
     static can(game){return Boolean(game?.buildings?.length&&(game.chronicle||[]).some(r=>r?.throws?.some(q=>q?.path?.length>1)));}
-    get progress(){return clamp(this.time/this.duration,0,1);}
-    get done(){return this.time>=this.duration;}
+    get total(){return this.duration+this.launch;}
+    get progress(){return clamp(this.time/this.total,0,1);}
+    // Behind the report the flight goes on until somebody decides what comes next.
+    get done(){return !this.loop&&this.time>=this.total;}
+    /* The second ending: time on the clock of the rocket, null while the day is still being told. */
+    get aloft(){return this.launch>0&&this.time>this.duration?this.time<this.total?(this.time-this.duration)/this.launch*rocket.LENGTH:rocket.LENGTH+this.time-this.total:null;}
+    get stage(){
+      if(!this.sight){const p=this.crown(),yaw=this.view(this.duration).yaw,home=[p.x,p.y,p.z],end=rocket.flight(home,yaw,rocket.LENGTH).centre;this.sight={home,yaw,length:rocket.LENGTH,eye:[0,0,0],wide:1,sight:end};}
+      return this.sight;
+    }
     // Both apes on the roofs of a round, after the jumps that came before its throw number `index`.
     stand(round,index=0){
       const jumps=(this.rounds[round]?.jumps||[]).filter(j=>j?.to&&(j.after??0)<=index),key=`${round}/${jumps.length}`;
@@ -805,7 +814,7 @@
       return {yaw:wide.yaw+(near.yaw-wide.yaw)*end,pitch:wide.pitch+(near.pitch-wide.pitch)*end,distance:Math.exp(Math.log(wide.distance)*(1-end)+Math.log(near.distance)*end),target:wide.target.map((n,i)=>n+(near.target[i]-n)*end)};
     }
     step(seconds){
-      const s=this.shadow,dt=clamp(seconds,0,.1);this.time=Math.min(this.duration,this.time+dt);const t=this.time;
+      const s=this.shadow,dt=clamp(seconds,0,.1);this.time=this.loop?this.time+dt:Math.min(this.total,this.time+dt);const t=Math.min(this.time,this.duration);
       // Whoever answers with the last banana is hit already, yet still on their feet for this throw.
       for(const q of this.scenes){if(!q.landed&&t>=q.start){this.stand(q.round,q.index);s.gorillas[q.player].alive=true;}if(!q.landed&&t>=q.end){q.landed=true;this.strike(q);}}
       for(const h of s.impacts)h.age+=dt;for(const q of s.topples){q.age+=dt;q.landed=q.age>=q.duration;}
@@ -813,7 +822,9 @@
       if(s.crowned)s.gorillas[this.winner].heading=Math.PI/2-this.view(t).yaw;
       // Hours pass between the throws at the pace of the match, then quickly into the night.
       const now=this.scenes.findLast?.(q=>t>=q.start)??this.scenes.filter(q=>t>=q.start).at(-1),next=now&&this.scenes[this.scenes.indexOf(now)+1],a=now?this.hours[now.round]:this.first,b=next?this.hours[next.round]:this.night,part=now?smoothstep((t-now.start)/Math.max(.1,(next?next.start:last+.8)-now.start)):0;
-      this.hour=a+(b-a)*part;s.dayHour=Math.round(this.hour%24*12)/12%24;this.round=now?now.round:0;this.pose=this.view(t);return s;
+      this.hour=a+(b-a)*part;s.dayHour=Math.round(this.hour%24*12)/12%24;this.round=now?now.round:0;this.pose=this.view(t);const u=this.aloft;this.ship=null;
+      if(u!==null&&s.crowned){const q=this.ship=rocket.flight(this.stage.home,this.stage.yaw,u),g=s.gorillas[this.winner];[g.x,g.y,g.z]=q.rider;g.heading=Math.PI/2-q.pose.yaw;g.aloft=u>rocket.ACT.arrive;this.pose=q.pose;}
+      return s;
     }
     // Lines to be drawn: finished ones glow on, the one in flight grows behind its banana.
     lines(){const t=this.time,fade=1-.75*smoothstep((t-(this.duration-FILM.finale))/1.2);return this.scenes.filter(q=>t>q.start).map(q=>{const k=clamp((t-q.start)/q.fly,0,1),n=(q.line.length-1)*k,i=Math.floor(n),f=n-i,head=i>=q.line.length-1?null:q.line[i].map((v,j)=>v+(q.line[i+1][j]-v)*f);return {player:q.player,points:head?[...q.line.slice(0,i+1),head]:q.line,head,alpha:fade*(head?1:.6+.3*Math.exp(-(t-q.end)*.9))};});}

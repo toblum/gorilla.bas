@@ -7,26 +7,27 @@
   <meta name="description" content="Zwei Gorillas, eine Skyline und explosive Bananen. Der lokale Retro-Klassiker für zwei – direkt im Browser.">
   <title>GORILLAS — Das Duell über den Dächern</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=2.2.3">
-  <link rel="stylesheet" href="start-dialog.css?v=2.2.3">
-  <script src="engine.js?v=2.2.3" defer></script>
-  <script src="engine3d.js?v=2.2.3" defer></script>
-  <script src="missions3d.js?v=2.2.3" defer></script>
-  <script src="view3d.js?v=2.2.3" defer></script>
-  <script src="gorilla3d.js?v=2.2.3" defer></script>
-  <script src="sky3d.js?v=2.2.3" defer></script>
-  <script src="effects3d.js?v=2.2.3" defer></script>
-  <script src="city3d.js?v=2.2.3" defer></script>
-  <script src="sound.js?v=2.2.3" defer></script>
-  <script src="visuals.js?v=2.2.3" defer></script>
-  <script src="scenery.js?v=2.2.3" defer></script>
-  <script src="finale.js?v=2.2.3" defer></script>
-  <script src="classic-font.js?v=2.2.3" defer></script>
-  <script src="classic.js?v=2.2.3" defer></script>
-  <script src="classic-sound.js?v=2.2.3" defer></script>
-  <script src="classic-ui.js?v=2.2.3" defer></script>
-  <script src="welcome.js?v=2.2.3" defer></script>
-  <script src="game.js?v=2.2.3" defer></script>
+  <link rel="stylesheet" href="style.css?v=2.3.0">
+  <link rel="stylesheet" href="start-dialog.css?v=2.3.0">
+  <script src="engine.js?v=2.3.0" defer></script>
+  <script src="engine3d.js?v=2.3.0" defer></script>
+  <script src="missions3d.js?v=2.3.0" defer></script>
+  <script src="rocket3d.js?v=2.3.0" defer></script>
+  <script src="view3d.js?v=2.3.0" defer></script>
+  <script src="gorilla3d.js?v=2.3.0" defer></script>
+  <script src="sky3d.js?v=2.3.0" defer></script>
+  <script src="effects3d.js?v=2.3.0" defer></script>
+  <script src="city3d.js?v=2.3.0" defer></script>
+  <script src="sound.js?v=2.3.0" defer></script>
+  <script src="visuals.js?v=2.3.0" defer></script>
+  <script src="scenery.js?v=2.3.0" defer></script>
+  <script src="finale.js?v=2.3.0" defer></script>
+  <script src="classic-font.js?v=2.3.0" defer></script>
+  <script src="classic.js?v=2.3.0" defer></script>
+  <script src="classic-sound.js?v=2.3.0" defer></script>
+  <script src="classic-ui.js?v=2.3.0" defer></script>
+  <script src="welcome.js?v=2.3.0" defer></script>
+  <script src="game.js?v=2.3.0" defer></script>
 </head>
 <body>
   <main class="page">
@@ -113,7 +114,7 @@
       <span><b>02 Werfen</b>Gebäude nehmen Bananen persönlich.</span>
       <span><b>03 Punkte</b>Wer zuerst das Ziel erreicht, fliegt zum Mond.</span>
     </section>
-    <footer><span>EINE HOMMAGE AN QBASIC GORILLAS · 1990</span><a href="https://github.com/pmachapman/basic-samples/blob/master/QBASIC/GORILLA.BAS" target="_blank" rel="noopener noreferrer">Das Original <span aria-hidden="true">↗</span></a><span id="build-version">VERSION 2.2.3 · lokal</span></footer>
+    <footer><span>EINE HOMMAGE AN QBASIC GORILLAS · 1990</span><a href="https://github.com/pmachapman/basic-samples/blob/master/QBASIC/GORILLA.BAS" target="_blank" rel="noopener noreferrer">Das Original <span aria-hidden="true">↗</span></a><span id="build-version">VERSION 2.3.0 · lokal</span></footer>
   </main>
   <dialog id="settings" aria-labelledby="settings-title">
     <div class="welcome-scene"><span class="welcome-kicker">GORILLAS / EST. 1990</span><h2 id="welcome-title">Eine Skyline.<br>Euer Duell.</h2><canvas id="welcome-art" width="400" height="230" aria-hidden="true"></canvas><canvas id="welcome-3d" width="400" height="230" aria-hidden="true" hidden></canvas><span class="welcome-caption" id="welcome-caption">2D · WINKEL + STÄRKE</span></div>
@@ -122,10 +123,11 @@
       <fieldset class="mode-select"><legend>Spielmodus</legend>
         <label><input type="radio" name="mode" id="mode-classic" value="classic"><span><b>Classic</b><em>QBasic 1990</em></span></label>
         <label><input type="radio" name="mode" id="mode-2d" value="2d" checked><span><b>2D</b><em>Neu interpretiert</em></span></label>
-        <label><input type="radio" name="mode" id="mode-3d" value="3d"><span><b>3D</b><em>Die ganze Stadt</em></span></label>
+        <label><input type="radio" name="mode" id="mode-simple" value="simple"><span><b>3D</b><em>Einfach werfen</em></span></label>
+        <label><input type="radio" name="mode" id="mode-3d" value="3d"><span><b>Bananapolis</b><em>Die Stadt spielt mit</em></span></label>
       </fieldset>
       <p class="mode-description" id="mode-description" role="status">Das Originalgefühl: Winkel und Stärke bestimmen euren Wurf.</p>
-      <div class="solo" id="solo" role="group" aria-label="Weitere Spielarten in 3D"><button type="button" id="missions-open"><b>Aufträge</b><small id="missions-state"></small></button><button type="button" id="daily-start"><b>Stadt des Tages</b><small id="daily-state"></small></button><button type="button" id="duel-open"><b>Duell per Link</b><small>Gegen Freunde, ohne Server</small></button></div>
+      <div class="solo" id="solo" role="group" aria-label="Weitere Spielarten in Bananapolis"><button type="button" id="missions-open"><b>Aufträge</b><small id="missions-state"></small></button><button type="button" id="daily-start"><b>Stadt des Tages</b><small id="daily-state"></small></button><button type="button" id="duel-open"><b>Duell per Link</b><small>Gegen Freunde, ohne Server</small></button></div>
       <div class="settings-grid">
         <label class="cpu-option" id="cpu-option" hidden>Gegner<select id="setting-cpu"><option value="">Mitspieler am selben Gerät</option><option value="easy">Computer · leicht</option><option value="medium">Computer · mittel</option><option value="hard">Computer · schwer</option></select></label>
         <label class="cpu-option" id="city-option" hidden>Stadt<select id="setting-city"><option value="random">Zufällig</option><option value="daily">Tagesstadt · heute für alle gleich</option><option value="code">Stadt-Code eingeben</option></select></label>
@@ -135,7 +137,7 @@
         <label><span id="setting-target-label">Gewonnene Runden zum Sieg</span><input id="setting-target" type="number" min="1" max="99" value="3" step="1" required></label>
         <label>Gravitation (m/s²)<input id="setting-gravity" type="number" min="0.5" max="30" value="9.8" step="0.1" required></label>
       </div>
-      <label class="aim-option"><input id="setting-aim-assist" type="checkbox" aria-describedby="aim-description"><span>Zielhilfe <small id="aim-description">Pfeil beim Einstellen, Tipps zu Grad und Stärke, Warnung vor kippenden Häusern. In deinen ersten beiden 3D-Runden kommen die Tipps immer.</small></span></label>
+      <label class="aim-option"><input id="setting-aim-assist" type="checkbox" aria-describedby="aim-description"><span>Zielhilfe <small id="aim-description">Pfeil beim Einstellen, Tipps zu Grad und Stärke, Warnung vor kippenden Häusern. In deinen ersten beiden Runden in Bananapolis kommen die Tipps immer.</small></span></label>
       <label class="aim-option replay-option" id="replay-option" hidden><input id="setting-replay" type="checkbox" checked aria-describedby="replay-description"><span>Einschlag-Replay <small id="replay-description">Flugende und Explosion noch einmal groß in Zeitlupe sehen. Mit der Leertaste überspringbar.</small></span></label>
       <div class="more-options" id="more-options" hidden><label class="aim-option"><input id="setting-fast" type="checkbox"><span>Schnelles Spiel <small>Kein Replay, kurze Denkpausen, kurzer Jubel.</small></span></label><label class="aim-option"><input id="setting-new-cities" type="checkbox"><span>Neue Stadt je Runde <small>Sonst bleibt es eine Stadt, die alle Schäden behält.</small></span></label><label class="aim-option"><input id="setting-intro" type="checkbox"><span>Kurze Einführung <small>Drei Hinweise vor dem ersten Wurf.</small></span></label></div>
       <details class="settings-help"><summary>Spielregeln & Tipps</summary><ul class="rules-3d" id="rules-3d" hidden><li><b>Lies die Lage.</b> Mal blockt ein Turm die Mitte, mal steht das Ziel unter einem Dach oder hinter einem Hochhaus. Zu Rundenbeginn steht oben links, worauf es ankommt.</li><li><b>Türme kippen.</b> Mehrere Treffer in dieselbe Stelle bringen ein Haus zu Fall, zur beschädigten Seite. Wer darunter steht oder sechs Etagen tief fällt, verliert die Runde.</li><li><b>Jedes Viertel hat eine Regel,</b> etwa Böen im Hafen oder marode Mauern in der Altstadt.</li><li><b>Dächer nutzen.</b> Gastanks explodieren in Ketten, Wassertanks reißen Etagen auf. Kran und Luftschiff rücken nach jedem Wurf weiter. Kisten bringen Bananen.</li><li><b>Spezialbananen gelten fürs ganze Match,</b> von jeder Sorte eine. Wer eine Runde verliert, bekommt ein Stück nach Wahl dazu. Schwer reißt riesige Krater, driftet weniger und fliegt kürzer. Split teilt sich in drei. Flummi prallt einmal ab.</li><li><b>Springen</b> statt werfen: auf ein Nachbardach. Danach muss der Gegner neu zielen.</li><li><b>Letzte Banane:</b> Trifft der Startspieler zuerst, darf der andere noch einmal werfen. Trifft er auch, gibt es ein Stechen.</li><li><b>Stechen:</b> Jeder wirft einmal, näher dran gewinnt. Wer die Stadt verfehlt, verliert gegen jeden Einschlag. Bei Gleichstand geht es weiter, höchstens dreimal.</li><li><b>Eine Stadt, ein Tag:</b> Schäden bleiben bis zum Matchende. Vor jeder Runde wählt der Verlierer zuerst sein Dach.</li><li><b>Wetter</b> wirkt ein wenig mit, etwa der Regen auf den Flummi. Der Hinweis zum Viertel sagt, was gilt.</li><li><b>Tagesstadt:</b> Am selben Tag spielen alle in denselben Städten. Den Stadt-Code könnt ihr weitergeben.</li></ul><p class="settings-note" id="settings-note">Ein Treffer gewinnt die Runde. Gravitation: Erde 9,8 · Mond 1,6. Sonnenkontakt lädt die Banane auf: 20 % mehr Explosionsradius. Ein neues Match beginnt bei 0 : 0.</p></details>
@@ -161,7 +163,7 @@
     <div class="finale-heading"><span class="eyebrow">MISSION: ÜBERTRIEBEN ERFOLGREICH</span><h2 id="finale-title"></h2><p id="finale-score"></p></div>
     <canvas id="finale-art" width="800" height="400" role="img" aria-label="Der Sieger fliegt jubelnd auf einer riesigen Bananenrakete zum Mond."></canvas>
     <div class="finale-report" id="finale-report" hidden><p id="finale-last"></p><table class="match-stats" id="finale-stats"><caption>Matchstatistik</caption><thead></thead><tbody></tbody></table><ul class="badges" id="finale-awards" aria-label="Auszeichnungen"></ul></div>
-    <div class="finale-bottom"><p id="finale-description">Die Stadt war nicht genug.<br>Nächster Halt: Bananenmond.</p><button class="primary-button" id="finale-rematch" type="button" hidden>Revanche: <span>neue Stadt</span></button><button class="primary-button" id="finale-same" type="button" hidden>Revanche: <span>dieselbe Stadt</span></button><button class="primary-button" id="finale-skip" type="button">Zum Start →</button><div class="finale-extras" id="finale-extras" hidden><button type="button" id="finale-film">Film noch einmal</button><button type="button" id="finale-save">Bild speichern</button><button type="button" id="finale-link">Ergebnis als Link</button><input id="finale-address" type="text" readonly aria-label="Link zum Kopieren" hidden></div></div>
+    <div class="finale-bottom"><p id="finale-description">Die Stadt war nicht genug.<br>Nächster Halt: Bananenmond.</p><button class="primary-button" id="finale-rematch" type="button" hidden>Revanche: <span>neue Stadt</span></button><button class="primary-button" id="finale-same" type="button" hidden>Revanche: <span>dieselbe Stadt</span></button><button class="primary-button" id="finale-skip" type="button">Zum Start<span class="wide-only">&nbsp;→</span></button><div class="finale-extras" id="finale-extras" hidden><button type="button" id="finale-film">Film noch einmal</button><button type="button" id="finale-save">Bild speichern</button><button type="button" id="finale-link">Ergebnis als Link</button><input id="finale-address" type="text" readonly aria-label="Link zum Kopieren" hidden></div></div>
     <div class="finale-progress" aria-hidden="true"><span id="finale-progress"></span></div>
   </dialog>
   <noscript><p class="noscript">Bitte aktiviere JavaScript, um Gorillas zu spielen.</p></noscript>

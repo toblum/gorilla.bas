@@ -399,7 +399,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
   const phone = matchMedia('(max-width: 480px), (max-height: 480px)');
   let weakHouses = 0, mission = null, missionEnd = null, refill = null;
   // link: a duel by link, `me` is the seat at this device. dawning, filming: the renderer tells a story, nobody plays.
-  let link = null, dawning = false, filming = false, filmShown = false, still = null, cinemaSeen = false;
+  let link = null, dawning = false, filming = false, filmShown = false, boosted = false, hovering = false, simpleMatch = false, simpleError = '', still = null, cinemaSeen = false;
   let briefAge = Infinity;
   let toasts = [], toastAge = 0, toastDuration = 0, missNoteAge = Infinity, missEntry = null, eventCounts = {}, sirenRound = '';
   // jumpChoice: the roofs on offer while a player picks one. touched: somebody has started to aim this turn.
@@ -446,7 +446,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     $('code-option').hidden = !own; $('setting-code').disabled = !own; $('setting-code').required = own;
   }
   // The quick game has no slow motion, so its switch says so.
-  function syncReplayOption() { $('setting-replay').disabled = $('setting-fast').checked; $('replay-option').classList.toggle('off', $('setting-fast').checked); }
+  function syncReplayOption() { const off = $('setting-fast').checked && !$('mode-simple').checked; $('setting-replay').disabled = off; $('replay-option').classList.toggle('off', off); }
   $('setting-fast').addEventListener('change', syncReplayOption);
   const introKey = 'gorillas-intro-v1';
   function introSeen() { try { return localStorage.getItem(introKey) === '1'; } catch { return false; } }
@@ -454,12 +454,12 @@ if (typeof window !== 'undefined' && window.document) (() => {
   // Inputs belong to a person who is actually on turn.
   function canAim() { return mode !== 'classic' && !dawning && !filming && !(link && (link.watching || game.turn !== link.me)) && !missionEnd && !$('missions').open && !$('duel').open && game.phase === 'aiming' && !isCpuTurn() && !jumpChoice && !$('settings').open; }
   function updateModeDescription() {
-    const original = $('mode-classic').checked;
-    const previewMode = original ? 'classic' : $('mode-3d').checked ? '3d' : '2d';
+    const original = $('mode-classic').checked, simple = $('mode-simple').checked;
+    const previewMode = original ? 'classic' : simple ? 'simple' : $('mode-3d').checked ? '3d' : '2d';
     welcome.setMode(previewMode);
     $('settings').dataset.preview = previewMode;
-    $('welcome-title').textContent = original ? 'Zurück auf Anfang.' : previewMode === '3d' ? 'Die ganze Stadt.' : 'Eine Skyline. Euer Duell.';
-    $('welcome-caption').textContent = original ? 'CLASSIC · EGA-PIXEL / 1990' : previewMode === '3d' ? '3D · WINKEL + RICHTUNG + STÄRKE' : '2D · WINKEL + STÄRKE';
+    $('welcome-title').textContent = original ? 'Zurück auf Anfang.' : previewMode === '3d' ? 'Willkommen in Bananapolis.' : simple ? 'Die ganze Stadt.' : 'Eine Skyline. Euer Duell.';
+    $('welcome-caption').textContent = original ? 'CLASSIC · EGA-PIXEL / 1990' : previewMode === '3d' ? 'BANANAPOLIS · 3D, IN DEM DIE STADT MITSPIELT' : simple ? '3D · WINKEL + RICHTUNG + STÄRKE' : '2D · WINKEL + STÄRKE';
     $('setting-aim-assist').closest('label').hidden = original;
     $('setting-target-label').textContent = original ? 'Runden insgesamt' : 'Gewonnene Runden zum Sieg';
     for (const id of ['setting-name-0', 'setting-name-1']) $(id).maxLength = original ? 10 : 18;
@@ -468,9 +468,9 @@ if (typeof window !== 'undefined' && window.document) (() => {
     $('setting-gravity').step = original ? 'any' : '0.1';
     if (!original && !$('setting-gravity').checkValidity()) $('setting-gravity').value = 9.8;
     $('settings-note').textContent = original ? 'Originalregeln: feste Rundenzahl, Namen bis 10 Zeichen, beliebige positive Gravitation. Winkel und Stärke werden nacheinander mit Enter bestätigt.' : 'Ein Treffer gewinnt die Runde. Gravitation: Erde 9,8 · Mond 1,6. Sonnenkontakt lädt die Banane auf: ' + (previewMode === '3d' ? 60 : 20) + ' % mehr Explosionsradius. Ein neues Match beginnt bei 0 : 0.';
-    $('replay-option').hidden = $('more-options').hidden = $('cpu-option').hidden = $('city-option').hidden = $('rules-3d').hidden = previewMode !== '3d'; updateCityOption();
+    $('replay-option').hidden = $('more-options').hidden = $('cpu-option').hidden = $('city-option').hidden = $('rules-3d').hidden = previewMode !== '3d'; if (simple) $('replay-option').hidden = false; syncReplayOption(); updateCityOption();
     if (previewMode === '3d') $('settings-note').textContent = 'Ein direkter Treffer gewinnt die Runde. Gravitation: Erde 9,8 · Mond 1,6. Fliegt die Banane bei klarem Himmel durch die Sonne, lädt sie sich auf und reißt einen deutlich größeren Krater. Der Uhrzeitregler verschiebt auch die Sonne; die Flugbahn bleibt gleich. Ein neues Match beginnt bei 0 : 0.';
-    $('mode-description').textContent = original ? 'Classic: QBasic Gorillas von 1990. Originale EGA-Pixel, ursprüngliche Spielregeln und PC-Lautsprecher-Melodien.' : $('mode-3d').checked ? rendererError || 'Werft durch eine räumliche Stadt, die ihr zerlegen könnt: zu zweit an einem Gerät oder gegen den Computer. Richtung 0° zeigt genau zum Gegner.' : 'Das Originalgefühl: Winkel und Stärke bestimmen euren Wurf.';
+    $('mode-description').textContent = original ? 'Classic: QBasic Gorillas von 1990. Originale EGA-Pixel, ursprüngliche Spielregeln und PC-Lautsprecher-Melodien.' : simple ? simpleError || 'Das geradlinige 3D: Winkel, Richtung und Stärke, ein Treffer gewinnt. Ohne Sonderbananen, Einstürze und Computergegner.' : $('mode-3d').checked ? rendererError || 'Werft durch eine räumliche Stadt, die ihr zerlegen könnt: zu zweit an einem Gerät oder gegen den Computer. Richtung 0° zeigt genau zum Gegner.' : 'Das Originalgefühl: Winkel und Stärke bestimmen euren Wurf.';
   }
   function ensure3D() {
     try {
@@ -497,7 +497,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     $('game').hidden = spatial || mode === 'classic'; $('direction').disabled = !spatial;
     $('game').setAttribute('aria-label', 'Zwei Gorillas auf Hochhäusern. Winkel und Stärke bestimmen den Wurf.');
   }
-  for (const id of ['mode-2d', 'mode-3d', 'mode-classic']) $(id).addEventListener('change', updateModeDescription);
+  for (const id of ['mode-2d', 'mode-simple', 'mode-3d', 'mode-classic']) $(id).addEventListener('change', updateModeDescription);
   $('camera-overview').addEventListener('click', () => { renderer3d?.resetCamera(); foldView(); });
   $('camera-player').addEventListener('click', () => { renderer3d?.playerCamera(game); foldView(); });
   // On a phone the open panel covers the city, so a choice closes it.
@@ -549,7 +549,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
   function playFilm() {
     let ended = false; clearNotes(); showBriefing(false); renderer3d?.closeReplay();
     const end = () => { if (ended) return; ended = true; filming = false; takeStill(); uiDirty = true; startFinale(); };
-    try { filming = Boolean(renderer3d?.playFilm?.(game, { onEnd: end, duration: prefs.fast ? 9 : 15 })); } catch { filming = false; }
+    try { filming = Boolean(renderer3d?.playFilm?.(game, { onEnd: end, duration: prefs.fast ? 9 : 15, launch: prefs.fast ? 6.5 : 9 })); boosted = false; } catch { filming = false; }
     if (ended) filming = false; else if (!filming) takeStill();
     if (filming) { $('message').textContent = 'Der Tag in 15 Sekunden'; tellShot(`${game.options.names[game.winner]} gewinnt ${Math.max(...game.scores)} : ${Math.min(...game.scores)}.`); sound.play('finale'); }
     return filming || ended;
@@ -558,7 +558,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     const names = game.options.names, throws = game.stats.reduce((sum, p) => sum + (p.throws || 0), 0);
     try { still = renderer3d?.picture?.({ title: `${names[game.winner]} gewinnt ${Math.max(...game.scores)} : ${Math.min(...game.scores)}`, lines: [`${names[0]} gegen ${names[1]} · ${report.throwCount(throws)} · Stadt ${game.seed}`] }) ?? null; } catch { still = null; }
   }
-  function closeFinale() { sound.stop(); $('finale').close(); finale = null; savedFinaleAge = 0; }
+  function closeFinale() { sound.stop(); $('finale').close(); finale = null; savedFinaleAge = 0; hovering = false; renderer3d?.stopFilm?.(); }
   function returnToWelcome() {
     closeFinale();
     mission = missionEnd = null; syncMissionBar(); started = false; cpuPlan = null; stats = report.emptyStats(); clearNotes(); game.reset(); drawnTerrain = -1; previousPhase = game.phase;
@@ -580,6 +580,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     }
     // The 3D summary waits for a decision instead of closing under the reader.
     finale = new window.GorillaFinale(returnToWelcome, savedFinaleAge, spatial);
+    hovering = spatial && Boolean(renderer3d?.hoverFilm?.(game));
     sound.stop(); sound.play('finale', finale.age);
     $('finale').showModal(); $(spatial ? 'finale-rematch' : 'finale-skip').focus({ preventScroll: true });
   }
@@ -678,7 +679,8 @@ if (typeof window !== 'undefined' && window.document) (() => {
     if (mode === '3d') {
       syncDaylight(); syncWind();
       for (const id of FIELDS) $(id).classList.toggle('long', $(id).value.length > 3);
-      renderer3d?.draw(game, time, { angle: $('angle').valueAsNumber, power: $('power').valueAsNumber, direction: $('direction').valueAsNumber, type: bananaType }, reducedMotion, $('settings').open || document.hidden || Boolean(finale));
+      renderer3d?.draw(game, time, { angle: $('angle').valueAsNumber, power: $('power').valueAsNumber, direction: $('direction').valueAsNumber, type: bananaType }, reducedMotion, $('settings').open || document.hidden || Boolean(finale) && !hovering);
+      if (filming && !boosted && renderer3d?.reel?.aloft > 2) { boosted = true; sound.play('rocket'); }
     } else if (mode !== 'classic') {
     ctx.imageSmoothingEnabled = false;
     const sky = ctx.createLinearGradient(0, 0, 0, HEIGHT);
@@ -993,6 +995,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
   $('duel-paste').addEventListener('input', () => { if (report.readDuel($('duel-paste').value)) { const text = $('duel-paste').value; $('duel-paste').value = ''; openDuel(text); } });
   $('duel-paste').addEventListener('change', () => { if ($('duel-paste').value.trim()) openDuel($('duel-paste').value); });
   function readAddress() {
+    if (/^#3d(-ende|-fehler)?$/.test(location.hash)) { const place = location.hash; try { history.replaceState(null, '', location.pathname + location.search); } catch { /* Local files may refuse. */ } welcomeBack(place); return; }
     if (!location.hash.startsWith('#duell=')) return; const text = location.hash;
     // The address is cleared at once: a reload continues the match instead of starting the answer again.
     try { history.replaceState(null, '', location.pathname + location.search); } catch { /* Local files may refuse. */ }
@@ -1804,8 +1807,28 @@ if (typeof window !== 'undefined' && window.document) (() => {
     populateSettings();
     $('settings').showModal();
   });
-  $('settings-close').addEventListener('click', () => $('settings').close());
-  $('settings').addEventListener('cancel', event => { if (!started || renderBlocked) event.preventDefault(); });
+  /* The simple 3D mode has a page of its own. This dialog serves both: it hands over names and rules, and closing it leads
+     back to a match over there. */
+  const simplePage = '3d/index.html', simpleStart = 'gorillas-3d-start', simpleSession = 'gorillas-3d-v1';
+  function openSimple(options) {
+    try { sessionStorage.setItem(simpleStart, JSON.stringify({ options, sound: sound.enabled })); }
+    catch { simpleError = 'Der Browser speichert hier nichts, deshalb lässt sich dieser Modus nicht starten. Bitte wähle Bananapolis oder 2D.'; updateModeDescription(); return; }
+    saveSession(); location.href = simplePage;
+  }
+  function welcomeBack(place) {
+    let options = null; try { options = JSON.parse(sessionStorage.getItem(simpleSession))?.game?.options; } catch { /* Default names will do. */ }
+    simpleMatch = place === '#3d' && Boolean(options); if (place === '#3d-fehler') simpleError = 'Die 3D-Grafik lässt sich auf diesem Gerät nicht starten. Bitte wähle 2D.';
+    if (!$('settings').open) { populateSettings(); $('settings').showModal(); }
+    if (options) {
+      for (const i of [0, 1]) if (typeof options.names?.[i] === 'string') $(`setting-name-${i}`).value = options.names[i];
+      if (Number.isFinite(options.target)) $('setting-target').value = options.target; if (Number.isFinite(options.gravity)) $('setting-gravity').value = options.gravity;
+      $('setting-aim-assist').checked = options.aimAssist === true; $('setting-replay').checked = options.replay !== false;
+    }
+    $('mode-simple').checked = true; $('settings-close').hidden = !simpleMatch && (!started || renderBlocked); updateModeDescription();
+  }
+  function closeSettings() { if (simpleMatch) location.href = simplePage; else $('settings').close(); }
+  $('settings-close').addEventListener('click', closeSettings);
+  $('settings').addEventListener('cancel', event => { if (simpleMatch) { event.preventDefault(); closeSettings(); } else if (!started || renderBlocked) event.preventDefault(); });
   $('setting-cpu').addEventListener('change', () => {
     const name = $('setting-name-1'), cpu = Boolean($('setting-cpu').value);
     // Rename only while the field still holds a default name.
@@ -1815,6 +1838,8 @@ if (typeof window !== 'undefined' && window.document) (() => {
   $('settings-form').addEventListener('submit', event => {
     event.preventDefault();
     sound.stop();
+    if ($('mode-simple').checked) { openSimple({ names: [$('setting-name-0').value, $('setting-name-1').value], target: Number($('setting-target').value), gravity: Number($('setting-gravity').value), aimAssist: $('setting-aim-assist').checked, replay: $('setting-replay').checked }); return; }
+    simpleMatch = false;
     const nextMode = $('mode-classic').checked ? 'classic' : $('mode-3d').checked ? '3d' : '2d';
     if (nextMode === '3d' && !ensure3D()) return;
     renderBlocked = false; mode = nextMode; applyMode();
@@ -1917,7 +1942,12 @@ if (typeof window !== 'undefined' && window.document) (() => {
     if (started && game.phase === 'matchOver' && !finale && !$('settings').open && (mode !== '3d' || !renderer3d?.replay)) startFinale();
     if (finale) {
       const art = $('finale-art'), pen = art.getContext('2d');
-      if (still && mode === '3d') {
+      const live = hovering && !renderer3d.lost && renderer3d.canvas;
+      if (live) {
+        const zoom = Math.max(art.width / live.width, art.height / live.height), w = art.width / zoom, h = art.height / zoom;
+        pen.drawImage(live, (live.width - w) / 2, (live.height - h) * .42, w, h, 0, 0, art.width, art.height);
+      }
+      else if (still && mode === '3d') {
         // The middle of the picture; its caption repeats the heading and belongs to the saved file only.
         const { width } = still, height = Math.min(still.height, renderer3d?.canvas?.height || still.height), zoom = Math.max(art.width / width, art.height / height), w = art.width / zoom, h = art.height / zoom;
         pen.drawImage(still, (width - w) / 2, (height - h) * .45, w, h, 0, 0, art.width, art.height);

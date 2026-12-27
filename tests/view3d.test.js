@@ -444,3 +444,12 @@ test('The calm line of the drawing knows neither the wind on the ground nor the 
  const wind=[game.wind,game.windZ];game.wind=game.windZ=0;Object.defineProperty(game,'aloft',{value:null});const still=line(false);[game.wind,game.windZ]=wind;
  for(const k of ['x','y','z'])assert.ok(Math.abs(still[k]-calm[k])<1e-9,k);
 });
+test('After the film the winner lifts off on the banana: every step joins the next, nobody flies through a house, and the flight goes on behind the report',()=>{
+ const game=finished('F4'),before=JSON.stringify(game.snapshot()),city=bareCity(lab.load(),lab.PAGE[900]),ends=[];let t=0;const draw=()=>city.draw(game,t+=50,lab.AIM,false);draw();
+ assert.ok(city.playFilm(game,{duration:6,launch:9,onEnd:how=>ends.push(how)}));const film=city.reel;let last=null,seated=0;
+ for(let i=0;i<400&&city.reel;i++){draw();const q=film.ship;if(!q)continue;const g=film.shadow.gorillas[game.winner],now=[g.x,g.y,g.z,...q.centre];assert.ok(now.every(Number.isFinite)&&Object.values(q.pose).flat().every(Number.isFinite));
+  assert.ok(!film.shadow.terrainAt(...q.centre));if(last)assert.ok(now.every((v,k)=>Math.abs(v-last[k])<45),JSON.stringify([film.aloft,now,last]));last=now;if(q.seated){seated++;assert.ok(Math.hypot(g.x-q.centre[0],g.y-q.centre[1],g.z-q.centre[2])<11);}}
+ assert.deepEqual(ends,['done']);assert.ok(seated>100);assert.ok(last[1]>film.stage.home[1]+200&&last[2]>film.stage.home[2]+900,'high above the bay');assert.equal(JSON.stringify(game.snapshot()),before);
+ assert.equal(city.hoverFilm(make()),false,'only for the match that was shown');film.time=film.total-.001; // where the picture to keep leaves it
+ assert.equal(city.hoverFilm(game),true);for(let i=0;i<60;i++)draw();assert.ok(city.reel&&film.aloft>11,'no end of its own');assert.ok(city.stopFilm());assert.equal(city.reel,null);assert.deepEqual(ends,['done']);
+});

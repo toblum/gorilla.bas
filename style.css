@@ -722,7 +722,7 @@ dialog#finale.finale-3d{width:min(1040px,calc(100% - 28px))}
 .finale-3d #finale-art{object-fit:cover;min-height:0}
 @media(max-width:760px){
   .finale-3d[open]{grid-template-rows:auto auto minmax(90px,1fr) auto}
-  .finale-3d #finale-art{height:20svh}
+  .finale-3d #finale-art{height:26svh}
 }
 @media(max-height:480px) and (min-width:560px){
   .finale-3d[open]{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
@@ -740,3 +740,4 @@ dialog#finale.finale-3d{width:min(1040px,calc(100% - 28px))}
   .finale-3d #finale-rematch{flex:1 1 100%}.finale-3d #finale-same{flex:2 1 0}.finale-3d #finale-skip{flex:1 1 0}
 }
 @media(max-width:340px){.finale-3d .finale-extras{gap:0 4px}.finale-3d .finale-extras button{font-size:12.5px;padding:4px}}
+@media(max-width:760px){.wide-only{display:none}}

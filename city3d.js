@@ -2934,10 +2934,10 @@
     /* Searchlights: two or four beams from roofs around the city. They rest on what `searchlights` names, a point or a
        list of points; on the winner at the end of a match; otherwise they wander over the sky, faintly, once fires burn. */
     searchBeams(batch, game, view, reduced) {
-      const dark = this.light.artificial * (.25 + .75 * this.light.night); if (dark < .2) return; const fx = window.GorillaEffects3D, t = reduced ? 0 : this.windowTime || 0;
+      const dark = this.light.artificial * (.25 + .75 * this.light.night) * (1 - smoothstep(((this.reel?.aloft ?? 0) - 4.4) / 1.4)); if (dark < .02 || !this.reel?.ship && dark < .2) return; const fx = window.GorillaEffects3D, t = reduced ? 0 : this.windowTime || 0;
       let aim = this.searchlights; if (!aim && game.phase === 'matchOver' && Number.isInteger(game.winner)) { const g = game.gorillas[game.winner]; aim = [g.x, g.y + 12, g.z]; } const goals = aim ? Array.isArray(aim[0]) ? aim : [aim] : null; if (!goals && !(this.smokes || []).some(s => s.burning)) return;
       // They stand on roofs: for a goal on lower ones all around it, so that the beams rise, otherwise at two ends of the city.
-      const { left, right, back, front } = this.land.bounds, first = goals?.[0], key = `${game.plots[0]?.seed}|${game.revision}|${first?.map(Math.round)}`; if (this.postsKey !== key) {
+      const { left, right, back, front } = this.land.bounds, first = goals?.[0], key = `${game.plots[0]?.seed}|${game.revision}|${first?.map(Math.round)}`; if (this.postsKey !== key && !(this.reel?.ship?.flying && this.posts)) {
         this.postsKey = key; const roofs = game.buildings.filter(b => b.player === undefined && !b.landmark && occupied(b, 0, b.ny - 1, 0)).map(b => [b.x + 4, b.height + 4, b.z + 4]), [cx, cz] = first ? [first[0], first[2]] : [(left + right) / 2, (back + front) / 2];
         this.posts = [.6, 3.7, 2.2, 5.3].slice(0, goals ? 4 : 2).map((a, i) => { const r = first ? 170 + i * 22 : (right - left) * .36, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r, cost = p => Math.hypot(p[0] - x, p[2] - z) + (first ? Math.max(0, p[1] - first[1] + 45) * 3 : -p[1] * .3); return roofs.reduce((o, p) => !o || cost(p) < cost(o) ? p : o, null) || [x, 6, z]; });
         // Two more sweep the sky above the winner.
@@ -2945,7 +2945,7 @@
       }
       this.posts.forEach((from, i) => {
         const goal = i < 4 ? goals?.[i % goals.length] : null;
-        let to; if (goal) { const sway = 5 * Math.sin(t * .9 + i * 1.7), d = goal.map((v, k) => v + (k === 0 ? sway : k === 2 ? -sway * .6 : 12) - from[k]), l = Math.hypot(...d) || 1; to = from.map((v, k) => v + d[k] * (1 - 12 / l)); if (!i) { batch.flat(goal[0], goal[1] - 10.4, goal[2], 24, [1, .97, .86], .55 * dark, { add: 1, kind: fx.KIND.dot }); batch.puff(goal[0], goal[1] + 16, goal[2], 40, [.92, .95, 1], .13 * dark, { add: 1, kind: fx.KIND.glow }); } }
+        let to; if (goal) { const sway = 5 * Math.sin(t * .9 + i * 1.7), d = goal.map((v, k) => v + (k === 0 ? sway : k === 2 ? -sway * .6 : 12) - from[k]), l = Math.hypot(...d) || 1; to = from.map((v, k) => v + d[k] * (1 - 12 / l)); if (!i && !this.reel?.ship) { batch.flat(goal[0], goal[1] - 10.4, goal[2], 24, [1, .97, .86], .55 * dark, { add: 1, kind: fx.KIND.dot }); batch.puff(goal[0], goal[1] + 16, goal[2], 40, [.92, .95, 1], .13 * dark, { add: 1, kind: fx.KIND.glow }); } }
         else { const a = i * 2.4 + Math.sin(t * .11 + i * 2) * 1.5, tilt = .62 + .22 * Math.sin(t * .17 + i); to = [from[0] + Math.cos(a) * Math.cos(tilt) * 620, from[1] + Math.sin(tilt) * 620, from[2] + Math.sin(a) * Math.cos(tilt) * 620]; }
         batch.beam(from, to, 2, goal ? 15 : 40, view.eye, [.90, .95, 1], (goal ? .50 : goals ? .44 : .34) * dark); if (goal) batch.beam(from, to, .8, 6, view.eye, [1, 1, 1], .30 * dark); if (i < 4) batch.puff(...from, 9, [.95, .98, 1], .7 * dark, { add: 1, kind: fx.KIND.glow });
       });
@@ -3273,7 +3273,7 @@
       if (!reduced && this.life?.alarms.length) { let left = 14; for (const a of this.life.actors) if (a.alarmed && a.pace < .3 && left > 0 && hash(a.phase * 3.1) < .6) { const far = Math.hypot(a.pose[0] - view.eye[0], a.pose[1] - view.eye[1], a.pose[2] - view.eye[2]); if (far > 800) continue; left--; for (const d of [0, .33]) { const k = (this.life.time * 1.4 + a.phase + d) % 1; batch.puff(a.pose[0], a.pose[1] + 8, a.pose[2], 1.6 + k * 4.5, [1, .88, .5], .7 * (1 - k) * smoothstep(k * 6), { kind: fx.KIND.ring }); } } }
       if (this.land?.kind === 'island') { const v = this.land.volcano, y = this.land.height(v.x, v.z); fx.smokeColumn(batch, { x: v.x, y: y + 6, z: v.z }, t * .5, lit, { strength: reduced ? .4 : 1.5, wind, windZ, tone: .55, height: 150, count: 13 }); batch.puff(v.x, y + 14, v.z, 46, [1, .42, .16], .16 + .5 * this.light.artificial, { add: 1, kind: fx.KIND.glow }); }
       // Both players stand firmly on their roofs: a soft dark spot where feet meet the ground.
-      for (const g of game.gorillas) if (g.alive !== false) batch.flat(g.x, g.y + .5, g.z, 13, [.03, .035, .05], .42, { kind: fx.KIND.dot });
+      for (const g of game.gorillas) if (g.alive !== false && !g.aloft) batch.flat(g.x, g.y + .5, g.z, 13, [.03, .035, .05], .42, { kind: fx.KIND.dot });
       this.blueLights(batch, t, view, reduced); this.searchBeams(batch, game, view, reduced);
     }
     // Blue light sweeps over the closed street.
@@ -3407,7 +3407,7 @@
       const elapsed = paused ? 0 : Math.max(0, Math.min(50, time - (this.lastTime ?? time))); this.clock += elapsed; this.camera.lag = paused ? 0 : Math.max(0, time - (this.lastTime ?? time)) - elapsed; this.windowTime = (this.windowTime || 0) + (reduced ? 0 : elapsed / 1000 * (this.reel ? 1 : this.camera.cinema.rate)); this.lastTime = time;
       // The film shows a shadow of the match; the real game waits untouched behind it.
       if (this.reel && (this.reel.game !== game || reduced)) this.stopFilm(); const reel = this.reel, real = game;
-      if (reel) { if (!this.waiting) reel.step(elapsed / 1000); game = reel.shadow; this.showHour = reel.hour ?? null; this.searchlights = reel.shadow.crowned ? [reel.peak.x, reel.peak.y + 11.2, reel.peak.z] : null; }
+      if (reel) { if (!this.waiting) reel.step(elapsed / 1000); game = reel.shadow; this.showHour = reel.hour ?? null; this.searchlights = reel.ship?.flying ? [reel.peak.x, reel.peak.y + 300, reel.peak.z] : reel.shadow.crowned ? [reel.peak.x, reel.peak.y + 11.2, reel.peak.z] : null; }
       if (this.dawnRun && !this.stepDawn(game, reduced)) this.stopDawn();
       this.observeEvents(game, reduced); if (!reel) this.rememberProps(game); this.arrange(game, width, height);
       this.camera.hero = !reel && Number.isInteger(game.winner) && game.phase !== 'impact' && !game.gorillas[game.winner].fall ? this.perchPlace(game, game.gorillas[game.winner], game.winner) : null;
@@ -3427,7 +3427,7 @@
       gl.viewport(0, 0, this.canvas.width, this.canvas.height); gl.clearColor(...this.light.fog, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       this.applyLighting(game);
       const burst = (this.blasts || []).filter(b => b.type === 'gas').map(b => ({ ...b, age: (this.clock - b.start) / 1000 })).find(b => b.age >= 0 && b.age < 1.3);
-      this.setExplosionLight(burst || game.impact, reduced); const shots = game.phase === 'flying' ? (game.shots?.length ? game.shots : game.shot ? [game.shot] : []) : []; this.setBananaLight(shots[0] || null);
+      this.setExplosionLight(burst || game.impact, reduced); const shots = game.phase === 'flying' ? (game.shots?.length ? game.shots : game.shot ? [game.shot] : []) : []; this.setBananaLight(reel?.ship ? { x: reel.ship.centre[0], y: reel.ship.centre[1] - 14, z: reel.ship.centre[2], charged: reel.ship.power > .5 } : shots[0] || null);
       const view = this.makeView(eye, target, width / height); this.mvp = view.matrix; this.useCity(view);
       this.lens = eye; this.fadeHouses(game, eye, elapsed, reduced); this.drawBuildings(view, this.fades); this.drawMesh(this.buffers.props); this.drawTowers(view); this.drawGround(view); this.drawAmbient(game, reduced);
       // Contact shade and wet mirrors belong to the scene, before apes, sea, sky and effects.
@@ -3444,6 +3444,7 @@
       });
       if (game.phase === 'aiming' && !this.jump && game.options.aimAssist && [aim.angle, aim.power, aim.direction].every(Number.isFinite)) this.aimArrow(actors, game, aim, eye); this.signs = this.fallSigns(game); for (const s of this.signs) this.fallArrow(s.strong ? actors : m, s, eye);
       const pixel = 2 * Math.tan(Math.PI / 8) / height; for (const s of shots) this.banana(actors, s, Math.hypot(s.x - eye[0], s.y - eye[1], s.z - eye[2]) * pixel * .95);
+      const rocket = window.GorillaRocket3D, ship = reel?.ship; if (ship) { reel.stage.eye = eye; reel.stage.wide = Math.min(1, width / height / 1.45); rocket.ship(actors, ship, MAT); rocket.moon(m, reel.stage, eye, MAT); }
       // Sea and sky lie behind the apes, whose traced outline has no depth of its own.
       this.sky.drawSea(view); this.sky.drawDome(view); this.drawCalls += 2; this.useCity(view);
       this.upload(this.buffers.actors, actors); this.drawActors(this.buffers.actors, height, eye);
@@ -3452,7 +3453,7 @@
       this.upload(this.buffers.dynamic, m); this.drawMesh(this.buffers.dynamic);
       const batch = this.effects.begin(view.right, view.up); this.atmosphere(batch, game, reduced, view);
       const hits = game.impacts?.length ? game.impacts : game.impact ? [game.impact] : []; for (const hit of hits) this.explosion(batch, hit, reduced);
-      if (reel) this.filmLines(batch, reel, view); else this.trails(batch, shots); if (!reel) this.guides(batch, game, view, reduced); this.particles = this.effects.flush(view.matrix, this.sky.noise); this.drawCalls++;
+      if (ship) rocket.effects(batch, reel.stage, ship, reel.aloft, this.lit, window.GorillaEffects3D.KIND); else if (reel) this.filmLines(batch, reel, view); else this.trails(batch, shots); if (!reel) this.guides(batch, game, view, reduced); this.particles = this.effects.flush(view.matrix, this.sky.noise); this.drawCalls++;
       // Dissolved houses come last: their depth would wipe out rings, trails and explosions behind the glass.
       if (this.fades?.size) { this.useCity(view); this.drawFaded(view); }
       if (!reduced && this.light.weather.rain) { this.sky.drawRain(view, game.wind, game.windZ); this.drawCalls++; }
@@ -3466,11 +3467,16 @@
     setCinema(on) { this.camera.cinematic = Boolean(on); if (!on) this.camera.skip(); }
     skipCinema() { return this.camera.skip(); }
     get film() { const r = this.reel; return r ? { progress: r.progress, chapter: r.rounds[r.round]?.round ?? r.round + 1, hour: (r.hour ?? r.first) % 24 } : null; }
-    playFilm(game, { onEnd = null, duration = 15 } = {}) {
+    playFilm(game, { onEnd = null, duration = 15, launch = 0 } = {}) {
       const { Film } = window.GorillaView3D; if (this.lost || !Film.can(game) || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return false;
-      if (this.reel) this.endFilm('stopped'); this.stopDawn(); this.closeReplay(); this.camera.skip(); const reel = this.reel = new Film(game, { duration }); reel.onEnd = onEnd; reel.before = { showHour: this.showHour ?? null, searchlights: this.searchlights ?? null };
+      if (this.reel) this.endFilm('stopped'); this.stopDawn(); this.closeReplay(); this.camera.skip(); const reel = this.reel = new Film(game, { duration, launch }); reel.onEnd = onEnd; reel.before = { showHour: this.showHour ?? null, searchlights: this.searchlights ?? null };
       // Same streets, same houses: only the wounds have to be modelled anew.
       if (this.cachedGame === game && this.cityPlots === game.plots) this.cachedGame = reel.shadow; return true;
+    }
+    /* Behind the report the winner stays under the moon: the last scene of the film without an end. */
+    hoverFilm(game) {
+      const last = this.lastReel; if (this.lost || this.reel || last?.game !== game || !last.launch || !last.shadow.crowned || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return false;
+      last.loop = true; last.time = Math.max(last.time, last.total); last.onEnd = null; this.reel = last; return true;
     }
     stopFilm() { if (!this.reel) return false; this.endFilm('stopped'); return true; }
     endFilm(how) {
@@ -3491,13 +3497,15 @@
       const goal = Number(this.camera.cinema.active), c = this.ctx; this.bars = clamp((this.bars || 0) + Math.sign(goal - (this.bars || 0)) * elapsed / 220, 0, 1); if (!this.bars) return; const h = Math.round(this.height * .085 * smoothstep(this.bars)); c.fillStyle = '#0c1418'; c.fillRect(0, 0, this.width, h); c.fillRect(0, this.height - h, this.width, h);
     }
     drawTitles(reel, game) {
+      if (reel.loop) { this.ctx.clearRect(0, 0, this.width, this.height); this.figures = [null, null]; this.panels = []; return; }
       const c = this.ctx, w = this.width, h = this.height, t = reel.time, left = reel.duration - t, small = w < 500, bar = Math.round(h * .085), face = '"Courier New",monospace', shadowed = (text, x, y, size, color, align = 'center') => { c.font = `bold ${size}px ${face}`; c.textAlign = align; c.fillStyle = '#0c1418b0'; c.fillText(text, x + 2, y + 2); c.fillStyle = color; c.fillText(text, x, y); };
       c.clearRect(0, 0, w, h); this.figures = [null, null]; this.panels = []; c.fillStyle = '#0c1418'; c.fillRect(0, 0, w, bar); c.fillRect(0, h - bar, w, bar);
-      const names = game.options?.names || ['Spieler 1', 'Spieler 2'], hour = (reel.hour ?? reel.first) % 24, minutes = Math.floor(hour * 60 / 5) * 5, clock = `${String(Math.floor(minutes / 60) % 24).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`, n = reel.rounds[reel.round]?.round ?? 1, finale = left < 1.9;
-      const base = h - bar / 2 + 4, size = small ? 11 : 14; shadowed(finale ? 'Entscheidung' : `Runde ${n}`, 14, base, size, '#fff3d0', 'left'); shadowed(`${clock} Uhr`, w - 14, base, size, '#ffd58a', 'right');
+      const names = game.options?.names || ['Spieler 1', 'Spieler 2'], hour = (reel.hour ?? reel.first) % 24, minutes = Math.floor(hour * 60 / 5) * 5, clock = `${String(Math.floor(minutes / 60) % 24).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`, n = reel.rounds[reel.round]?.round ?? 1, finale = left < 1.9, u = reel.aloft;
+      const base = h - bar / 2 + 4, size = small ? 11 : 14; shadowed(u > 2 ? 'Abflug' : finale ? 'Entscheidung' : `Runde ${n}`, 14, base, size, '#fff3d0', 'left'); shadowed(`${clock} Uhr`, w - 14, base, size, '#ffd58a', 'right');
       c.fillStyle = '#ffd58a'; c.fillRect(0, h - 2, w * reel.progress, 2);
       if (t < 1.7) { c.globalAlpha = Math.min(1, t / .3, (1.7 - t) / .4); shadowed('EINE STADT · EIN TAG', w / 2, h * .46, small ? 20 : 34, '#fff3d0'); shadowed(`${names[0]} gegen ${names[1]}`, w / 2, h * .46 + (small ? 24 : 34), small ? 12 : 17, '#ffd58a'); c.globalAlpha = 1; }
-      if (finale) { c.globalAlpha = Math.min(1, (1.9 - left) / .4); const s = game.scores || [0, 0], who = reel.winner; shadowed(`${names[who]} gewinnt`, w / 2, bar + (small ? 34 : 52), small ? 20 : 34, playerColors[who]); shadowed(`${s[who]} : ${s[1 - who]}`, w / 2, bar + (small ? 58 : 86), small ? 15 : 22, '#fff3d0'); c.globalAlpha = 1; }
+      if (u > 3.3 && u < 8.6) { c.globalAlpha = clamp(Math.min((u - 3.3) / .5, (8.6 - u) / .7), 0, 1); shadowed(`${names[reel.winner]} hebt ab!`, w / 2, h - bar - (small ? 32 : 44), small ? 20 : 34, '#ffda70'); shadowed('Nächster Halt: Bananenmond', w / 2, h - bar - (small ? 13 : 17), small ? 12 : 17, '#fff3d0'); c.globalAlpha = 1; }
+      if (finale && !(u > 1.4)) { c.globalAlpha = Math.min(1, (1.9 - left) / .4, u === null ? 1 : (1.4 - u) / .6); const s = game.scores || [0, 0], who = reel.winner; shadowed(`${names[who]} gewinnt`, w / 2, bar + (small ? 34 : 52), small ? 20 : 34, playerColors[who]); shadowed(`${s[who]} : ${s[1 - who]}`, w / 2, bar + (small ? 58 : 86), small ? 15 : 22, '#fff3d0'); c.globalAlpha = 1; }
     }
     /* The present picture with a caption, for saving. Drawn anew, for a finished WebGL picture cannot be read back. */
     newCanvas() { return document.createElement('canvas'); }
@@ -3507,8 +3515,8 @@
       // After the film the picture is its last one: the winner on the highest roof, at night. The renderer goes back to the match by itself.
       // Without a film (reduced motion, quick mode) its last scene is set up for the picture alone: never the winner from afar or behind a wall.
       if (!running && game?.phase === 'matchOver' && Number.isInteger(game.winner) && this.lastAim) {
-        if (last?.game !== game && Film.can(game)) { last = new Film(game); last.before = { showHour: this.showHour ?? null, searchlights: this.searchlights ?? null }; }
-        if (last?.game === game) { for (let n = 0; !last.done && n < 500; n++) last.step(.05); last.onEnd = null; last.time = last.duration - .001; this.reel = last; this.draw(game, this.lastTime, this.lastAim, false, true); }
+        if (last?.game !== game && Film.can(game)) { last = new Film(game, { launch: window.GorillaRocket3D.LENGTH }); last.before = { showHour: this.showHour ?? null, searchlights: this.searchlights ?? null }; }
+        if (last?.game === game) { for (let n = 0; !last.done && n < 800; n++) last.step(.05); last.onEnd = null; last.loop = false; last.time = last.total - .001; this.reel = last; this.draw(game, this.lastTime, this.lastAim, false, true); }
       }
       if (game && this.lastAim) this.draw(game, this.lastTime, this.lastAim, false, true); c.drawImage(this.canvas, 0, 0); if (!running && this.reel) this.endFilm('done'); if (running && this.reel) c.drawImage(this.hud, 0, 0, W, H);
       if (foot) { c.fillStyle = '#263e46'; c.fillRect(0, H, W, foot); c.fillStyle = '#ffdf91'; c.font = `bold ${Math.round(20 * k)}px "Courier New",monospace`; let y = H + 30 * k; if (title) { c.fillText(String(title).slice(0, 80), 18 * k, y); y += 22 * k; } c.fillStyle = '#fff3d0'; c.font = `${Math.round(13 * k)}px "Courier New",monospace`; for (const l of lines) { c.fillText(String(l).slice(0, 120), 18 * k, y); y += 18 * k; } }

@@ -11,7 +11,8 @@ test('Self-hosting manifest includes every local script and linked asset', () =>
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const assets = [...html.matchAll(/<(?:script|link)\b[^>]*?(?:src|href)="([^"]+)"/g)]
     .map(match => match[1].split('?')[0]).filter(asset => !/^(?:https?:)?\/\//.test(asset));
-  assert.deepEqual([...files].sort(), ['index.html', ...assets].sort());
+  const simple = fs.readFileSync(path.join(root, '3d/index.html'), 'utf8'), linked = [...simple.matchAll(/<(?:script|link)\b[^>]*?(?:src|href)="([^"]+)"/g)].map(match => path.posix.normalize(`3d/${match[1].split('?')[0]}`));
+  assert.deepEqual([...files].sort(), [...new Set(['index.html', ...assets, '3d/index.html', ...linked])].sort());
   assert.equal(new Set(files).size, files.length);
   for (const file of files) assert.ok(fs.existsSync(path.join(root, file)), `${file} exists`);
 });
@@ -22,5 +23,5 @@ test('The build publishes exactly the documented files', () => {
   const build = fs.readFileSync(path.join(root, 'scripts/build.mjs'), 'utf8');
   const published = [...build.match(/const files = \[([^\]]+)\]/)[1].matchAll(/'([^']+)'/g)].map(match => match[1]);
   assert.deepEqual([...published].sort(), [...documented].sort());
-  assert.equal(published.length, 22);
+  assert.equal(published.length, 34);
 });

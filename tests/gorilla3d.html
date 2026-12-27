@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gorilla model and movement</title>
 <link rel="stylesheet" href="../style.css"><style>body{padding:20px}main{max-width:1100px;margin:auto}nav{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0}button{padding:10px}.scene{position:relative}#game3d{height:620px}#report{overflow-wrap:anywhere;white-space:pre-wrap;font:13px monospace}</style>
 <main><h1>Gorilla model and movement</h1><nav><button id="player">Switch player</button><button id="view">Front / back</button><button id="cheer">Celebrate / idle</button><button id="throw">Throw</button><button id="night">Night / day</button><label><input type="checkbox" id="reduced">Reduced motion</label><label><input type="checkbox" id="paused">Pause</label></nav><pre id="report"></pre><div class="scene"><canvas id="game3d"></canvas><canvas id="hud3d"></canvas></div></main>
-<script src="../engine.js"></script><script src="../engine3d.js"></script><script src="../view3d.js"></script><script src="../gorilla3d.js"></script><script src="../sky3d.js"></script><script src="../effects3d.js"></script><script src="../city3d.js"></script><script>
+<script src="../engine.js"></script><script src="../engine3d.js"></script><script src="../rocket3d.js"></script><script src="../view3d.js"></script><script src="../gorilla3d.js"></script><script src="../sky3d.js"></script><script src="../effects3d.js"></script><script src="../city3d.js"></script><script>
 const $=id=>document.getElementById(id),game=new Gorillas3D.Game3D({},()=>.5),renderer=new GorillaCity3D($('game3d'),$('hud3d'));
 let player=0,back=false,cheer=false,shotAge=-1,previous=0,samples=[];
 game.setDayHour(15);game.options.aimAssist=false;
