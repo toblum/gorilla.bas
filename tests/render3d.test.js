@@ -341,3 +341,8 @@ test('A reload keeps the dark blocks of this round and the fall under way',()=>{
  tower(game,1);assert.ok(game.topples.length);game.aim={falls:0};const fresh=lab.renderer(window).city;fresh.draw(game,16,lab.AIM,false);assert.equal(fresh.cleared,0,'still falling');
  game.aim=null;const later=lab.renderer(window).city;later.draw(game,16,lab.AIM,false);assert.equal(later.cleared,game.topples.length,'fell in an earlier round');
 });
+test('A house is built anew when a wind sign comes to its roof or leaves it',()=>{
+ const {city}=lab.renderer(),game=lab.game('downtown',8);let t=0;city.draw(game,t+=60,lab.AIM,false);
+ const signs=city.windSites.filter(s=>s.y>1);assert.ok(signs.length);
+ for(const s of signs){const i=game.buildings.findIndex(b=>s.x>=b.x&&s.x<=b.x+b.width&&s.z>=b.z&&s.z<=b.z+b.depth),b=game.buildings[i],all=city.windSites,key=city.buildingKey(game,b,i);city.windSites=all.filter(o=>o!==s);assert.notEqual(city.buildingKey(game,b,i),key);city.windSites=all;}
+});

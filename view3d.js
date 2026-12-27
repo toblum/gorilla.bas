@@ -806,7 +806,8 @@
     }
     step(seconds){
       const s=this.shadow,dt=clamp(seconds,0,.1);this.time=Math.min(this.duration,this.time+dt);const t=this.time;
-      for(const q of this.scenes){if(!q.landed&&t>=q.start)this.stand(q.round,q.index);if(!q.landed&&t>=q.end){q.landed=true;this.strike(q);}}
+      // Whoever answers with the last banana is hit already, yet still on their feet for this throw.
+      for(const q of this.scenes){if(!q.landed&&t>=q.start){this.stand(q.round,q.index);s.gorillas[q.player].alive=true;}if(!q.landed&&t>=q.end){q.landed=true;this.strike(q);}}
       for(const h of s.impacts)h.age+=dt;for(const q of s.topples){q.age+=dt;q.landed=q.age>=q.duration;}
       const last=this.duration-FILM.finale;if(t>=last&&!s.crowned){s.crowned=true;const p=this.crown();s.gorillas=s.gorillas.map((g,i)=>i===this.winner?{...g,...p,alive:true}:{...g,alive:false});s.winner=this.winner;s.impacts=[];s.impact=null;}
       if(s.crowned)s.gorillas[this.winner].heading=Math.PI/2-this.view(t).yaw;

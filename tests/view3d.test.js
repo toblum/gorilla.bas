@@ -431,3 +431,16 @@ test('In the film an ape throws from the roof it has jumped to',()=>{
  const film=new lab.view.Film(game),at=()=>{const {x,y,z}=film.shadow.gorillas[player];return {x,y,z};};film.stand(0,1);assert.deepEqual(at(),{...chapter.homes[player]});film.stand(0,2);assert.deepEqual(at(),to);
  film.time=film.scenes[1].start;film.step(.001);assert.deepEqual(at(),{...chapter.homes[player]});film.time=film.scenes[2].start;film.step(.001);assert.deepEqual(at(),to);
 });
+test('In the film nobody throws the last banana unseen',()=>{
+ const game=new Game3D({seed:'TEST1'},()=>.5),player=game.turn,foe=1-player,path=[[0,100,0],[50,200,0],[90,90,0]],q={type:'normal',path,impact:null,topples:[],cut:[]};
+ game.chronicle.at(-1).throws.push({...q,player,hit:true},{...q,player:foe,hit:false});
+ const film=new lab.view.Film(game),[hit,answer]=film.scenes,at=t=>{film.time=t;film.step(.001);return film.shadow.gorillas[foe].alive;};
+ assert.equal(at(hit.start),true);assert.equal(at(hit.end),false);assert.equal(at(answer.start),true);
+});
+test('The calm line of the drawing knows neither the wind on the ground nor the one up high',()=>{
+ const game=new Game3D({seed:'TEST1'},()=>.5),aim={angle:88,power:115,direction:0},draw=lab.load().GorillaCity3D.prototype.firstStretch;
+ game.options.aimAssist=true;Object.defineProperty(game,'aloft',{value:{x:30,z:40},configurable:true});
+ const line=calm=>draw.call({},game,aim,'normal',calm).at(-1),calm=line(true),windy=line(false);assert.ok(Math.hypot(windy.x-calm.x,windy.z-calm.z)>1);
+ const wind=[game.wind,game.windZ];game.wind=game.windZ=0;Object.defineProperty(game,'aloft',{value:null});const still=line(false);[game.wind,game.windZ]=wind;
+ for(const k of ['x','y','z'])assert.ok(Math.abs(still[k]-calm[k])<1e-9,k);
+});

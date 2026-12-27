@@ -2542,7 +2542,7 @@
     buildingKey(game, b, index) {
       const near = game.craters.reduce((n, c) => n + (c.x > b.x - c.radius - 18 && c.x < b.x + b.width + c.radius + 18 && c.z > b.z - c.radius - 18 && c.z < b.z + b.depth + c.radius + 18 ? 1 : 0), 0);
       const props = (game.props || []).reduce((n, p) => n + (p.building === index && p.alive ? p.id + ',' : ''), '');
-      return `${b.removed.size}|${b.player ?? (expects(game, b) ? 'x' : '')}|${near}|${b.strength < .85 ? Math.round(b.strength * 12) : 1}|${props}|${this.windSites.filter(s => s.building === b).map(s => `${s.x},${s.y},${s.z}`).join()}`;
+      return `${b.removed.size}|${b.player ?? (expects(game, b) ? 'x' : '')}|${near}|${b.strength < .85 ? Math.round(b.strength * 12) : 1}|${props}|${this.windSites.filter(s => s.y > 1 && s.x >= b.x - 3 && s.x <= b.x + b.width + 3 && s.z >= b.z - 3 && s.z <= b.z + b.depth + 3).map(s => `${s.x},${s.y},${s.z}`).join()}`;
     }
     // One house, sorted by program and ready for its place in the shared buffer.
     modelBuilding(game, b) {
@@ -3647,7 +3647,7 @@
     // The first stretch of a throw as the hand gives it, without the landing: power, inertia and wind of each kind show.
     firstStretch(game, aim, type, calm = false) {
       const angle = Number.isFinite(aim.angle) ? aim.angle : 45, power = Number.isFinite(aim.power) ? aim.power : 60, direction = Number.isFinite(aim.direction) ? aim.direction : 0; if (typeof game.launch !== 'function') return null;
-      const shot = game.launch(game.turn, angle, power, direction, type), out = [], end = game.options.aimAssist ? Math.max(1.1 + power / 160, shot.vy / game.options.gravity * .92) : 1.1 + power / 160; for (let i = 0; i <= 12; i++) out.push(pointAt(shot, end * i / 12, calm ? 0 : game.wind, game.options.gravity, calm ? 0 : game.windZ)); return out;
+      const shot = Object.assign(game.launch(game.turn, angle, power, direction, type), calm && { aloft: null }), out = [], end = game.options.aimAssist ? Math.max(1.1 + power / 160, shot.vy / game.options.gravity * .92) : 1.1 + power / 160; for (let i = 0; i <= 12; i++) out.push(pointAt(shot, end * i / 12, calm ? 0 : game.wind, game.options.gravity, calm ? 0 : game.windZ)); return out;
     }
     /* What is special about a sort, only with the aiming aid: how steeply a bouncer springs off, how wide a split banana
        spreads. Shown at the end of the ray, never at the place of landing: finding that stays with the player. */

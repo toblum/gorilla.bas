@@ -1544,10 +1544,10 @@
         if (p.type === 'gastank') queue.push({ x: p.x, y: p.y + p.h / 2, z: p.z, radius: p.blast || 28, delay, gas: true });
         if (p.type === 'watertank' && this.buildings[p.building]) {
           // The released water breaks through the two or three storeys below the tank.
-          const b = this.buildings[p.building], top = Math.round(p.y / CELL) - 1;
+          const b = this.buildings[p.building], top = Math.round(p.y / CELL) - 1, before = b.removed.size;
           for (let cy = Math.max(0, top - 1 - p.id % 2); cy <= Math.min(top, b.ny - 1); cy++) for (let cz = 0; cz < b.nz; cz++) for (let cx = 0; cx < b.nx; cx++)
             if (Math.hypot(b.x + (cx + .5) * CELL - p.x, b.z + (cz + .5) * CELL - p.z) <= p.r + 7) b.removed.add(cellIndex(b, cx, cy, cz));
-          touch(p.building);
+          this.score(b, b.removed.size - before); touch(p.building);
         }
       };
       for (const p of triggered) trigger(p, 0);

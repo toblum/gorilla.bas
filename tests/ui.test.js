@@ -99,6 +99,8 @@ test('Tasks and the city of the day: stars, progress and records survive bad sto
   assert.deepEqual(report.cleanProgress({ a: 3, b: 9, c: 0, gone: 2 }, ids), { a: 3, b: 3 }); assert.deepEqual(report.cleanProgress(null, ids), {}); assert.deepEqual(report.cleanProgress('x', ids), {});
   assert.equal(report.progressText({ a: 3, b: 1 }, 12), '2 von 12 · 4 ★');
   assert.equal(report.dailyBest({ code: '2026-12-26', best: 3 }, '2026-12-26'), 3); assert.equal(report.dailyBest({ code: '2026-12-25', best: 1 }, '2026-12-26'), null); assert.equal(report.dailyBest({}, 'x'), null);
+  const today = { code: '2026-12-26', best: 3 }; assert.deepEqual(report.dailyRecord(today, '2026-12-26', 2), { code: '2026-12-26', best: 2 }); assert.equal(report.dailyRecord(today, '2026-12-26', 3), null);
+  assert.equal(report.dailyRecord(today, '2026-12-25', 1), null, 'An old tab leaves the record of today alone'); assert.deepEqual(report.dailyRecord(today, '2026-12-27', 5), { code: '2026-12-27', best: 5 }); assert.deepEqual(report.dailyRecord({}, 'x', 5), { code: 'x', best: 5 });
   assert.equal(report.throwCount(1), '1 Wurf'); assert.equal(report.throwCount(4), '4 Würfe');
   const missions = require('../missions3d.js'); assert.equal(missions.list.length, 12); assert.equal(new Set(missions.list.map(m => m.id)).size, 12);
   for (const m of missions.list) assert.ok(m.title && m.goal.length <= 80 && m.hint.length <= 90 && m.limit > 0, m.id);
@@ -342,6 +344,7 @@ test('The deciding throw is described by its reason', () => {
 test('Field notes stay sparse: ordinary events are silent, a chain is announced as one', () => {
   for (const type of ['throw', 'explosion', 'ground', 'water', 'split', 'land']) assert.equal(report.eventNote({ type }), null);
   assert.match(report.eventNote({ type: 'gastank' }, 3).text, /KETTENREAKTION ×3/);
+  for (const count of [1, 2]) assert.equal(report.eventNote({ type: 'crate', banana: 'heavy', count }).text, `KISTE! SCHWERE BANANE +${count}`);
   assert.equal(report.eventNote({ type: 'collapse', count: 4 }), null, 'a few loose bricks');
   assert.equal(report.eventNote({ type: 'collapse', count: 90 }).text, 'EINSTURZ!');
   assert.equal(report.eventNote({ type: 'fall', from: 96, to: 80 }).text, '2 ETAGEN TIEFER!');

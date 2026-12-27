@@ -289,6 +289,8 @@
   const progressText = (progress, total) => `${Object.keys(progress).length} von ${total} · ${Object.values(progress).reduce((sum, count) => sum + count, 0)} ★`;
   // Yesterday's record says nothing about today's city.
   const dailyBest = (saved, code) => saved?.code === code && Number.isInteger(saved.best) && saved.best > 0 ? saved.best : null;
+  // A tab left open since yesterday must not wipe out the record of today.
+  const dailyRecord = (saved, code, throws) => { const best = dailyBest(saved, code); return best && best <= throws || dailyBest(saved, saved?.code) && saved.code > code ? null : { code, best: throws }; };
   const throwCount = count => `${count} ${count === 1 ? 'Wurf' : 'Würfe'}`;
   const STOCK = { heavy: 'Schwer', split: 'Split', bouncer: 'Flummi', jump: 'Sprung' };
   /* Sudden death after a double hit: one throw each, the closer one wins. */
@@ -343,7 +345,7 @@
       case 'creak': return { text: 'DER TURM WACKELT!', priority: 2 };
       case 'push': return { text: 'VOM DACH GEFEGT!', priority: 7 };
       case 'bounce': return { text: 'ABPRALLER!', priority: 3 };
-      case 'crate': return { text: `KISTE! ${{ heavy: 'SCHWERE BANANE', split: 'SPLITBANANE', bouncer: 'FLUMMIBANANE' }[event.banana] || 'SPEZIALBANANE'} +1`, priority: 7 };
+      case 'crate': return { text: `KISTE! ${{ heavy: 'SCHWERE BANANE', split: 'SPLITBANANE', bouncer: 'FLUMMIBANANE' }[event.banana] || 'SPEZIALBANANE'} +${event.count || 1}`, priority: 7 };
       case 'airship': return { text: 'LUFTSCHIFF GETROFFEN! SPEZIALBANANEN', priority: 8 };
       // A handful of loose bricks is no news.
       case 'collapse': return isBigCollapse(event) ? { text: 'EINSTURZ!', priority: 5 } : null;
@@ -359,7 +361,7 @@
   }
   // Seconds the computer thinks, dials and holds. Its pause overlaps a running replay.
   const cpuPace = (level, fast, still) => { const pace = fast ? [.2, .4, .1] : level === 'easy' ? [.5, .9, .3] : [.25, .6, .2]; return still ? [pace[0], 0, pace[2]] : pace; };
-  const api = { cpuPace, DISTRICTS, WEATHER, BANANAS, BANANA_INFO, AWARDS, isBigCollapse, half, number, shotLabel, capital, missText, missNote, closeCall, missDistance, shortMiss, sightDot, worthReplay, impactText, blockText, correctionText, windAdvice, shiftText, highText, advisedThrow, wayAhead, placeText, shortTask, tipText, fallText, hindered, sinceThrow, unsettled, jumpText, orderJumps, overlapArea, placeNote, windParts, windText, windRotation, emptyStats, validStats, throwFacts, recordThrow, roundAwards, grantAwards, statRows, finisherText, decidingThrow, cleanCode, dailyCode, starText, cleanProgress, progressText, dailyBest, throwCount, STOCK, shootoutThrow, shootoutText, crateText, clock, homeText, roofTitle, readDuel, duelUrl, cleanName, fairDuel, duelActor, eventNote };
+  const api = { cpuPace, DISTRICTS, WEATHER, BANANAS, BANANA_INFO, AWARDS, isBigCollapse, half, number, shotLabel, capital, missText, missNote, closeCall, missDistance, shortMiss, sightDot, worthReplay, impactText, blockText, correctionText, windAdvice, shiftText, highText, advisedThrow, wayAhead, placeText, shortTask, tipText, fallText, hindered, sinceThrow, unsettled, jumpText, orderJumps, overlapArea, placeNote, windParts, windText, windRotation, emptyStats, validStats, throwFacts, recordThrow, roundAwards, grantAwards, statRows, finisherText, decidingThrow, cleanCode, dailyCode, starText, cleanProgress, progressText, dailyBest, dailyRecord, throwCount, STOCK, shootoutThrow, shootoutText, crateText, clock, homeText, roofTitle, readDuel, duelUrl, cleanName, fairDuel, duelActor, eventNote };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GorillaReport = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 if (typeof window !== 'undefined' && window.document) (() => {
@@ -889,7 +891,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     const run = window.Missions3D.track(game, mission); syncMissionBar();
     if (!missionEnd && run && run.status !== 'open' && !['flying', 'jumping', 'impact'].includes(game.phase)) {
       missionEnd = run; missionAge = 0;
-      if (run.status === 'done' && mission.id === 'daily') { const best = report.dailyBest(readStore(dailyKey), mission.code); missionEnd.record = !best || run.throws < best; if (missionEnd.record) writeStore(dailyKey, { code: mission.code, best: run.throws }); }
+      if (run.status === 'done' && mission.id === 'daily') { const best = report.dailyBest(readStore(dailyKey), mission.code); missionEnd.record = !best || run.throws < best; const record = report.dailyRecord(readStore(dailyKey), mission.code, run.throws); if (record) writeStore(dailyKey, record); }
       else if (run.status === 'done') { const saved = progress(), before = saved[mission.id] ?? 0; missionEnd.record = run.stars > before; if (missionEnd.record) writeStore(missionsKey, { ...saved, [mission.id]: run.stars }); }
       for (const id of ['angle', 'power', 'direction', 'throw']) $(id).disabled = true; for (const button of document.querySelectorAll('.step')) button.disabled = true;
     }
@@ -1344,7 +1346,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     if (confirm && event.target instanceof Element && event.target.closest('button, a')) return;
     if (!step && !confirm && event.key !== 'Escape') return;
     event.preventDefault(); event.stopPropagation();
-    if (step) selectJump(step); else if (event.repeat) return; else if (confirm) confirmJump(); else closeJump();
+    if (step) selectJump(step); else if (event.repeat) return; else if (confirm) confirmJump(); else if (jumpChoice.home === undefined) closeJump();
   }, true);
 
   /* "Weiter": once the physics has finished, one key ends replay, pause for thought and dance. */

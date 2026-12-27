@@ -169,6 +169,7 @@ test('3D: tanks, crane, crate and airship react to hits', () => {
   const roof = p => { const g = arena(); g.buildings.push(slab(-32, -32, 8, 12, 8)); g.props = [{ ...p, y: p.y || 96, building: 2 }]; return g; };
   const count = g => g.buildings[2].removed.size, bare = roof(prop('crate', { alive: false })); bare.blast(0, 104, 0, 12);
   const water = roof(prop('watertank')); water.blast(0, 104, 0, 12, water.props[0]); assert.ok(count(water) > count(bare)); assert.equal(water.props[0].alive, false); assert.equal(events(water, 'watertank').length, 1);
+  const flood = roof(prop('watertank')); flood.shake([], new Map(), [flood.props[0]]); const lost0 = count(flood); assert.ok(lost0 > 0); assert.equal(flood.stats[flood.turn].floors, Math.round(lost0 / 64 * 10) / 10, 'What the water breaks counts as well');
   const gas = roof(prop('gastank')); gas.props.push(prop('gastank', { id: 2, x: 24, y: 96, building: 2 })); gas.blast(-14, 104, 0, 10); assert.equal(events(gas, 'gastank').length, 2, 'Chain reaction'); assert.equal(events(gas, 'explosion').filter(e => e.gas).length, 2); assert.ok(count(gas) > count(bare));
   const crate = roof(prop('crate', { prize: 'heavy', contents: 'heavy', count: 1 })); crate.turn = 1; crate.blast(0, 104, 0, 12); assert.deepEqual(crate.ammo[1], { heavy: 2, split: 1, bouncer: 1 }); assert.equal(events(crate, 'crate')[0].banana, 'heavy');
   const lost = roof(prop('gastank')); lost.blast(0, 78, 0, 14); assert.equal(lost.props[0].alive, false, 'A tank does not hover without its roof');
