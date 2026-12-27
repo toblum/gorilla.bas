@@ -154,15 +154,18 @@ test('Slow motion is kept for hits, falling houses and very close calls', () => 
 });
 test('A failed last banana still counts as a near miss', () => {
   // PARK77, ten throws: the last one of player 2 passes 101 m away and ends the round.
-  const { Game3D } = require('../engine3d.js'), game = new Game3D({ seed: 'PARK77' }), stats = report.emptyStats();
+  const { Game3D } = require('../engine3d.js'), game = new Game3D({ seed: 'PARK77' }), stats = report.emptyStats(), best = [null, null]; let answered = 0;
+  game.founding = true; // calm heights keep these ten throws as they were
   for (const [angle, power, direction] of [[62, 80, 0], [62, 80, 0], [68, 84, 0], [68, 84, 0], [68, 68, -10], [68, 104, 24], [68, 70, -13], [68, 113, 7], [68, 68, -14], [68, 105, 20]]) {
     if (game.phase !== 'aiming') break;
-    const player = game.turn; game.fire(angle, power, direction);
+    const player = game.turn, last = Boolean(game.lastChance); game.fire(angle, power, direction);
     for (let n = 0; n < 4000 && ['flying', 'impact'].includes(game.phase); n++) game.update(.05);
     report.recordThrow(stats, player, { round: 1, miss: report.missDistance(game.history[player]) });
-    const free = !report.blockText(game.history[player]) && game.history[player].impact?.type !== 'gorilla' && !game.history[player].finished && !game.history[player].blocked;
-    if (free) assert.ok(stats.players[player].best <= game.history[player].miss, 'every free throw counts, also the one that ends a round');
+    const miss = report.missDistance(game.history[player]); if (Number.isFinite(miss)) best[player] = Math.min(best[player] ?? Infinity, miss);
+    assert.equal(stats.players[player].best, best[player], 'every free throw counts, also the one that ends a round');
+    if (last) { answered++; assert.equal(miss, game.history[player].miss); assert.ok(miss > 90 && miss < 110, `${miss}`); assert.notEqual(game.phase, 'aiming'); }
   }
+  assert.equal(answered, 1, 'the last banana was thrown and missed');
   assert.doesNotMatch(read('game.js'), /miss: decided/);
 });
 test('A landing is named by its ground and an object by its kind', () => {

@@ -28,7 +28,7 @@ test('Prediction, flight, bounce and split agree about the high wind', () => {
     const s = g.solve(g.turn, 74, { type }), o = g.gorillas[1 - g.turn], shot = g.launch(g.turn, 74, s.power, s.direction, type), p = pointAt(shot, s.time, g.wind, g.options.gravity, g.windZ);
     assert.ok(Math.hypot(p.x - o.x, p.z - o.z) < .5, type);
     const [a, d] = [Math.round(s.power), Math.round(s.direction)], expected = g.simulate(74, a, d, type), player = g.turn; assert.ok(g.fire(74, a, d, type)); assert.deepEqual(g.aim.wind.aloft, shot.aloft);
-    if (type !== 'split') { while (!g.impact && g.phase === 'flying') g.update(1 / 20); assert.ok(Math.hypot(g.impact.x - expected.x, g.impact.z - expected.z) < 1, `${type} ${player}`); }
+    if (type === 'split') end(g); else { while (!g.impact && g.phase === 'flying') g.update(1 / 20); assert.ok(Math.hypot(g.impact.x - expected.x, g.impact.z - expected.z) < 1, `${type} ${player}`); }
   }
 });
 test('A flight through the high wind survives a reload; without the field an older one still loads', () => {
@@ -46,4 +46,15 @@ test('The forecast of a split banana flies through the present high wind', () =>
   const now = g.launch(player, angle, power, direction, 'split').aloft, seen = [], { sketch } = g; assert.ok(g.reachesAloft(player, angle, power, 'split'));
   g.sketch = function () { const copy = sketch.call(this), { fire } = copy; copy.fire = function (...a) { const done = fire.apply(this, a); seen.push(this.shot.aloft); return done; }; return copy; };
   g.fallForecast(player, angle, power, direction, 'split'); assert.deepEqual(seen, [now]);
+});
+test('The prediction of a split banana knows its three pieces', () => {
+  let hits = 0, sides = 0;
+  for (let n = 0; n < 14; n++) for (const across of [0, 18, -18]) {
+    const g = make('TEIL' + n); g.ammo[g.turn].split = 1; const player = g.turn, s = g.solve(player, 55, { type: 'split', across }); if (!s) continue;
+    const [power, direction] = [Math.round(s.power), Math.round(s.direction)], before = JSON.stringify(g.snapshot()), guess = g.simulate(55, power, direction, 'split', player); assert.equal(JSON.stringify(g.snapshot()), before);
+    g.fire(55, power, direction, 'split'); while (g.phase === 'flying') g.update(1 / 20);
+    // What an earlier piece has broken can only open the way; a predicted hit has to come true.
+    const struck = g.impacts.find(i => i.type === 'gorilla'); if (guess.type === 'gorilla') { hits++; if (across) sides++; assert.equal(struck?.player, guess.player, `TEIL${n} ${across}`); }
+  }
+  assert.ok(hits > 5 && sides > 0, `${hits} ${sides}`);
 });

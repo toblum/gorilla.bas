@@ -334,3 +334,10 @@ test('Searchlights rest on the place they are given and burn only by night',()=>
  city.searchlights=goal;city.searchBeams(batch,game,view,true);assert.equal(beams.length,6);for(const [a,b] of beams.slice(0,4)){const d=b.map((v,i)=>v-a[i]),l=Math.hypot(...d),k=goal.reduce((n,v,i)=>n+(v-a[i])*d[i],0)/l/l,miss=Math.hypot(...goal.map((v,i)=>a[i]+d[i]*k-v));assert.ok(miss<14,`${miss.toFixed(1)} beside it`);}
  beams.length=0;city.showHour=13;city.draw(game,48,lab.AIM,false);city.searchBeams(batch,game,view,true);assert.equal(beams.length,0);
 });
+
+test('A reload keeps the dark blocks of this round and the fall under way',()=>{
+ const game=lab.game('downtown',8);game.craters=Array.from({length:6},(_,i)=>({x:i*40,y:20,z:0,radius:14}));game.chronicle.at(-1).craters=4;
+ const first=lab.renderer(window).city;first.draw(game,16,lab.AIM,false);assert.equal(first.oldCraters,4);
+ tower(game,1);assert.ok(game.topples.length);game.aim={falls:0};const fresh=lab.renderer(window).city;fresh.draw(game,16,lab.AIM,false);assert.equal(fresh.cleared,0,'still falling');
+ game.aim=null;const later=lab.renderer(window).city;later.draw(game,16,lab.AIM,false);assert.equal(later.cleared,game.topples.length,'fell in an earlier round');
+});

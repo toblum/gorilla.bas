@@ -526,7 +526,7 @@
       return this.frame&&seenShare(game,own,game.gorillas[game.turn],this.frame,.8)<.8?pose:own;
     }
     remember(pose=this.pose){
-      if(this.player===null||!this.anchor||(this.scout&&pose===this.pose))return;
+      if(this.player===null||!this.anchor||((this.scout||this.held)&&pose===this.pose))return;
       // Stored relative to the regular view behind the thrower, so it still fits after the next round's new starting places.
       const base=this.anchor,c=Math.cos(base.yaw),s=Math.sin(base.yaw),[x,y,z]=pose.target.map((n,i)=>n-base.target[i]);
       this.views[this.player]={yaw:angleDelta(base.yaw,pose.yaw),pitch:pose.pitch-base.pitch,zoom:pose.distance/base.distance,offset:[x*c-z*s,y,x*s+z*c]};
@@ -535,7 +535,8 @@
       this.transition=instant?null:{from:copy(this.pose),to:copy(pose),start:this.time,duration};
       if(instant)this.pose=copy(pose);
     }
-    home(){return this.chase?.home||this.scout?.home||this.transition?.to||this.pose;}
+    // held: the player's own view while the camera shows the winner of the round.
+    home(){return this.chase?.home||this.scout?.home||this.held||this.transition?.to||this.pose;}
     // Shows every roof within reach and the ape itself, from above and clear of the panels.
     survey(game,places){
       this.wanted=places?.length?places:null;
@@ -644,11 +645,11 @@
       const fresh=this.game!==game,framed=this.framed,reframed=!fresh&&Boolean(this.frame)&&framed!==this.frame.key;this.framed=this.frame?.key??null;
       if(reframed&&this.player===game.turn&&this.round===game.round){
         // The window or its panels have changed: the same view, fitted anew.
-        this.remember(this.home());const pose=this.destination(game);if(this.chase)this.chase.home=pose;else if(this.scout){this.scout.home=pose;this.moveTo(surveyPose(game,this.frame,pose.yaw,this.scout.places),reduced);}else this.moveTo(pose,framed===null||reduced,game.phase==='aiming'?HANDOVER:1400);
+        this.remember(this.home());this.held=null;const pose=this.destination(game);if(this.chase)this.chase.home=pose;else if(this.scout){this.scout.home=pose;this.moveTo(surveyPose(game,this.frame,pose.yaw,this.scout.places),reduced);}else this.moveTo(pose,framed===null||reduced,game.phase==='aiming'?HANDOVER:1400);
       } else if(fresh||this.round!==game.round||(game.phase==='aiming'&&this.player!==game.turn)){
         if(!fresh)this.remember(this.home());
         else if(this.game)this.views=[null,null];
-        this.chase=null;
+        this.chase=null;this.held=null;
         this.game=game;this.round=game.round;this.player=game.turn;
         // Input is free from now on: the camera is there within a moment, whatever it has been watching.
         this.moveTo(this.destination(game),fresh||reduced,game.phase==='aiming'?HANDOVER:1400);
@@ -659,7 +660,7 @@
       // The same ape may be on again, dazed or on another roof: its picture is checked anew.
       if(game.phase==='aiming'&&this.phase!==undefined&&this.phase!=='aiming'&&this.frame&&!this.scout&&!this.transition&&seenShare(game,this.home(),game.gorillas[game.turn],this.frame,.8)<.8){const pose=this.destination(game);if(this.chase)this.chase.home=pose;else this.moveTo(pose,reduced,HANDOVER);}
       // Without a chase the winner is looked up once the round is decided.
-      if(!this.chase&&this.mode==='follow'&&this.frame&&this.phase!==game.phase&&game.phase!=='aiming'&&game.phase!=='impact'&&game.winner!==null){const {pose}=CameraRig.prototype.plan.call({frame:this.frame,chase:{heading:this.pose.yaw}},game,{key:'hero',...game.gorillas[game.winner],...this.hero,lift:14,distance:210,pitch:.3});this.moveTo(pose,reduced);}
+      if(!this.chase&&this.mode==='follow'&&this.frame&&this.phase!==game.phase&&game.phase!=='aiming'&&game.phase!=='impact'&&game.winner!==null){const {pose}=CameraRig.prototype.plan.call({frame:this.frame,chase:{heading:this.pose.yaw}},game,{key:'hero',...game.gorillas[game.winner],...this.hero,lift:14,distance:210,pitch:.3});this.held??=copy(this.home());this.moveTo(pose,reduced);}
       this.phase=game.phase;
       if(this.chase&&game.phase==='flying'&&this.chase.shot!==game.shot){const home=this.chase.home;this.chase=null;this.pose=copy(this.pose);this.transition={from:copy(this.pose),to:home,start:time};}
       if(this.chase&&game.phase!=='flying'&&game.phase!=='jumping')this.chase.landed??=time;
@@ -709,8 +710,8 @@
     }
     // An explicit camera command wins over the chase until the next throw.
     leaveChase(){if(!this.chase)return;this.skipped=this.chase.leap||this.game?.shot||null;this.pose=copy(this.chase.home);this.chase=null;}
-    overview(){this.leaveChase();const pose=overviewPose(this.game,this.frame);this.moveTo(pose);this.remember(pose);}
-    behind(game){this.leaveChase();const pose=this.defaultPose(game);this.moveTo(pose);this.remember(pose);}
+    overview(){this.leaveChase();this.held=null;const pose=overviewPose(this.game,this.frame);this.moveTo(pose);this.remember(pose);}
+    behind(game){this.leaveChase();this.held=null;const pose=this.defaultPose(game);this.moveTo(pose);this.remember(pose);}
     snapshot(){this.remember(this.home());return copy(this.views);}
     restore(views){
       if(!Array.isArray(views)||views.length!==2||views.some(v=>v&&(!['yaw','pitch','zoom'].every(k=>Number.isFinite(v[k]))||Math.abs(v.pitch)>1.4||v.zoom<.2||v.zoom>5||!Array.isArray(v.offset)||v.offset.length!==3||!v.offset.every(n=>Number.isFinite(n)&&Math.abs(n)<3300))))return false;
@@ -745,7 +746,7 @@
       // The clock only ever runs forward, over midnight as well.
       for(const r of rounds){let h=Number.isFinite(r.hour)?r.hour:last??12;while(last!==null&&h<last-.01)h+=24;hours.push(last=h);}
       this.game=game;this.duration=clamp(duration,6,40);this.rounds=rounds;this.time=0;this.scenes=[];this.winner=game.winner??(game.scores?.[0]>=game.scores?.[1]?0:1);
-      rounds.forEach((r,round)=>r.throws.forEach(q=>{if(q?.path?.length>1)this.scenes.push({...q,round,line:smoothPath(q.path,q.impact)});}));
+      rounds.forEach((r,round)=>r.throws.forEach((q,index)=>{if(q?.path?.length>1)this.scenes.push({...q,round,index,line:smoothPath(q.path,q.impact)});}));
       const span=this.duration-FILM.intro-FILM.finale,weight=q=>1+(q.hit?.6:0)+Math.min(1.4,(q.topples?.length||0)*1.1),sum=this.scenes.reduce((n,q)=>n+weight(q),0)||1;let at=FILM.intro;
       for(const q of this.scenes){const slot=span*weight(q)/sum;q.start=at;q.fly=clamp(slot*1.15,.32,1.5);q.end=q.start+q.fly;at+=slot;}
       this.hours=hours;this.first=hours[0]??12;this.night=Math.max((hours.at(-1)??12)+.4,(Math.floor((hours[0]??12)/24)*24)+22.6);
@@ -760,9 +761,10 @@
     static can(game){return Boolean(game?.buildings?.length&&(game.chronicle||[]).some(r=>r?.throws?.some(q=>q?.path?.length>1)));}
     get progress(){return clamp(this.time/this.duration,0,1);}
     get done(){return this.time>=this.duration;}
-    // Both apes on the roofs of a round.
-    stand(round){
-      if(this.standing===round)return;this.standing=round;const homes=this.rounds[round]?.homes||this.game.gorillas;
+    // Both apes on the roofs of a round, after the jumps that came before its throw number `index`.
+    stand(round,index=0){
+      const jumps=(this.rounds[round]?.jumps||[]).filter(j=>j?.to&&(j.after??0)<=index),key=`${round}/${jumps.length}`;
+      if(this.standing===key)return;this.standing=key;const homes=[...(this.rounds[round]?.homes||this.game.gorillas)];for(const j of jumps)homes[j.player]=j.to;
       this.shadow.gorillas=this.game.gorillas.map((g,i)=>{const h=homes[i]||g,o=homes[1-i]||this.game.gorillas[1-i];return {...g,x:h.x,y:h.y,z:h.z,alive:true,fall:null,leap:null,dazed:false,heading:Math.atan2(o.z-h.z,o.x-h.x)};});
     }
     // Takes the first n lost cells out of a house; what a tower loses in its fall comes back as a list of cells.
@@ -804,7 +806,7 @@
     }
     step(seconds){
       const s=this.shadow,dt=clamp(seconds,0,.1);this.time=Math.min(this.duration,this.time+dt);const t=this.time;
-      for(const q of this.scenes){if(!q.landed&&t>=q.start)this.stand(q.round);if(!q.landed&&t>=q.end){q.landed=true;this.strike(q);}}
+      for(const q of this.scenes){if(!q.landed&&t>=q.start)this.stand(q.round,q.index);if(!q.landed&&t>=q.end){q.landed=true;this.strike(q);}}
       for(const h of s.impacts)h.age+=dt;for(const q of s.topples){q.age+=dt;q.landed=q.age>=q.duration;}
       const last=this.duration-FILM.finale;if(t>=last&&!s.crowned){s.crowned=true;const p=this.crown();s.gorillas=s.gorillas.map((g,i)=>i===this.winner?{...g,...p,alive:true}:{...g,alive:false});s.winner=this.winner;s.impacts=[];s.impact=null;}
       if(s.crowned)s.gorillas[this.winner].heading=Math.PI/2-this.view(t).yaw;

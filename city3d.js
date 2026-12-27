@@ -2736,7 +2736,9 @@
     observeTopples(game, reduced) {
       if (this.towerGame !== game || this.towerRound !== game.round || this.towers.length > (game.topples || []).length) {
         // Falls of earlier rounds stay in the list; the chronicle tells how many belong to this one.
-        const now = game.chronicle?.at?.(-1), own = now?.round === game.round ? (now.throws || []).reduce((n, t) => n + (t.topples?.length || 0), 0) : 0; this.cleared = game.chronicle ? Math.max(0, (game.topples || []).length - own) : 0; if (this.towerRound !== game.round) this.oldCraters = this.towerRound && this.cityPlots === game.plots ? game.craters.length : 0; this.towerGame = game; this.towerRound = game.round; this.towers = []; this.debrisKey = null; }
+        const now = game.chronicle?.at?.(-1), own = now?.round === game.round ? (now.throws || []).reduce((n, t) => n + (t.topples?.length || 0), 0) : 0; 
+        // The throw still under way is not in the chronicle yet, so what it has just brought down does not count as cleared.
+        const before = game.aim && Number.isInteger(game.aim.falls) ? game.aim.falls : (game.topples || []).length; this.cleared = game.chronicle ? Math.max(0, before - own) : 0; if (this.towerRound !== game.round) this.oldCraters = now?.round === game.round && Number.isInteger(now.craters) ? now.craters : this.towerRound && this.cityPlots === game.plots ? game.craters.length : 0; this.towerGame = game; this.towerRound = game.round; this.towers = []; this.debrisKey = null; }
       (game.topples || []).forEach((live, i) => {
         // The engine's record with a corrected edge; its age and cells stay live.
         const q = this.towers[i]?.live === live ? this.towers[i].q : Object.assign(Object.create(live), { pivot: breakLine(game, live) }), t = this.towers[i] ??= i < this.cleared ? { mesh: null, settled: true, cleared: true } : { mesh: this.towerMesh(game, q), settled: false }; t.q = q; t.live = live; const after = q.age - q.duration; t.shown = Boolean(t.mesh) && !t.settled;

@@ -110,7 +110,7 @@ test('A banana on the slab above a roof says so, has no miss distance, and the n
     }
   }
   assert.ok(seen.target >= 2 && seen.own >= 1 && needs >= 2, JSON.stringify([seen, needs]));
-  const g = new Game3D({ seed: 'x' }, () => .5); g.history[0] = { angle: 60, power: 60, direction: 0, along: 0, across: 0, miss: NaN, portal: 'target', path: [{ x: 0, y: 0, z: 0 }], impact: { x: 0, y: 200, z: 0 } }; const copy = new Game3D({}, () => .5); assert.ok(copy.restore(JSON.parse(JSON.stringify(g.snapshot())))); assert.ok(Number.isNaN(copy.history[0].miss));
+  const g = new Game3D({ seed: 'x' }, () => .5); g.history[0] = { angle: 60, power: 60, direction: 0, along: 0, across: 0, miss: NaN, type: 'normal', wind: { x: 0, z: 0 }, portal: 'target', path: [{ x: 0, y: 0, z: 0 }], impact: { x: 0, y: 200, z: 0 } }; const copy = new Game3D({}, () => .5); assert.ok(copy.restore(JSON.parse(JSON.stringify(g.snapshot())))); assert.ok(Number.isNaN(copy.history[0].miss));
 });
 test('Crates lie beside the line of fire within reach of both, and a jump onto the roof collects them', () => {
   let crates = 0, hopped = 0, reached = 0;

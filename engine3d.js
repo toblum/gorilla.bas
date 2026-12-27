@@ -457,7 +457,7 @@
     log(move) { if (this.moves) this.moves.push(move); }
     places() { return this.gorillas.map(({ x, y, z }) => ({ x: round1(x), y: round1(y), z: round1(z) })); }
     openChapter() {
-      this.chronicle?.push({ round: this.round, city: this.city, hour: this.dayHour, weather: this.weather, homes: this.places(), throws: [], jumps: [], winner: null, draw: false, reason: null });
+      this.chronicle?.push({ round: this.round, city: this.city, hour: this.dayHour, weather: this.weather, homes: this.places(), craters: this.craters.length, throws: [], jumps: [], winner: null, draw: false, reason: null });
       if (this.chronicle?.length > 60) this.chronicle.shift();
     }
     // One throw for the film: a thin path, what fell, and how many cells each house had lost afterwards.
@@ -1207,7 +1207,17 @@
         if (root > 0 && s.vy > 0 && !this.obstructed(player, { angle, power, direction, time: (s.vy - Math.sqrt(root)) / g })) s.ticks = Math.max(0, Math.floor((s.vy + Math.sqrt(root)) / g / STEP) - 1);
         if (s.ticks) Object.assign(s, pointAt(s, s.ticks * STEP, this.wind, g, this.windZ));
       }
-      for (;;) { const hit = this.advance(s, pose); if (hit) return hit; }
+      for (;;) {
+        const hit = this.advance(s, pose); if (hit) return hit;
+        if (type === 'split' && s.vy <= this.options.gravity * s.time) break;
+      }
+      // From the top on three small pieces fly: whoever is hit first counts, otherwise where the middle one ends.
+      let middle = null, flying = this.pieces(s);
+      while (flying.length) {
+        const left = []; for (const piece of flying) { const hit = this.advance(piece, pose); if (hit?.type === 'gorilla') return hit; if (!hit) left.push(piece); else if (!piece.fragment) middle = hit; }
+        flying = left;
+      }
+      return middle;
     }
     // Cheap preliminary test for the generator: does a building obviously stand in the way?
     obstructed(player, { angle, power, direction, time }) {
@@ -2006,7 +2016,7 @@
     const shot = s => point(s) && finite(s, ['startX', 'startY', 'startZ', 'vx', 'vy', 'vz', 'time', 'ticks', 'before', 'windScale', 'arms', 'stride', 'closest']) && s.stride >= 1 && (!s.aloft || finite(s.aloft, ['x', 'z'])) && BANANAS.includes(s.type) && (!s.sun || point(s.sun) && Number.isFinite(s.sun.radius)) && (!s.cross || finite(s.cross, ['x', 'z'])) && list(s.trail, 40, point) && list(s.path, 80, point);
     const impact = i => point(i) && finite(i, ['radius', 'age']) && IMPACT_TYPES.includes(i.type) && (i.type !== 'gorilla' || [0, 1].includes(i.player));
     if (state.shot && !shot(state.shot) || !list(state.shots, 3, shot) || !list(state.landed, 3, shot) || state.impact && !impact(state.impact) || !list(state.impacts, 3, impact)) return false;
-    if (!pair(state.history, h => !h || finite(h, ['angle', 'power', 'direction', 'along', 'across']) && (Number.isFinite(h.miss) || h.portal) && list(h.path, 80, point) && (!h.impact || point(h.impact)) && (!h.wind?.aloft || finite(h.wind.aloft, ['x', 'z'])))) return false;
+    if (!pair(state.history, h => !h || finite(h, ['angle', 'power', 'direction', 'along', 'across']) && (Number.isFinite(h.miss) || h.portal) && list(h.path, 80, point) && (!h.impact || point(h.impact)) && BANANAS.includes(h.type) && finite(h.wind, ['x', 'z']) && (!h.wind.aloft || finite(h.wind.aloft, ['x', 'z'])))) return false;
     if (!list(state.events, 40, e => point(e) && Number.isInteger(e.id) && typeof e.type === 'string') || !list(state.collapses, 500, c => point(c) && Number.isFinite(c.age) && c.building in state.buildings && list(c.cells, 32768, point))) return false;
     if (typeof state.seed !== 'string' || !LAYOUTS.includes(state.layout) || !Object.hasOwn(SCENARIOS, state.theme) || ![0, 1].every(p => state.scenario?.[p] && ['id', 'name', 'hint'].every(k => typeof state.scenario[p][k] === 'string') && ['own', 'target'].every(k => typeof state.scenario[p][k] === 'boolean')) || !['id', 'name', 'text'].every(k => typeof state.district.rule?.[k] === 'string')) return false;
     const road = s => finite(s, ['x1', 'z1', 'x2', 'z2', 'width']), breeze = w => finite(w, ['x', 'z']);

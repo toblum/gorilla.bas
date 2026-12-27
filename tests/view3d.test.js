@@ -416,3 +416,18 @@ test('The winner of the film stands clear of every wall: C7 has a stepped roof',
  for(const seed of ['C7','F4','T3','TEST4']){const game=new Game3D({seed});game.fire(60,60,0);for(let i=0;i<4000&&game.phase!=='aiming';i++)game.update(.05);game.winner=0;game.phase='matchOver';
   const p=new lab.view.Film(game).crown();for(const [u,v] of [[0,0],[14,0],[-14,0],[0,14],[0,-14]])for(const y of [5,16,28])assert.ok(!game.terrainAt(p.x+u,p.y+y,p.z+v),`${seed} ${[u,y,v]}`);assert.ok(game.terrainAt(p.x,p.y-4,p.z),seed);}
 });
+
+test('The picture of the winner is not taken for the view of a player',()=>{
+ const {CameraRig}=lab.view,game=lab.game('downtown',8);for(const reduced of [false,true]){
+  const rig=new CameraRig();rig.frame={key:'a',width:900,height:500,aspect:1.8,free:[0,0,900,500]};let t=0;const go=n=>{for(let i=0;i<n;i++)rig.update(game,t+=50,reduced);};game.phase='aiming';game.winner=null;go(60);
+  const own=JSON.stringify(rig.snapshot()),home=JSON.stringify(rig.home());game.phase='celebrating';game.winner=1-game.turn;rig.mode='follow';go(1);assert.ok(rig.held,'the winner is shown');go(40);
+  assert.equal(JSON.stringify(rig.home()),home);assert.equal(JSON.stringify(rig.snapshot()),own);rig.orbit(.4,0);assert.equal(JSON.stringify(rig.snapshot()),own);
+  game.round++;game.phase='aiming';game.winner=null;go(2);assert.equal(rig.held,null);game.round--;
+ }
+});
+test('In the film an ape throws from the roof it has jumped to',()=>{
+ const game=new Game3D({seed:'TEST1'},()=>.5),player=game.turn,path=[{x:0,y:100,z:0},{x:50,y:200,z:0},{x:90,y:90,z:0}].map(p=>[p.x,p.y,p.z]),q={player,type:'normal',path,impact:null,hit:false,topples:[],cut:[]};
+ const chapter=game.chronicle.at(-1),to={x:11,y:88,z:-22};chapter.throws.push({...q},{...q},{...q});chapter.jumps.push({player,from:chapter.homes[player],to,after:2});
+ const film=new lab.view.Film(game),at=()=>{const {x,y,z}=film.shadow.gorillas[player];return {x,y,z};};film.stand(0,1);assert.deepEqual(at(),{...chapter.homes[player]});film.stand(0,2);assert.deepEqual(at(),to);
+ film.time=film.scenes[1].start;film.step(.001);assert.deepEqual(at(),{...chapter.homes[player]});film.time=film.scenes[2].start;film.step(.001);assert.deepEqual(at(),to);
+});

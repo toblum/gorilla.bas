@@ -416,6 +416,8 @@ if (typeof window !== 'undefined' && window.document) (() => {
       sound.enabled = saved.sound !== false;
       savedCamera = saved.camera; savedLink = saved.link;
       if (report.validStats(saved.stats)) stats = saved.stats;
+      // The hit that waits for the last banana's answer keeps its awards.
+      const blow = saved.firstBlow; if (mode === '3d' && game.lastChance && [0, 1].includes(blow?.player) && blow.facts && typeof blow.facts === 'object') firstBlow = { player: blow.player, facts: blow.facts, throws: Number.isInteger(blow.throws) ? blow.throws : undefined };
       if (saved.prefs) { prefs.trace = saved.prefs.trace !== false; prefs.follow = saved.prefs.follow === true; prefs.profile = saved.prefs.profile !== false; prefs.panel = saved.prefs.panel === true; prefs.fast = saved.prefs.fast === true; prefs.fine = saved.prefs.fine === true; prefs.newCities = saved.prefs.newCities === true; if (Object.hasOwn(CARDS, saved.prefs.cards)) prefs.cards = saved.prefs.cards; prefs.replay = saved.prefs.replay ?? game.options.replay !== false; }
       if (['random', 'daily', 'code'].includes(saved.city3d?.kind)) city3d = { kind: saved.city3d.kind, code: report.cleanCode(saved.city3d.code) };
       if (Object.hasOwn(report.BANANAS, saved.banana)) bananaType = saved.banana;
@@ -425,7 +427,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     }
   } catch { /* Storage may be unavailable or an older save invalid. */ }
   function saveSession() {
-    try { sessionStorage.setItem(sessionKey, JSON.stringify({ mode, classicOptions: mode === 'classic' ? game.options : undefined, game: game.snapshot(), inputs: [$('angle').value, $('power').value, $('direction').value], camera: mode === '3d' ? renderer3d?.camera.snapshot() : null, sound: sound.enabled, stats, prefs, city3d, link: link && { me: link.me, watching: link.watching && { move: link.watching.move, rest: link.watching.rest } }, banana: bananaType, cpuPlan: cpuPlan?.to ? { to: cpuPlan.to } : null, screen: started ? 'game' : 'welcome', finaleAge: finale?.age || 0 })); } catch { /* Playing also works without storage. */ }
+    try { sessionStorage.setItem(sessionKey, JSON.stringify({ mode, classicOptions: mode === 'classic' ? game.options : undefined, game: game.snapshot(), inputs: [$('angle').value, $('power').value, $('direction').value], camera: mode === '3d' ? renderer3d?.camera.snapshot() : null, sound: sound.enabled, stats, prefs, city3d, link: link && { me: link.me, watching: link.watching && { move: link.watching.move, rest: link.watching.rest } }, banana: bananaType, firstBlow, cpuPlan: cpuPlan?.to ? { to: cpuPlan.to } : null, screen: started ? 'game' : 'welcome', finaleAge: finale?.age || 0 })); } catch { /* Playing also works without storage. */ }
   }
   function populateSettings() {
     for (let i = 0; i < 2; i++) $(`setting-name-${i}`).value = game.options.names[i];
@@ -930,7 +932,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
   /* A duel by link. Nothing is sent from here: the player copies an address, and the match is in it. */
   const seatsKey = 'gorillas-duels-v1', duelKey = options => `${options.seed ?? ''}|${options.names.join('|')}`;
   function rememberSeat(match, me) { const seats = readStore(seatsKey), key = duelKey({ seed: match.seed, names: match.options.names }); delete seats[key]; writeStore(seatsKey, Object.fromEntries([...Object.entries(seats), [key, me]].slice(-20))); }
-  function duelLink() { let data = null; try { data = window.Gorillas3D.Game3D.pack?.(game) ?? null; } catch { /* Old saves know no list of moves. */ } return data ? report.duelUrl(location.href, data) : null; }
+  function duelLink() { let data = null; try { data = window.Gorillas3D.Game3D.pack?.(game) ?? null; } catch { /* Old saves know no list of moves. */ } if (!data) return null; const url = report.duelUrl(location.href, data); return report.readDuel(url) === data ? url : null; } // Never one that the other side would refuse.
   let offered = null;
   function openDuel(text = null) {
     offered = null; const data = text === null ? null : report.readDuel(text); let opened = null;
@@ -1833,7 +1835,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     } else { mission = missionEnd = null; game = new Game(); game.reset(options); }
     syncMissionBar();
     stats = report.emptyStats(); cpuPlan = null; bananaType = 'normal'; showBriefing(false); clearNotes(); skipEvents(); missEntry = null;
-    for (const id of ['result-stars', 'result-again', 'result-list']) $(id).hidden = true;
+    for (const id of ['result-stars', 'result-again', 'result-list', 'result-stock', 'result-duel']) $(id).hidden = true;
     // Reset the camera before saving, including a reload before the first animation frame.
     if (spatial) renderer3d.camera.update(game, renderer3d.clock, reducedMotion);
     savedInputs = savedCamera = null;
