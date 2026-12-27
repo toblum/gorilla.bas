@@ -293,7 +293,8 @@
       this.district = null; this.layout = null; this.theme = null; this.plan = null; this.mission = null; this.refilled = [null, null]; this.landscape = null;
       this.roundValue = 1; this.scored = 0; this.draw = false; this.winner = null;
       this.moves = []; this.chronicle = []; this.chapter = null; this.homing = []; this.moved = false; this.city = 0;
-      super.reset(options);
+      // The clock of an earlier match must not reach into this one: the same code always starts at the same hour.
+      this.dayHour = undefined; super.reset(options);
       Object.assign(this.options, { replay: replay !== false, trace: trace !== false, profile: profile !== false, seed: seed || null, newCities: newCities === true, cpu: Object.hasOwn(CPU, cpu ?? '') ? cpu : null });
       if (typeof follow === 'boolean') this.options.follow = follow;
     }
@@ -1003,12 +1004,13 @@
        are marked as cleared. */
     survey() {
       this.surveyed = this.revision; this.scenario = { 0: this.describe(0), 1: this.describe(1) };
-      if (!this.lastChance && !this.shootout) for (const player of [0, 1]) this.scenario[player].tip = this.advise(player);
       this.history.forEach((h, player) => {
         if (!h?.obstacle || h.stale || h.obstacle.cleared) return;
         const hit = this.simulate(h.angle, h.power, h.direction, h.type, player); h.obstacle.cleared = hit.building !== h.obstacle.building;
       });
     }
+    // Means are recommended for the wind and the cranes of the coming throw.
+    suggest() { for (const player of [0, 1]) this.scenario[player].tip = this.lastChance || this.shootout ? null : this.advise(player); }
     // After a throw that something stopped: is the nearest free elevation lower or higher?
     advice(player) {
       const h = this.history[player]; if (!h || h.stale || !h.portal && !h.obstacle || h.obstacle?.cleared) return;
@@ -1853,10 +1855,13 @@
         const g = this.gorillas[chance.player]; this.turn = chance.player; chance.ready = true; chance.impact = last && { ...last };
         this.emit('lastchance', g.x, g.y, g.z, { player: chance.player, reason: chance.finisher.reason });
       }
-      if (this.surveyed !== this.revision && this.winner === null && !this.draw) this.survey();
-      if (this.winner === null && !this.draw) this.advice(thrower);
-      // Everything stands still for a shootout.
-      if (this.shootout) return;
+      const open = this.winner === null && !this.draw, changed = open && this.surveyed !== this.revision; if (changed) this.survey();
+      const shifted = !this.shootout && this.shift(); if (!open) return;
+      if (changed || shifted) this.suggest(); this.advice(thrower);
+    }
+    // Wind, cranes and airship move on after a throw; for a shootout everything stands still. Tells whether anything changed.
+    shift() {
+      const { wind, windZ } = this;
       if (this.gusts && this.winner === null && !this.draw) { const n = this.turns[0] + this.turns[1]; ({ x: this.wind, z: this.windZ } = this.gust(n)); this.nextWind = this.gust(n + 1); }
       // Cranes and the airship move by a fixed step after every throw, so both players can plan for it.
       const { left, right, back, front } = cityBounds(this);
@@ -1868,6 +1873,7 @@
           p.x += p.dx; p.z += p.dz;
         }
       }
+      return this.wind !== wind || this.windZ !== windZ || this.props.some(p => p.alive && ['crane', 'airship'].includes(p.type));
     }
     update(seconds) {
       if (!Number.isFinite(seconds) || seconds <= 0) return;

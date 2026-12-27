@@ -715,7 +715,7 @@
     behind(game){this.leaveChase();this.held=null;const pose=this.defaultPose(game);this.moveTo(pose);this.remember(pose);}
     snapshot(){this.remember(this.home());return copy(this.views);}
     restore(views){
-      if(!Array.isArray(views)||views.length!==2||views.some(v=>v&&(!['yaw','pitch','zoom'].every(k=>Number.isFinite(v[k]))||Math.abs(v.pitch)>1.4||v.zoom<.2||v.zoom>5||!Array.isArray(v.offset)||v.offset.length!==3||!v.offset.every(n=>Number.isFinite(n)&&Math.abs(n)<3300))))return false;
+      if(!Array.isArray(views)||views.length!==2||views.some(v=>v&&(!['yaw','pitch','zoom'].every(k=>Number.isFinite(v[k]))||Math.abs(v.pitch)>1.4||v.zoom<.05||v.zoom>50||!Array.isArray(v.offset)||v.offset.length!==3||!v.offset.every(n=>Number.isFinite(n)&&Math.abs(n)<3300))))return false;
       this.views=copy(views);return true;
     }
   }

@@ -39,12 +39,15 @@
     }
   } catch { /* Storage may be unavailable or an older save invalid. */ }
   try {
-    const wanted = JSON.parse(sessionStorage.getItem(startKey)); sessionStorage.removeItem(startKey);
+    // Without storage the order travels in the address, which is cleared at once.
+    let wanted = null; const sent = location.hash.startsWith('#start=') && location.hash.slice(7);
+    if (sent) { try { history.replaceState(null, '', location.pathname + location.search); } catch { /* Local files may refuse. */ } wanted = JSON.parse(decodeURIComponent(sent)); }
+    else { wanted = JSON.parse(sessionStorage.getItem(startKey)); sessionStorage.removeItem(startKey); }
     if (wanted) {
       game = new window.Gorillas3D.Game3D(); game.reset(wanted.options); mode = '3d'; started = true;
       savedInputs = savedCamera = null; savedFinaleAge = 0; sound.enabled = wanted.sound !== false;
     }
-  } catch { /* Without storage the main page does not lead here. */ }
+  } catch { /* Nothing was handed over. */ }
   function saveSession() {
     if (leaving) return;
     try { sessionStorage.setItem(sessionKey, JSON.stringify({ mode, classicOptions: mode === 'classic' ? game.options : undefined, game: game.snapshot(), inputs: [$('angle').value, $('power').value, $('direction').value], camera: mode === '3d' ? renderer3d?.camera.snapshot() : null, sound: sound.enabled, screen: started ? 'game' : 'welcome', finaleAge: finale?.age || 0 })); } catch { /* Playing also works without storage. */ }
@@ -447,6 +450,8 @@
   if (savedInputs && game.phase === 'aiming') { $('angle').value = savedInputs[0]; $('power').value = savedInputs[1]; $('direction').value = savedInputs[2] ?? 0; }
   previousPhase = game.phase;
   $('sound-toggle').setAttribute('aria-pressed', String(sound.enabled)); $('sound-label').textContent = sound.enabled ? 'Ton an' : 'Ton aus';
+  // The dialog of the main page reads names and rules from the save, also those that were only just handed over.
+  if (started && renderBlocked) saveSession();
   if (!started || renderBlocked) { leave(renderBlocked ? '-fehler' : '-ende'); return; }
   window.addEventListener('pageshow', event => { if (event.persisted) leaving = false; });
   requestAnimationFrame(frame);

@@ -593,3 +593,10 @@ test('3D: even two clumsy computers finish a round within 20 throws, a shootout 
   }
   counts.sort((a, b) => a - b); assert.ok(counts[30] <= 9 && counts[30] >= 5, `median ${counts[30]}`); assert.ok(counts.at(-1) <= 20, `max ${counts.at(-1)}`);
 });
+
+test('A reset match starts at the hour of its code, and recommendations fit the wind of the coming throw', () => {
+  const again = code('TEST1'), hour = again.dayHour; again.reset({ seed: 'TEST1' }); assert.equal(again.dayHour, hour);
+  assert.equal(Game3D.open(Game3D.pack(again)).game.dayHour, hour);
+  const g = code('ADVICE18'); for (let i = 0; i < 4; i++) { g.fire(40, 30, 90); g.finish(); }
+  assert.deepEqual([g.wind, g.windZ], [2, 4]); for (const player of [0, 1]) assert.deepEqual(g.scenario[player].tip, g.advise(player)); assert.equal(g.scenario[0].tip, null);
+});

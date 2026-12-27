@@ -383,7 +383,9 @@ if (typeof window !== 'undefined' && window.document) (() => {
   const welcome = new window.GorillaWelcome($('welcome-art'), $('welcome-3d'));
   let winnerPortrait3d = null, winnerPortraitFailed = false;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const sessionKey = 'gorillas-session-v1';
+  // The first key belongs to version 1.4: its page would not understand a newer match and overwrite it.
+  const sessionKey = 'gorillas-session-v2', firstKey = 'gorillas-session-v1';
+  const simplePage = '3d/index.html', simpleStart = 'gorillas-3d-start', simpleSession = 'gorillas-3d-v1';
   const report = window.GorillaReport;
   const coarsePointer = matchMedia('(pointer: coarse)').matches;
   // View preferences outlive a single match; follow is off when the system asks for less motion.
@@ -406,7 +408,12 @@ if (typeof window !== 'undefined' && window.document) (() => {
   let jumpChoice = null, touched = false, introStep = null, drawAge = 0, firstBlow = null, notePlace = null;
   let started = false, savedInputs = null, savedCamera = null, savedLink = null, saveTimer = 0, finale = null, savedFinaleAge = 0, sceneryTime = 0;
   try {
-    const saved = JSON.parse(sessionStorage.getItem(sessionKey));
+    let saved = JSON.parse(sessionStorage.getItem(sessionKey) ?? sessionStorage.getItem(firstKey));
+    // A 3D match of version 1.4 goes on in the simple 3D mode, which is the same game. It is handed over only once.
+    if (saved?.mode === '3d' && saved.game?.version === 3) {
+      sessionStorage.setItem(simpleSession, JSON.stringify(saved)); sessionStorage.removeItem(firstKey);
+      if (saved.screen !== 'welcome' && !location.hash) location.replace(simplePage); saved = null;
+    }
     const candidate = saved?.mode === '3d' ? new window.Gorillas3D.Game3D() : new Game();
     if (saved?.mode === 'classic' && saved.classicOptions) {
       const original = new window.GorillasClassic.ClassicGame(saved.classicOptions);
@@ -493,7 +500,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     for (const id of FIELDS) { $(id).step = spatial ? 'any' : '1'; $(id).inputMode = !spatial ? id === 'direction' ? 'text' : 'numeric' : id === 'direction' ? 'text' : 'decimal'; }
     $('wind').hidden = spatial;
     // Leaving a 3D match must not leave its controls behind.
-    if (!spatial) { $('jump-field').hidden = true; skipShown = null; $('throw').classList.remove('skip'); $('throw-label').textContent = 'Banane werfen'; }
+    if (!spatial) { $('shot-form').classList.remove('marked'); document.querySelector('.control-deck').classList.remove('sighted'); $('jump-field').hidden = true; skipShown = null; $('throw').classList.remove('skip'); $('throw-label').textContent = 'Banane werfen'; }
     $('game').hidden = spatial || mode === 'classic'; $('direction').disabled = !spatial;
     $('game').setAttribute('aria-label', 'Zwei Gorillas auf Hochhäusern. Winkel und Stärke bestimmen den Wurf.');
   }
@@ -893,7 +900,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     const run = window.Missions3D.track(game, mission); syncMissionBar();
     if (!missionEnd && run && run.status !== 'open' && !['flying', 'jumping', 'impact'].includes(game.phase)) {
       missionEnd = run; missionAge = 0;
-      if (run.status === 'done' && mission.id === 'daily') { const best = report.dailyBest(readStore(dailyKey), mission.code); missionEnd.record = !best || run.throws < best; const record = report.dailyRecord(readStore(dailyKey), mission.code, run.throws); if (record) writeStore(dailyKey, record); }
+      if (run.status === 'done' && mission.id === 'daily') { const record = report.dailyRecord(readStore(dailyKey), mission.code, run.throws); missionEnd.record = Boolean(record); if (record) writeStore(dailyKey, record); }
       else if (run.status === 'done') { const saved = progress(), before = saved[mission.id] ?? 0; missionEnd.record = run.stars > before; if (missionEnd.record) writeStore(missionsKey, { ...saved, [mission.id]: run.stars }); }
       for (const id of ['angle', 'power', 'direction', 'throw']) $(id).disabled = true; for (const button of document.querySelectorAll('.step')) button.disabled = true;
     }
@@ -906,7 +913,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     const next = missions()[missions().indexOf(mission) + 1], best = daily ? report.dailyBest(readStore(dailyKey), mission.code) : null;
     $('result-card').classList.toggle('tie', !done); $('result-eyebrow').textContent = daily ? `STADT DES TAGES · ${mission.code}` : `AUFTRAG ${missions().indexOf(mission) + 1} · ${mission.title.toLocaleUpperCase('de-DE')}`;
     $('result-title').textContent = done ? 'Geschafft!' : 'Nicht geschafft'; $('result-stars').hidden = !done; $('result-stars').textContent = done ? report.starText(missionEnd.stars) : ''; $('result-stars').setAttribute('aria-label', `${missionEnd.stars} von 3 Sternen`);
-    $('result-description').textContent = done ? `${report.throwCount(missionEnd.throws)}.${daily ? missionEnd.record ? ' Neuer Bestwert für heute!' : ` Bestwert heute: ${best}.` : missionEnd.record && missionEnd.stars === 3 ? ' Besser geht es nicht.' : missionEnd.stars < 3 ? ' Mit weniger Würfen gibt es mehr Sterne.' : ''}` : `${missionEnd.text}${mission.hint ? ` Tipp: ${mission.hint}` : ''}`;
+    $('result-description').textContent = done ? `${report.throwCount(missionEnd.throws)}.${daily ? mission.code !== report.dailyCode() ? ' Heute wartet schon eine neue Stadt.' : missionEnd.record ? ' Neuer Bestwert für heute!' : ` Bestwert heute: ${best}.` : missionEnd.record && missionEnd.stars === 3 ? ' Besser geht es nicht.' : missionEnd.stars < 3 ? ' Mit weniger Würfen gibt es mehr Sterne.' : ''}` : `${missionEnd.text}${mission.hint ? ` Tipp: ${mission.hint}` : ''}`;
     $('match-stats').hidden = $('result-awards').hidden = $('result-stock').hidden = true; $('message').textContent = done ? 'Geschafft!' : missionEnd.text;
     $('continue').textContent = done && next && !daily ? 'Nächster Auftrag →' : done && !daily ? 'Alle Aufträge' : 'Nochmal'; $('result-again').hidden = !(done && !daily); $('result-list').hidden = false;
     if (opening) { fitTitle(); if (!$('settings').open) $('continue').focus({ preventScroll: true }); if (!done) sound.play('miss'); }
@@ -1809,11 +1816,11 @@ if (typeof window !== 'undefined' && window.document) (() => {
   });
   /* The simple 3D mode has a page of its own. This dialog serves both: it hands over names and rules, and closing it leads
      back to a match over there. */
-  const simplePage = '3d/index.html', simpleStart = 'gorillas-3d-start', simpleSession = 'gorillas-3d-v1';
   function openSimple(options) {
-    try { sessionStorage.setItem(simpleStart, JSON.stringify({ options, sound: sound.enabled })); }
-    catch { simpleError = 'Der Browser speichert hier nichts, deshalb lässt sich dieser Modus nicht starten. Bitte wähle Bananapolis oder 2D.'; updateModeDescription(); return; }
-    saveSession(); location.href = simplePage;
+    const order = JSON.stringify({ options, sound: sound.enabled }); let place = simplePage;
+    // Without storage the order travels in the address, so the mode still starts.
+    try { sessionStorage.setItem(simpleStart, order); } catch { place += `#start=${encodeURIComponent(order)}`; }
+    saveSession(); location.href = place;
   }
   function welcomeBack(place) {
     let options = null; try { options = JSON.parse(sessionStorage.getItem(simpleSession))?.game?.options; } catch { /* Default names will do. */ }
@@ -1839,7 +1846,6 @@ if (typeof window !== 'undefined' && window.document) (() => {
     event.preventDefault();
     sound.stop();
     if ($('mode-simple').checked) { openSimple({ names: [$('setting-name-0').value, $('setting-name-1').value], target: Number($('setting-target').value), gravity: Number($('setting-gravity').value), aimAssist: $('setting-aim-assist').checked, replay: $('setting-replay').checked }); return; }
-    simpleMatch = false;
     const nextMode = $('mode-classic').checked ? 'classic' : $('mode-3d').checked ? '3d' : '2d';
     if (nextMode === '3d' && !ensure3D()) return;
     renderBlocked = false; mode = nextMode; applyMode();
@@ -1849,7 +1855,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
   });
   // Also the rematch: same players and rules, score back to 0 : 0.
   function startMatch(options, { code = '', task: chosen = null, ready = null, duel: seat = null } = {}) {
-    const spatial = mode === '3d';
+    const spatial = mode === '3d'; simpleMatch = false;
     renderer3d?.closeReplay(); fallKey = ''; setFall(null); closeJump(false); renderer3d?.stopFilm?.(); renderer3d?.stopDawn?.();
     // Stopping them tells the old match that they are over, and it may answer with its finale or its choice of roofs.
     if (finale) closeFinale(); closeJump(false); dawning = filming = filmShown = cinemaSeen = false; still = null; link = spatial ? seat : null; $('handoff').hidden = true; arena.parentElement.classList.remove('handing'); $('jump-bar').hidden = true; $('shot-form').hidden = false; drawAge = 0; firstBlow = null;

@@ -73,6 +73,7 @@ Im Startdialog stehen vier Spielweisen: **Classic**, **2D**, **3D** und **Banana
 - **3D** ist der 3D-Modus aus Version 1.4, unverändert: Winkel, Richtung, Stärke, ein Treffer gewinnt. Er liegt als eigene Seite in `3d/`. Der Startdialog übergibt Namen und Regeln; **Neues Match** führt zurück, **×** dort zurück ins laufende Match. Neue Funktionen kommen nur in Bananapolis dazu.
 - **Bananapolis** ist der erweiterte 3D-Modus mit Zerstörung, Sonderbananen, Aufträgen, Computergegner und Duell per Link. Ältere Abschnitte nennen ihn noch „3D-Modus“.
 - **Abflug:** Nach dem Film des Tages springt der Sieger auf eine riesige Bananenrakete und hebt vom höchsten Dach ab, mit Feuerwerk über der eigenen Stadt und Kurs auf den Bananenmond. Hinter dem Ergebnis fliegt er weiter. **Weiter** überspringt alles; bei reduzierter Bewegung gibt es stattdessen ein Standbild.
+- **Alte Matches:** Ein in Version 1.4 begonnenes 3D-Match läuft im selben Tab in **3D** weiter. Neuere Matches liegen unter einem eigenen Schlüssel, den Version 1.4 nicht überschreibt. Ohne Speicher im Browser startet **3D** trotzdem, nur das Fortsetzen nach dem Neuladen entfällt.
 
 ## Neu in Version 2.2: Höhenwind, hellere Nacht, klarer Einschlag
 

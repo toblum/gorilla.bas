@@ -31,6 +31,7 @@ test('Camera changes do not follow a dead player during celebration; saved views
  const home=rig.defaultPose(game);near(rig.pose.target[1],home.target[1]);near(Math.sin(rig.pose.yaw-home.yaw),Math.sin(.4));near(rig.pose.distance,home.distance*1.1);
  const restored=new CameraRig();assert.ok(restored.restore(saved));const fresh=make();restored.update(fresh,0);near(restored.pose.distance,before.distance*1.1);near(restored.pose.yaw,before.yaw+.4);
  assert.equal(restored.restore([{yaw:0,pitch:NaN,zoom:1,offset:[0,0,0]},null]),false);
+ for(const portrait of [lab.PAGE[390],lab.PAGE[1280]])for(const step of [1.1,.9]){const rig=new CameraRig();rig.frame=portrait;rig.update(make(),0);for(let i=0;i<60;i++)rig.zoom(step);assert.ok(new CameraRig().restore(rig.snapshot()),'every zoom the buttons reach survives a reload');}
  assert.equal(restored.restore([{yaw:0,pitch:.5,distance:800,offset:[0,0,0]},null]),false,'older absolute views are ignored');
 });
 test('Manual input interrupts camera travel; reduced motion jumps to the destination',()=>{

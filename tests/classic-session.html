@@ -29,7 +29,7 @@
   check(!d.querySelector('#settings').open,'Classic-Match startet mit eigener Gravitation');
   d.querySelector('#classic-submit').click();d.querySelector('#classic-submit').click();
   check(!d.querySelector('#classic-input').disabled,'Classic-Eingabe vor dem Neuladen aktiv');
-  const saved=JSON.parse(frame.contentWindow.sessionStorage.getItem('gorillas-session-v1'));
+  const saved=JSON.parse(frame.contentWindow.sessionStorage.getItem('gorillas-session-v2'));
   check(saved.mode==='classic'&&saved.screen==='game'&&saved.classicOptions.target===7,'Laufendes Classic-Match wurde gespeichert');
   await load(()=>frame.contentWindow.location.reload());d=frame.contentDocument;
   check(d.querySelector('#settings').open&&d.querySelector('#mode-classic').checked,'Neuladen öffnet die Moduswahl mit ausgewähltem Classic');

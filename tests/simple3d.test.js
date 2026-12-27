@@ -143,7 +143,7 @@ test('Existing 24- and 48-block saves load without moving roofs or discarding sc
 test('Both 3D modes keep their own saves and hand over through one key', () => {
   const fs = require('node:fs'), path = require('node:path'), read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
   const old = read('3d/game.js'), now = read('game.js'), html = read('3d/index.html'), version = JSON.parse(read('package.json')).version;
-  assert.ok(!old.includes("'gorillas-session-v1'") && now.includes("'gorillas-session-v1'"));
+  assert.ok(!/gorillas-session-v\d/.test(old) && now.includes("sessionKey = 'gorillas-session-v2', firstKey = 'gorillas-session-v1'"), 'version 1.4 cannot overwrite a newer match');
   for (const key of ["'gorillas-3d-v1'", "'gorillas-3d-start'"]) assert.ok(old.includes(key) && now.includes(key), key);
   assert.deepEqual([...new Set([...html.matchAll(/\?v=([\d.]+)/g)].map(match => match[1]))], [version], 'one cache version for all assets');
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
