@@ -26,7 +26,7 @@
   const find = mission => typeof mission === 'string' ? list.find(m => m.id === mission) : mission;
   function create(id) {
     const m = find(id); if (!m) return null;
-    const game = new engine.Game3D({ names: ['Du', 'Ziel'], target: 1, cpu: null, ...m.options }, () => .5);
+    const game = new engine.Game3D({ names: ['Spieler 1', 'Ziel'], target: 1, cpu: null, ...m.options }, () => .5);
     // One city for everybody: only light, sky and stock differ from the same code in a normal match.
     game.weather = m.weather; game.setDayHour(m.hour); game.turn = 0; game.mission = { id: m.id, log: [], event: game.eventId };
     game.ammo = [{ heavy: 1, split: 1, bouncer: 1, ...m.ammo }, { heavy: 0, split: 0, bouncer: 0 }]; game.setAim(45, 0);

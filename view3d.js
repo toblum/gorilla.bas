@@ -9,10 +9,13 @@
   const smoothstep=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
   // How each kind of weather changes light and visibility. Purely optical.
   const weathers={
-    clear:{direct:1,ambient:1,cloud:.36,haze:1,mist:0,wet:0,rain:0,grey:0},
-    cloudy:{direct:.55,ambient:1.05,cloud:.74,haze:.86,mist:0,wet:0,rain:0,grey:.35},
-    rain:{direct:.28,ambient:.94,cloud:.96,haze:.70,mist:.0005,wet:1,rain:1,grey:.72},
-    fog:{direct:.52,ambient:.86,cloud:.62,haze:.72,mist:.00185,wet:.25,rain:0,grey:.6}
+    clear:{direct:1,ambient:1,cloud:.36,haze:1,mist:0,wet:0,rain:0,snow:0,flakes:0,grey:0},
+    cloudy:{direct:.55,ambient:1.05,cloud:.74,haze:.86,mist:0,wet:0,rain:0,snow:0,flakes:0,grey:.35},
+    rain:{direct:.28,ambient:.94,cloud:.96,haze:.70,mist:.0005,wet:1,rain:1,snow:0,flakes:0,grey:.72},
+    fog:{direct:.45,ambient:.90,cloud:.62,haze:.66,mist:.0026,wet:.25,rain:0,snow:0,flakes:0,grey:.62},
+    snow:{direct:.78,ambient:.98,cloud:.70,haze:.80,mist:.00055,wet:0,rain:0,snow:1,flakes:1,grey:.42},
+    // The same winter under an open sky, for the flight to the moon.
+    frost:{direct:1,ambient:1,cloud:.30,haze:1,mist:0,wet:0,rain:0,snow:1,flakes:0,grey:0}
   };
   function daylight(game) {
     const sun=spatial.sunPosition(game),bounds=spatial.cityBounds(game),z=(bounds.back+bounds.front)/2;
@@ -742,11 +745,11 @@
     out.push([...p.at(-1)]);return out;
   }
   class Film {
-    constructor(game,{duration=15,launch=0}={}) {
-      this.launch=launch;this.loop=false;const all=(game.chronicle||[]).filter(r=>r?.throws),city=Math.max(0,...all.map(r=>r.city||0)),rounds=all.filter(r=>(r.city||0)===city),hours=[];let last=null;
+    constructor(game,{duration=15,launch=0,bulky=null,only=false,winner=null}={}) {
+      this.launch=launch;this.bulky=bulky;this.loop=false;const all=(game.chronicle||[]).filter(r=>r?.throws),city=Math.max(0,...all.map(r=>r.city||0)),rounds=all.filter(r=>(r.city||0)===city),hours=[];let last=null;
       // The clock only ever runs forward, over midnight as well.
       for(const r of rounds){let h=Number.isFinite(r.hour)?r.hour:last??12;while(last!==null&&h<last-.01)h+=24;hours.push(last=h);}
-      this.game=game;this.duration=clamp(duration,6,40);this.rounds=rounds;this.time=0;this.scenes=[];this.winner=game.winner??(game.scores?.[0]>=game.scores?.[1]?0:1);
+      this.game=game;this.duration=clamp(duration,6,40);this.rounds=rounds;this.time=0;this.scenes=[];this.winner=winner??game.winner??(game.scores?.[0]>=game.scores?.[1]?0:1);
       rounds.forEach((r,round)=>r.throws.forEach((q,index)=>{if(q?.path?.length>1)this.scenes.push({...q,round,index,line:smoothPath(q.path,q.impact)});}));
       const span=this.duration-FILM.intro-FILM.finale,weight=q=>1+(q.hit?.6:0)+Math.min(1.4,(q.topples?.length||0)*1.1),sum=this.scenes.reduce((n,q)=>n+weight(q),0)||1;let at=FILM.intro;
       for(const q of this.scenes){const slot=span*weight(q)/sum;q.start=at;q.fly=clamp(slot*1.15,.32,1.5);q.end=q.start+q.fly;at+=slot;}
@@ -754,11 +757,13 @@
       const bounds=spatial.cityBounds(game);this.center=[(bounds.left+bounds.right)/2,0,(bounds.back+bounds.front)/2];this.size=Math.max(bounds.right-bounds.left,(bounds.front-bounds.back)*1.1);
       // High lobs need more sky; the very highest may leave the picture.
       const tops=this.scenes.map(q=>Math.max(...q.line.map(p=>p[1]))).sort((a,b)=>a-b);this.lift=clamp((tops[Math.floor(tops.length*.8)]||0)-230,0,420);
-      const shadow=this.shadow=Object.create(game);Object.assign(shadow,{phase:'film',winner:null,draw:false,history:[null,null],events:[],topples:[],collapses:[],impacts:[],impact:null,shots:[],shot:null,shootout:null,lastChance:null,turn:0,revision:1e6+(game.revision||0),dayHour:this.first%24,weather:'clear',options:{...game.options,aimAssist:false,trace:false,profile:false,replay:false}});
+      const shadow=this.shadow=Object.create(game);Object.assign(shadow,{phase:'film',winner:null,draw:false,history:[null,null],events:[],topples:[],collapses:[],impacts:[],impact:null,shots:[],shot:null,shootout:null,lastChance:null,turn:0,revision:1e6+(game.revision||0),dayHour:this.first%24,weather:game.weather==='snow'?'frost':'clear',options:{...game.options,aimAssist:false,trace:false,profile:false,replay:false}});
       // The crane arms, tanks and crates of the end stay as they are; the houses begin whole.
       shadow.buildings=game.buildings.map(b=>({...b,removed:new Set(b.removed0||[]),wear:b.wear?.map(()=>0),weak:null,strength:1}));this.order=game.buildings.map(b=>[...b.removed]);this.cut=game.buildings.map((b,i)=>Math.min(this.order[i].length,(b.removed0||[]).length));
-      shadow.ruins=[];shadow.craters=[];this.stand(0);this.pose=this.view(0);
+      shadow.ruins=[];shadow.craters=[];this.stand(0);this.pose=this.view(0);if(only)this.skipDay();
     }
+    // Only the launch: everything that happened is done, and the winner already stands on the roof.
+    skipDay(){while(this.time<this.duration-1.1)this.step(.1);for(const q of this.shadow.topples){q.age=q.duration+9;q.landed=true;}this.shadow.impacts=[];this.shadow.impact=null;}
     static can(game){return Boolean(game?.buildings?.length&&(game.chronicle||[]).some(r=>r?.throws?.some(q=>q?.path?.length>1)));}
     get total(){return this.duration+this.launch;}
     get progress(){return clamp(this.time/this.total,0,1);}
@@ -767,7 +772,7 @@
     /* The second ending: time on the clock of the rocket, null while the day is still being told. */
     get aloft(){return this.launch>0&&this.time>this.duration?this.time<this.total?(this.time-this.duration)/this.launch*rocket.LENGTH:rocket.LENGTH+this.time-this.total:null;}
     get stage(){
-      if(!this.sight){const p=this.crown(),yaw=this.view(this.duration).yaw,home=[p.x,p.y,p.z],end=rocket.flight(home,yaw,rocket.LENGTH).centre;this.sight={home,yaw,length:rocket.LENGTH,eye:[0,0,0],wide:1,sight:end};}
+      if(!this.sight){const p=this.crown(),yaw=this.view(this.duration).yaw,home=[p.x,p.y,p.z],hand=p.hand||1,end=rocket.flight(home,yaw,rocket.LENGTH,hand).centre;this.sight={home,yaw,hand,length:rocket.LENGTH,eye:[0,0,0],wide:1,sight:end};}
       return this.sight;
     }
     // Both apes on the roofs of a round, after the jumps that came before its throw number `index`.
@@ -790,26 +795,36 @@
       }
       if(q.hit){const g=s.gorillas[1-q.player];if(g)g.alive=false;}
     }
-    /* The winner on the highest roof left in the city. */
+    /* The winner on the highest roof left in the city that is really free: no landmark crown, no tank or crate, a flat
+       top, and with a rocket to come also enough air around it for the ship and the camera. */
     crown(){
       if(this.peak)return this.peak;const s=this.shadow;let best=null;for(let i=0;i<s.buildings.length;i++)this.open(i,Infinity);
       // Room for shoulders and head: beside a stepped-back storey half of the winner would vanish in the wall.
-      for(const roomy of [true,false])if(!best)for(const b of s.buildings){
-        if(roomy&&b.landmark==='industrial')continue; // Its chimney mouth takes up the whole roof.
+      const list=[];for(const roomy of [true,false])if(!list.length)for(const b of s.buildings){
+        if(roomy&&(b.landmark||this.taken(b)))continue; // Wheel, dome, chimney or tank fill the whole roof.
         const full=(x,y,z)=>x>=0&&z>=0&&x<b.nx&&z<b.nz&&y<b.ny&&!b.removed.has(x+b.nx*(z+b.nz*y)),near=[-2,-1,0,1,2];
-        for(let y=b.ny-1;y>=0&&!(best&&(y+1)*CELL<=best.y);y--){
+        for(let y=b.ny-1;y>=0;y--){
           const cells=[];let X=0,Z=0;for(let z=0;z<b.nz;z++)for(let x=0;x<b.nx;x++)if(full(x,y,z)){cells.push([x,z]);X+=x;Z+=z;}
           if(cells.length<9)continue;const cx=X/cells.length,cz=Z/cells.length;let at=null;
           for(const [x,z] of cells){const d=Math.hypot(x-cx,z-cz);if(at&&d>=at.d)continue;
             if(roomy&&(![-1,0,1].every(u=>[-1,0,1].every(v=>full(x+u,y,z+v)))||near.some(u=>near.some(v=>[1,2,3,4].some(k=>full(x+u,y+k,z+v))))))continue;at={d,x,z};}
-          if(!at)continue;best={x:b.x+(at.x+.5)*CELL,y:(y+1)*CELL,z:b.z+(at.z+.5)*CELL};break;
+          if(!at)continue;list.push({x:b.x+(at.x+.5)*CELL,y:(y+1)*CELL,z:b.z+(at.z+.5)*CELL});break;
         }
+      }
+      list.sort((a,b)=>b.y-a.y);best=list[0]||null;
+      if(this.launch>0&&best){
+        // The camera has arrived on its angle by then, whatever the roof.
+        const yaw=this.yawAt(this.duration)+.35,solid=(x,y,z)=>y<0||s.buildings.some(b=>x>b.x&&x<b.x+b.width&&z>b.z&&z<b.z+b.depth&&y<b.height+(b.landmark?48:4)&&(b.landmark&&y>=b.height||spatial.occupied(b,Math.floor((x-b.x)/CELL),Math.min(b.ny-1,Math.floor(y/CELL)),Math.floor((z-b.z)/CELL))));let least=Infinity;
+        for(const p of list.slice(0,40))for(const hand of [1,-1]){const bad=rocket.clutter([p.x,p.y,p.z],yaw,hand,solid);if(bad<least){least=bad;best={...p,hand};}if(!bad)return this.peak=best;}
       }
       return this.peak=best||this.game.gorillas[this.winner];
     }
+    // Something that is not part of the walls stands on this roof, or it is no flat roof at all.
+    taken(b){const i=this.shadow.buildings.indexOf(b);return this.game.props?.some(p=>p.alive&&p.building===i)||this.bulky?.(i)||false;}
+    yawAt(t){return .9+clamp(t/this.duration,0,1)*4.4;}
     // Round the city once, slowly sinking, and at the end close round the winner.
     view(t){
-      const k=clamp(t/this.duration,0,1),yaw=.9+k*4.4,pitch=.50-.14*Math.sin(k*Math.PI)-.06*k,distance=this.size*(1.02-.20*Math.sin(k*Math.PI))+this.lift*.55,wide={yaw,pitch,distance,target:[this.center[0],58+this.lift*.22,this.center[2]]};
+      const k=clamp(t/this.duration,0,1),yaw=this.yawAt(t),pitch=.50-.14*Math.sin(k*Math.PI)-.06*k,distance=this.size*(1.02-.20*Math.sin(k*Math.PI))+this.lift*.55,wide={yaw,pitch,distance,target:[this.center[0],58+this.lift*.22,this.center[2]]};
       const end=smoothstep((t-(this.duration-FILM.finale-.2))/2.3);if(!(end>0))return wide;const p=this.crown(),near={yaw:yaw+.35,pitch:.13,distance:118,target:[p.x,p.y+19,p.z]};
       return {yaw:wide.yaw+(near.yaw-wide.yaw)*end,pitch:wide.pitch+(near.pitch-wide.pitch)*end,distance:Math.exp(Math.log(wide.distance)*(1-end)+Math.log(near.distance)*end),target:wide.target.map((n,i)=>n+(near.target[i]-n)*end)};
     }
@@ -823,7 +838,7 @@
       // Hours pass between the throws at the pace of the match, then quickly into the night.
       const now=this.scenes.findLast?.(q=>t>=q.start)??this.scenes.filter(q=>t>=q.start).at(-1),next=now&&this.scenes[this.scenes.indexOf(now)+1],a=now?this.hours[now.round]:this.first,b=next?this.hours[next.round]:this.night,part=now?smoothstep((t-now.start)/Math.max(.1,(next?next.start:last+.8)-now.start)):0;
       this.hour=a+(b-a)*part;s.dayHour=Math.round(this.hour%24*12)/12%24;this.round=now?now.round:0;this.pose=this.view(t);const u=this.aloft;this.ship=null;
-      if(u!==null&&s.crowned){const q=this.ship=rocket.flight(this.stage.home,this.stage.yaw,u),g=s.gorillas[this.winner];[g.x,g.y,g.z]=q.rider;g.heading=Math.PI/2-q.pose.yaw;g.aloft=u>rocket.ACT.arrive;this.pose=q.pose;}
+      if(u!==null&&s.crowned){const q=this.ship=rocket.flight(this.stage.home,this.stage.yaw,u,this.stage.hand),g=s.gorillas[this.winner];[g.x,g.y,g.z]=q.rider;g.heading=Math.PI/2-q.pose.yaw;g.aloft=u>rocket.ACT.arrive;this.pose=q.pose;}
       return s;
     }
     // Lines to be drawn: finished ones glow on, the one in flight grows behind its banana.
@@ -924,29 +939,45 @@
         add('walker',i%2?ring:ring.reverse(),1.8+hash(i+seed)*1.1,hash(i*5+seed),3,{tone:i%6});
       });
       for(let i=0;i<9;i++)add('walker',[[left+45,front+6],[right-45,front+6],[right-45,front+12],[left+45,front+12]],2+i%3*.35,i/9+hash(i)*.05,4,{tone:i%6});
-      this.guests(game,middle,seed);
-      // Birds circle above green spots and along the beach until something bangs; starlings swarm over the match.
-      const parks=game.plots.filter(p=>p.kind==='park'||p.kind==='plaza');
-      this.flocks=[0,1,2,3].map(i=>{
-        const p=parks[Math.floor(hash(seed+i*11)*parks.length)],sea=i===3||!p;
-        const x=sea?left+(right-left)*(.3+hash(seed+i)*.4):p.x+36;
-        return {x,z:sea?sailing(x)+30:p.z+36,height:sea?52:44+i*13,radius:30+i*7,startle:0,gull:sea};
-      });
-      this.flocks.push({x:middle[0]+(hash(seed+3)-.5)*160,z:middle[1]+(hash(seed+5)-.5)*220,height:188,radius:46,startle:0,gull:false,swarm:true});
+      this.guests(game,middle,seed);this.skies(game,seed);
+      /* Birds travel: each flock follows a long, winding course over the roofs, one along the beach, and the starlings
+         swarm on a course of their own. `x`, `z` name the place it has reached. */
+      const top=Math.max(60,...game.buildings.map(b=>b.height)),wide=(right-left)/2,deep=(front-back)/2,cx=(left+right)/2,cz=(back+front)/2;
+      const course=(i,options)=>({cx,cz,ax:wide*(.62+.3*hash(seed+i*11)),az:deep*(.55+.35*hash(seed+i*13)),a:hash(seed+i*3)*6.28,b:hash(seed+i*5)*6.28,speed:20,height:Math.min(230,Math.max(105,top*.8))+i*15,startle:0,gull:false,...options});
+      this.flocks=[course(0,{}),course(1,{speed:17}),course(2,{speed:23}),course(3,{gull:true,cz:sailing(cx)+26,az:20,height:52,speed:15}),course(4,{swarm:true,ax:wide*.5,az:deep*.5,height:Math.max(150,top*.95),speed:26})];
+      for(const flock of this.flocks)[flock.x,flock.z]=this.along(flock,0);
       this.flocks.forEach((flock,f)=>{for(let i=0;i<(flock.swarm?26:8);i++)this.actors.push({kind:'bird',flock,index:i,phase:hash(f*8+i)*6.28,pose:[flock.x,flock.height,flock.z],heading:0,panic:0,tone:flock.gull?1:0});});
       this.time=0;this.lastClock=null;
       this.update(0,true);
     }
-    // Spectators on the roofs around the line of fire; they wave, duck and run.
+    // Where a flock is at a time: two slow waves of different length, so the course never quite repeats, and small bends in it.
+    along(flock,t) {
+      const w=flock.speed/Math.hypot(flock.ax,flock.az*1.3);
+      return [flock.cx+flock.ax*Math.sin(t*w+flock.a)+12*Math.sin(t*.31+flock.b),flock.cz+flock.az*Math.sin(t*w*1.31+flock.b)+(flock.gull?5:12)*Math.cos(t*.27+flock.a)];
+    }
+    /* Traffic in the sky, all of it outside the city and therefore never in the way of a banana: hot-air balloons that
+       drift with the day, a sightseeing zeppelin and a small plane that tows a banner. */
+    skies(game,seed) {
+      const {left,right,back,front}=this.layout.bounds,cx=(left+right)/2,cz=(back+front)/2,lift=game.landscape==='mountains'?70:0;
+      const craft=(kind,tone,out,speed,height,start,bob=0)=>this.actors.push({kind,tone,sky:{cx,cz,rx:(right-left)/2+out,rz:(front-back)/2+out,speed,height:height+lift,start,bob},pose:[0,0,0],heading:0,panic:0,phase:start});
+      for(let i=0;i<5;i++)craft('balloon',i,170+hash(seed+i*7)*130,(5+hash(seed+i)*2)*(hash(seed+3)<.5?-1:1),150+hash(seed+i*5)*130,i*1.257+hash(seed+i*9)*.7,9);
+      craft('skyship',0,300,-13,285,hash(seed+21)*6.28,4);craft('plane',seed%3,250,38,235,hash(seed+23)*6.28,5);
+    }
+    sail(craft) {
+      const s=craft.sky,r=(s.rx+s.rz)/2,a=s.start+this.time*s.speed/r,turn=Math.sign(s.speed);
+      craft.pose[0]=s.cx+Math.cos(a)*s.rx;craft.pose[2]=s.cz+Math.sin(a)*s.rz;craft.pose[1]=s.height+Math.sin(this.time*.13+s.start*4)*s.bob;
+      craft.heading=craft.kind==='balloon'?s.start+this.time*.03:Math.atan2(-Math.sin(a)*s.rx*turn,Math.cos(a)*s.rz*turn);
+    }
+    // People on the roof terraces; the renderer seats them at the tables it has built. They jump up and run when it bangs.
     guests(game,middle,seed) {
       const cell=spatial.CELL,taken=(game.props||[]).filter(p=>p.building!==undefined);
-      const roofs=game.buildings.map((b,i)=>({b,i,d:Math.hypot(b.x+b.width/2-middle[0],b.z+b.depth/2-middle[1])})).filter(({b,i})=>b.player===undefined&&!b.landmark&&b.ny>2&&b.nx>4&&b.nz>4&&!taken.some(p=>p.building===i)).sort((a,b)=>a.d-b.d).slice(0,16);
+      const roofs=game.buildings.map((b,i)=>({b,i,d:Math.hypot(b.x+b.width/2-middle[0],b.z+b.depth/2-middle[1])})).filter(({b,i})=>b.player===undefined&&!b.landmark&&b.ny>2&&b.nx>4&&b.nz>4&&!taken.some(p=>p.building===i)).sort((a,b)=>a.d-b.d).slice(0,40);
       roofs.forEach(({b,i},k)=>{
         if(hash(seed+k*5)<.22)return;const count=2+Math.floor(hash(seed+k*3)*3);
         for(let n=0;n<count;n++){
           const side=Math.floor(hash(seed+k*7)*4),t=.3+.4*hash(seed+k*11+n*3)+n*.05,x=side<2?b.x+b.width*t:side===2?b.x+4.4:b.x+b.width-4.4,z=side<2?(side?b.z+4.4:b.z+b.depth-4.4):b.z+b.depth*t;
           if(!spatial.occupied(b,Math.floor((x-b.x)/cell),b.ny-1,Math.floor((z-b.z)/cell)))continue;
-          const inner=3.6;this.actors.push({kind:'guest',building:i,house:b,box:[b.x+inner,b.z+inner,b.x+b.width-inner,b.z+b.depth-inner],face:0,flee:null,home:[x,b.height,z],pose:[x,b.height,z],heading:Math.atan2(middle[0]-x,middle[1]-z)+(hash(k+n)-.5),phase:hash(n*3+k)*6.28,tone:Math.floor(hash(k*5+n)*6),panic:0});
+          const inner=3.6;this.actors.push({kind:'guest',seat:n,building:i,house:b,box:[b.x+inner,b.z+inner,b.x+b.width-inner,b.z+b.depth-inner],face:0,flee:null,home:[x,b.height,z],pose:[x,b.height,z],heading:Math.atan2(middle[0]-x,middle[1]-z)+(hash(k+n)-.5),phase:hash(n*3+k)*6.28,tone:Math.floor(hash(k*5+n)*6),panic:0});
         }
       });
     }
@@ -1017,11 +1048,13 @@
       for(let i=1;i<truck.path.length;i++){
         const a=truck.path[i-1],b=truck.path[i],length=Math.hypot(b[0]-a[0],b[1]-a[1]);
         if(length>.01)truck.heading=Math.atan2(b[0]-a[0],b[1]-a[1]);
-        if(left<=length){const t=length?left/length:1;truck.pose[0]=a[0]+(b[0]-a[0])*t;truck.pose[2]=a[1]+(b[1]-a[1])*t;return;}
+        if(left<=length){const t=length?left/length:1;truck.pose[0]=a[0]+(b[0]-a[0])*t;truck.pose[2]=a[1]+(b[1]-a[1])*t;if(i===truck.path.length-1)this.pullOver(truck,length-left);return;}
         left-=length;
       }
-      const end=truck.path.at(-1);truck.pose[0]=end[0];truck.pose[2]=end[1];truck.arrived=true;
+      const end=truck.path.at(-1);truck.pose[0]=end[0];truck.pose[2]=end[1];truck.arrived=true;this.pullOver(truck,0);
     }
+    // On the last metres everybody takes a side of the street, so that several fit in next to each other.
+    pullOver(truck,left){const by=(truck.lane||0)*smoothstep(1-left/36);truck.pose[0]+=Math.cos(truck.heading)*by;truck.pose[2]-=Math.sin(truck.heading)*by;}
     place(actor){
       let distance=((actor.offset*actor.loop+actor.travel)%actor.loop+actor.loop)%actor.loop,index=0;
       while(index<actor.lengths.length-1&&distance>actor.lengths[index])distance-=actor.lengths[index++];
@@ -1073,13 +1106,16 @@
       if(this.truck&&!this.truck.arrived)this.drive(this.truck,step);
       if(this.heli&&step)this.hover(this.heli,step);
       for(const flock of this.flocks)flock.startle=Math.max(0,flock.startle-step*.085);
+      for(const craft of this.actors)if(craft.sky)this.sail(craft);
       for(const bird of this.actors)if(bird.kind==='bird'){
-        const {flock,index:i,phase}=bird,wild=smoothstep(flock.startle*1.4),turn=this.time*(flock.swarm?.3:.34+i*.012)*(i%2||!flock.gull?1:-1)+(flock.swarm?i*.11:phase)+wild*2;
-        const radius=flock.radius*(flock.swarm?.75+.35*Math.sin(this.time*.5+i*.24):.7+i%4*.16)*(1+wild*2.4);
-        bird.pose[0]=flock.x+Math.cos(turn)*radius;bird.pose[2]=flock.z+Math.sin(turn)*radius*.8;
-        bird.pose[1]=flock.height+Math.sin(this.time*.7+phase)*(flock.swarm?11:5)+(flock.swarm?(i%7)*3:i*2)+wild*(55+i%9*9);
-        const way=i%2||!flock.gull?1:-1;bird.heading=Math.atan2(-Math.sin(turn)*way,Math.cos(turn)*.8*way);
-        bird.panic=wild;bird.flap=this.time*(9+i%3+wild*9)+phase;
+        /* A loose arrow head: everyone flies where the leader was a moment ago, a little to the side. Starlings keep no
+           order. Frightened birds climb and scatter, then close up again. */
+        const {flock,index:i,phase}=bird,wild=smoothstep(flock.startle*1.4),rank=flock.swarm?1.2+1.2*Math.sin(i*2.4+this.time*.21):Math.ceil(i/2)*.34,at=this.time-rank,p=this.along(flock,at),q=this.along(flock,at+.12);
+        const way=Math.atan2(q[0]-p[0],q[1]-p[1]),side=(flock.swarm?Math.sin(this.time*.5+i*1.7)*17+Math.sin(i*5.1)*9:(i%2?1:-1)*Math.ceil(i/2)*5+Math.sin(this.time*.6+phase)*1.6)*(1+wild*3.2)+wild*Math.sin(phase*3)*24;
+        bird.pose[0]=p[0]+Math.cos(way)*side;bird.pose[2]=p[1]-Math.sin(way)*side;
+        bird.pose[1]=flock.height+Math.sin(this.time*.45+rank)*(flock.swarm?5:3)+(flock.swarm?Math.sin(this.time*.7+i*1.3)*9:i%3*.8)+wild*(55+i%9*9);
+        if(!i){flock.x=p[0];flock.z=p[1];}
+        bird.heading=way;bird.panic=wild;bird.flap=this.time*(9+i%3+wild*9)+phase;
       }
       return this.actors;
     }

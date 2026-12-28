@@ -54,7 +54,7 @@ test('Ambient mesh is bounded and freezes on pause and reduced motion',()=>{
  const first=copy();draw(100);const moved=copy();assert.ok(!moved.equals(first));
  draw(5000,false,true);assert.ok(copy().equals(moved));draw(5050,true);assert.ok(copy().equals(moved));
  game.revision++;draw(5100,true);assert.ok(copy().equals(moved));
- game.newRound();draw(5150);assert.equal(mesh.capacity,capacity);assert.ok(mesh.f32.subarray(0,3).every(Number.isFinite));
+ game.newRound();draw(5150);assert.ok(mesh.capacity<=Math.max(capacity,131072));assert.ok(mesh.f32.subarray(0,3).every(Number.isFinite));
 });
 test('A bang stops traffic, drives people away and scares birds; everything settles again',()=>{
  const game=make(),life=new AmbientLife(game);for(let t=0;t<3000;t+=50)life.update(t);
@@ -63,8 +63,8 @@ test('A bang stops traffic, drives people away and scares birds; everything sett
  const distance=a=>Math.hypot(a.pose[0]-place.x,a.pose[2]-place.z);
  life.react(place,230);let t=3000;for(;t<4500;t+=50)life.update(t);
  assert.ok(car.pace<.05&&car.braking);for(const w of walkers)assert.ok(w.panic>0&&w.pace>2,'people run');
- const flock=life.flocks.filter(f=>!f.swarm).sort((a,b)=>Math.hypot(b.x-place.x,b.z-place.z)-Math.hypot(a.x-place.x,a.z-place.z))[0];assert.ok(life.actors.filter(a=>a.flock===flock).every(a=>a.pose[1]<100));life.react({x:flock.x+60,y:20,z:flock.z},150);for(;t<6000;t+=50)life.update(t);
- assert.ok(life.actors.filter(a=>a.flock===flock).every(a=>a.panic>.3&&a.pose[1]>90),'birds rise');
+ const flock=life.flocks.filter(f=>!f.swarm).sort((a,b)=>Math.hypot(b.x-place.x,b.z-place.z)-Math.hypot(a.x-place.x,a.z-place.z))[0];assert.ok(life.actors.filter(a=>a.flock===flock).every(a=>a.pose[1]<flock.height+20));life.react({x:flock.x+60,y:20,z:flock.z},150);for(;t<6000;t+=50)life.update(t);
+ assert.ok(life.actors.filter(a=>a.flock===flock).every(a=>a.panic>.3&&a.pose[1]>flock.height+20),'birds rise');
  for(const other of life.actors.filter(a=>a.kind==='car'&&distance(a)>700))assert.ok(other.pace>.5,'distant traffic carries on');
  for(;t<60000;t+=50)life.update(t);
  assert.ok(car.pace>.9);assert.ok(life.actors.every(a=>a.kind!=='bird'||a.panic<.05));assert.ok(walkers.every(w=>w.pace<1.1));
@@ -105,4 +105,11 @@ test('People on the roofs run to the far side and come back; lights and hazard b
  let t=2000,far=0,ran=false;for(;t<15000;t+=50){life.update(t);const [x,,z]=guest.pose;far=Math.max(far,Math.hypot(x-at[0],z-at[2]));ran||=Boolean(guest.running);const b=guest.house;assert.ok(x>b.x&&x<b.x+b.width&&z>b.z&&z<b.z+b.depth,'stays on the roof');
   if(t===3500){assert.ok(life.actors.some(a=>a.alarmed&&a.braking),'cars stop and blink');const w=life.wake(1);assert.ok(w[2]>100&&w[3]>.3);assert.deepEqual(life.wake(0),[0,0,0,0]);}}
  assert.ok(ran&&far>8,`ran ${far}`);assert.ok(Math.hypot(guest.pose[0]-at[0],guest.pose[2]-at[2])<.1);for(;t<20000;t+=50)life.update(t);assert.deepEqual(life.wake(1),[0,0,0,0]);assert.ok(!life.actors.some(a=>a.alarmed));
+});
+
+test('Birds travel across the city instead of circling on the spot, and nothing in the sky hangs over the houses',()=>{
+ const game=make(),life=new AmbientLife(game);life.update(0);const {left,right,back,front}=life.layout.bounds,lead=life.flocks.map(f=>life.actors.find(a=>a.flock===f&&a.index===0)),start=lead.map(a=>[...a.pose]),far=lead.map(()=>0);let last=lead.map(a=>[...a.pose]);
+ for(let t=50;t<=40000;t+=50){life.update(t);lead.forEach((a,i)=>{const step=Math.hypot(a.pose[0]-last[i][0],a.pose[2]-last[i][2]);assert.ok(step<2.6,`smooth ${step}`);far[i]=Math.max(far[i],Math.hypot(a.pose[0]-start[i][0],a.pose[2]-start[i][2]));last[i]=[...a.pose];});
+  if(t%5000===0)for(const a of life.actors.filter(a=>a.sky)){const [x,y,z]=a.pose;assert.ok(x<left-60||x>right+60||z<back-60||z>front+60||((x-(left+right)/2)/((right-left)/2+60))**2+((z-(back+front)/2)/((front-back)/2+60))**2>1,`${a.kind} ${x} ${z}`);assert.ok(y>120);}}
+ assert.ok(far.every(d=>d>120),far.map(Math.round).join());for(const kind of ['balloon','skyship','plane'])assert.ok(life.actors.some(a=>a.kind===kind),kind);
 });

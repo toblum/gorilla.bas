@@ -7,14 +7,15 @@
   const LENGTH = 9, ACT = { arrive: 1.25, seat: 2.0, ignite: 2.2, lift: 3.0 }, CURVE = 46, BELLY = 10.5;
   const add = (p, ...parts) => parts.reduce((s, [v, k]) => s.map((n, i) => n + v[i] * k), p);
   // Quarter of a second of shaking before anything moves, then faster and faster, out over the bay.
-  function place(home, yaw, u) {
-    const side = [Math.cos(yaw), 0, -Math.sin(yaw)], wait = add(home, [side, 52], [[0, 1, 0], 16]);
+  // `hand` says on which side of the winner the ship waits, 1 is the right.
+  function place(home, yaw, u, hand = 1) {
+    const side = [Math.cos(yaw) * hand, 0, -Math.sin(yaw) * hand], wait = add(home, [side, 52], [[0, 1, 0], 16]);
     const come = 1 - smooth(u / ACT.arrive), climb = Math.max(0, u - ACT.lift), up = 250 * smooth(climb / 5.4) + 30 * smooth(climb / 1.6), out = 1050 * smooth((climb - .8) / 5.2) ** 1.25;
     const rest = Math.max(0, u - LENGTH), hover = Math.sin(u * 1.7) * (u < ACT.ignite ? 1.2 : 2.2 * smooth(rest));
     return [wait[0] + side[0] * come * 260, wait[1] + up + come * 190 + hover, wait[2] + side[2] * come * 260 + out];
   }
-  function flight(home, yaw, u) {
-    const centre = place(home, yaw, u), away = smooth((u - 4.4) / 3.4), late = Math.max(0, u - LENGTH);
+  function flight(home, yaw, u, hand = 1) {
+    const centre = place(home, yaw, u, hand), away = smooth((u - 4.4) / 3.4), late = Math.max(0, u - LENGTH);
     // The camera ends in front of the rider with the whole city behind; the shorter way round.
     const turn = Math.atan2(Math.sin(-yaw), Math.cos(-yaw)), view = yaw + turn * away + .16 * Math.sin(late * .22), axis = yaw + turn * away;
     const roll = .16 * Math.sin(u * 1.1) * smooth((u - ACT.lift) / 2) - .22 * (1 - smooth(u / ACT.arrive)), side = [Math.cos(axis), 0, -Math.sin(axis)];
@@ -27,6 +28,19 @@
     // From below while it lifts off, level with the rider at the end.
     const pitch = .13 - .40 * smooth((u - 2.6) / 1.2) * (1 - smooth((u - 4.7) / 2.2)) - .09 * smooth((u - 7) / 2), distance = 118 + 34 * both * (1 - rise) + 60 * smooth((u - 3) / 1.2) * (1 - smooth((u - 6) / 2.4));
     return { centre, right, up, side, rider, seated: hop >= 1, flying: u > ACT.lift, power, axis, pose: { yaw: view, pitch, distance, target } };
+  }
+  /* How much of the scene would stick in walls: the ship from its approach to the climb, and the eye that watches.
+     `solid` tells whether a point lies in a house. 0 means a clear pad. */
+  function clutter(home, yaw, hand, solid) {
+    let bad = 0;
+    for (const u of [.5, .8, 1.1, 1.6, 2.4, 3.2, 3.8, 4.5]) {
+      const { centre: c, side, pose: { yaw: v, pitch, distance, target } } = flight(home, yaw, u, hand);
+      // The banana curves up towards both ends; the nozzle hangs under its middle.
+      for (const along of [-42, -28, -14, 0, 14, 28, 42]) for (const [y, w] of [[along ? -12 : -21, 0], [0, -14], [0, 14], [12, 0], [30, 0]]) if (solid(c[0] + side[0] * along - side[2] * w, c[1] + along * along / 92 + y, c[2] + side[2] * along + side[0] * w)) bad++;
+      const eye = [target[0] + Math.sin(v) * Math.cos(pitch) * distance, target[1] + Math.sin(pitch) * distance, target[2] + Math.cos(v) * Math.cos(pitch) * distance];
+      for (let k = 0; k <= 1; k += .1) { const p = eye.map((n, i) => n + (target[i] - n) * k); if (solid(...p)) bad += k < .3 ? 3 : 1; }
+    }
+    return bad;
   }
   const color = c => typeof c === 'string' ? [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255) : c;
   // A round body along a curve: rings = [centre, radius, colour]; `flat` is the direction out of the plane of the curve.
@@ -67,15 +81,15 @@
     for (let i = 0; i < 9; i++) { const k = i / 9, q = add(down, [pose.up, -k * 46 * p * flick]); out.puff(...q, (8.5 - 6.4 * k) * (.55 + .45 * p), k < .3 ? [1, .97, .8] : k < .6 ? [1, .76, .32] : [1, .42, .14], .9 * (1 - k * .75), { add: .85, seed: hash(i), spin: u * 9 + i }); }
     out.puff(...add(down, [pose.up, -12]), 46 * p * flick, [1, .60, .24], .42 * p, { add: 1, kind: KIND.glow });
     // Smoke stays where it was blown out, so the way up can be read from it.
-    for (let i = 0; i < 40; i++) { const age = i * .055 + (u * 18 % 1) * .055, then = u - age; if (then < 0 || then > film.length) continue; const q = place(film.home, film.yaw, then), k = age / 2.2, h = hash(Math.floor(u * 18) - i); if (then < ACT.ignite) continue; out.puff(q[0] + (h - .5) * 9 * (1 + k * 3), q[1] - 34 - k * 40, q[2] + (hash(i * 3) - .5) * 14 * (1 + k), 7 + k * 26, [.80, .77, .74].map((v, c) => Math.min(1, v * light[c] + [.55, .26, .10][c] * (1 - k) ** 4)), .55 * (1 - k) ** 1.2, { seed: h, spin: h * 6 + u * .3 }); }
+    for (let i = 0; i < 40; i++) { const age = i * .055 + (u * 18 % 1) * .055, then = u - age; if (then < 0 || then > film.length) continue; const q = place(film.home, film.yaw, then, film.hand), k = age / 2.2, h = hash(Math.floor(u * 18) - i); if (then < ACT.ignite) continue; out.puff(q[0] + (h - .5) * 9 * (1 + k * 3), q[1] - 34 - k * 40, q[2] + (hash(i * 3) - .5) * 14 * (1 + k), 7 + k * 26, [.80, .77, .74].map((v, c) => Math.min(1, v * light[c] + [.55, .26, .10][c] * (1 - k) ** 4)), .55 * (1 - k) ** 1.2, { seed: h, spin: h * 6 + u * .3 }); }
     // The roof drowns in it.
-    const since = u - ACT.ignite, [hx, hy, hz] = place(film.home, film.yaw, ACT.ignite);
+    const since = u - ACT.ignite, [hx, hy, hz] = place(film.home, film.yaw, ACT.ignite, film.hand);
     if (since > 0 && since < 5) for (let i = 0; i < 46; i++) { const h = hash(i * 3), age = since - h * 1.5; if (age < 0) continue; const k = age / 3.4; if (k >= 1) continue; const a = i * 2.399, r = (10 + 66 * hash(i * 7)) * (1 - Math.exp(-age * 2.2)); out.puff(hx + Math.cos(a) * r, hy - 30 + 6 * age * h + 8 * Math.exp(-age), hz + Math.sin(a) * r, 9 + 25 * k, [.84, .80, .76].map((v, c) => Math.min(1, v * light[c] + [.62, .30, .12][c] * Math.exp(-age * 1.6))), .72 * (1 - k) * smooth(age * 6), { seed: h, spin: a + age * (h - .5) }); }
     // A thin layer of cloud on the way.
     const deck = film.home[1] + 215; if (u > 4) for (let i = 0; i < 26; i++) { const h = hash(i * 11 + 2), at = 120 + 820 * i / 26, q = [film.home[0] + (hash(i * 5) - .5) * 620, deck + (h - .5) * 70, film.home[2] + at], far = Math.hypot(...q.map((v, k) => v - film.eye[k])); out.puff(...q, 70 + 60 * h, [.62, .68, .80].map((v, c) => Math.min(1, v * light[c] * 1.5 + .05)), .20 * smooth((far - 90) / 200) * smooth((u - 4) / 1.2), { seed: h, spin: h * 6 }); }
     if (pose.flying) for (let i = 0; i < 7; i++) { const every = 3.1 + hash(i) * 1.6, clock = u - ACT.lift - i * .47, n = Math.floor(clock / every); if (clock < 0) continue; const s = i * 13 + n * 71; firework(out, film.home[0] + (hash(s) - .5) * 760, film.home[1] + 110 + hash(s + 1) * 120, film.home[2] + (hash(s + 2) - .5) * 420, clock - n * every, s, KIND); }
     const hang = moonPlace(film); out.puff(hang.x, hang.y + 30 * hang.size, hang.z, 300 * hang.size, [1, .88, .55], .28, { add: 1, kind: KIND.glow });
   }
-  const api = { LENGTH, ACT, flight, place, ship, moon, effects, firework };
+  const api = { LENGTH, ACT, flight, place, clutter, ship, moon, effects, firework };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GorillaRocket3D = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

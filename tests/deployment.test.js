@@ -23,5 +23,5 @@ test('The build publishes exactly the documented files', () => {
   const build = fs.readFileSync(path.join(root, 'scripts/build.mjs'), 'utf8');
   const published = [...build.match(/const files = \[([^\]]+)\]/)[1].matchAll(/'([^']+)'/g)].map(match => match[1]);
   assert.deepEqual([...published].sort(), [...documented].sort());
-  assert.equal(published.length, 34);
+  assert.equal(published.length, 35);
 });

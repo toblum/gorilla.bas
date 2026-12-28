@@ -209,6 +209,17 @@
         }`,`
         precision mediump float;uniform vec3 uTint;varying float vFade;
         void main(){gl_FragColor=vec4(uTint,.05+.24*vFade);}`,['aDrop']);
+      // Snow uses the same drops, one point each: slow, swaying, larger the closer they are.
+      this.snowfall=compile(`
+        attribute vec4 aDrop;uniform mat4 uMatrix;uniform vec3 uFocus,uFall;uniform float uTime,uGrain;varying float vFade;
+        void main(){
+          vec3 box=vec3(460.0,320.0,460.0);
+          vec3 p=fract(aDrop.xyz+(uFall*uTime-uFocus)/box)*box-box*.5+uFocus;
+          p.xz+=vec2(sin(uTime*.9+aDrop.x*40.0),cos(uTime*.7+aDrop.z*40.0))*3.2;
+          gl_Position=uMatrix*vec4(p,1.0);float size=uGrain*(.7+.7*aDrop.y)/max(gl_Position.w,1.0);gl_PointSize=clamp(size,1.6,9.0);vFade=clamp(size,.35,1.0)*smoothstep(14.0,40.0,gl_Position.w);
+        }`,`
+        precision mediump float;uniform vec3 uTint;varying float vFade;
+        void main(){vec2 q=gl_PointCoord*2.0-1.0;float d=dot(q,q);if(d>1.0)discard;gl_FragColor=vec4(uTint,(1.0-d)*.86*vFade);}`,['aDrop']);
       this.drops=2600;const rain=new Float32Array(this.drops*8);
       for(let i=0;i<this.drops;i++){const h=n=>{const v=Math.sin(i*n)*43758.5453;return v-Math.floor(v);};
         for(let end=0;end<2;end++)rain.set([h(12.9898),h(78.233),h(37.719),end],(i*2+end)*4);}
@@ -276,6 +287,15 @@
       gl.uniform4fv(u.uFlash,view.flash);gl.uniform1f(u.uFlashRadius,view.flashRadius);
       gl.bindBuffer(gl.ARRAY_BUFFER,this.seaBuffer);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,0,0);
       gl.drawArrays(gl.TRIANGLES,0,this.seaCount);
+    }
+    drawSnow(view,wind,windZ) {
+      const amount=view.light.weather.flakes||0;if(!amount)return;
+      const gl=this.gl,u=this.snowfall.uniforms;gl.useProgram(this.snowfall.program);
+      gl.uniformMatrix4fv(u.uMatrix,false,view.matrix);gl.uniform1f(u.uTime,view.time%600);gl.uniform1f(u.uGrain,(gl.drawingBufferHeight||700)*1.5);
+      gl.uniform3fv(u.uFall,[wind*2.4,-30,windZ*2.4]);gl.uniform3fv(u.uFocus,view.eye.map((v,i)=>v+view.forward[i]*190));
+      gl.uniform3fv(u.uTint,view.light.fog.map(v=>Math.min(1,v*.45+.56)));
+      gl.bindBuffer(gl.ARRAY_BUFFER,this.rainBuffer);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,32,0);
+      gl.depthMask(false);gl.drawArrays(gl.POINTS,0,Math.floor(this.drops*Math.min(1,amount)));gl.depthMask(true);
     }
     drawRain(view,wind,windZ) {
       const amount=view.light.weather.rain;if(!amount)return;

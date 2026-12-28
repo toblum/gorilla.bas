@@ -34,6 +34,7 @@ effects3d.js
 city3d.js
 gorilla3d.js
 sound.js
+sound3d.js
 visuals.js
 scenery.js
 finale.js
@@ -65,6 +66,19 @@ Die öffentliche Adresse ist [gorillas.sparebytes.dev](https://gorillas.sparebyt
 Jeder Push auf `main` löst über die vorhandene GitHub-App einen Build in Coolify aus. Nixpacks führt `npm test && npm run build` aus; anschließend liefert Nginx ausschließlich das Verzeichnis `/dist` über HTTPS aus. Für Pull Requests von Repository-Inhabern, Mitgliedern und Collaborators erstellt Coolify automatisch eine isolierte Vorschau unter `https://<PR-NUMMER>.gorillas.sparebytes.dev`; Fork-PRs fremder Personen werden nicht automatisch ausgeführt.
 
 Der Build benötigt Node.js 22 oder neuer und kopiert nur die vierunddreißig Spieldateien. Die Version aus `package.json` und die kurze Commit-ID erscheinen im Footer; `/version.json` enthält beide Werte maschinenlesbar. Dafür muss in Coolify unter **Advanced → Source commit availability** die Option **Available during build** gesetzt sein. Lokal lässt sich die Ausgabe mit `npm run build` erzeugen. Ohne Build bleibt der direkte Dateistart möglich.
+
+## Neu in Version 2.4: Winter, Flugschule und Studioklang
+
+- **Winter:** Etwa jede sechste Stadt liegt im Schnee, auf Dächern, Bäumen und Feldern, und bleibt es für das ganze Match. Unter **Wetter** lässt sich „Winter mit Schnee“ auch wählen, ebenso Klar, Bewölkt, Regen und Nebel. In Schnee springt der Flummi schwächer. Häuser und Wind eines Stadt-Codes bleiben gleich.
+- **Stechen mit neuem Wind:** Trafen beide, dreht jetzt der Wind. Der letzte Wurf trifft also nicht einfach noch einmal, beide müssen neu zielen und haben dafür dieselben Bedingungen.
+- **Flugschule:** Vor dem ersten Wurf begrüßt eine Karte über der Stadt. Danach werden Winkel, Stärke, Wurf und Korrektur an den echten Reglern geübt; jeder Schritt hakt sich selbst ab.
+- **Klang:** Bananapolis hat ein eigenes Klangstudio (`sound3d.js`): geschichtete Explosionen, fallender Schutt, Gorillastimmen, Jubel, Musik zum Abflug und Hall zwischen den Häusern, alles im Browser erzeugt. Classic, 2D und das einfache 3D behalten ihre Lautsprechertöne.
+- **Aufräumen:** Nach einem Einsturz löscht die Feuerwehr, dann tragen Bagger und Kipper den Schutt ab. Menschen kommen aus verschiedenen Haustüren und laufen durch die Stadt, statt sich an einer Stelle zu sammeln.
+- **Schilder:** Läden heißen passend zum Viertel, und jeder Name kommt in einer Stadt nur einmal vor. Auf Dächern sitzen Menschen nur noch dort, wo es eine Terrasse gibt.
+- **Abflug:** Die Rakete startet von einem freien Dach. Auch ein Auftrag mit drei Sternen endet mit dem Abflug.
+- **Startdialog:** „Zu zweit hier“ oder „Allein gegen den Computer“ ist die erste Frage. Die roten Rahmen um gewählte Felder sind weg; wer mit der Tabulatortaste geht, sieht weiterhin einen ruhigen Rahmen.
+- **Himmel:** Heißluftballons treiben um die Stadt, ein Zeppelin macht Rundflüge und ein kleines Flugzeug zieht ein Banner. Sie bleiben außerhalb der Stadt und stören keinen Wurf. Vögel ziehen in Schwärmen über die Dächer, statt an einer Stelle zu kreisen.
+- **Ruhigeres Bild:** Straßen überlappen sich nicht mehr, Kreuzungen flackern nicht.
 
 ## Neu in Version 2.3: Bananapolis und das einfache 3D
 

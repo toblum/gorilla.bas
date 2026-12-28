@@ -23,7 +23,7 @@
   const PROP_TYPES = ['watertank', 'gastank', 'crane', 'crate', 'airship'];
   const IMPACT_TYPES = ['gorilla', 'building', 'ground', 'water', 'prop'];
   const PLOT_KINDS = ['building', 'park', 'plaza', 'landmark', 'yard', 'water'], STYLES = ['office', 'brick', 'deco', 'block', 'tower', 'warehouse'];
-  const FORMS = ['slab', 'stepped', 'twin', 'crown', 'chimney'], WEATHER = ['clear', 'cloudy', 'rain', 'fog'], LAYOUTS = ['grid', 'canal', 'staggered', 'ring', 'boulevard'];
+  const FORMS = ['slab', 'stepped', 'twin', 'crown', 'chimney'], WEATHER = ['clear', 'cloudy', 'rain', 'fog', 'snow'], WINTERS = 1 / 6, LAYOUTS = ['grid', 'canal', 'staggered', 'ring', 'boulevard'];
   const WIN_REASONS = ['hit', 'fall', 'self', 'gas', 'crushed', 'shootout'];
   // Canyon wind: [altitude, additional share of the wind above it]; half the wind blows below the first layer.
   const CANYON = [[120, .5], [220, .6]];
@@ -69,7 +69,7 @@
   // NIGHT: hour of the deciding round, TRIES: pairs of roofs looked at between two rounds, THIN: points kept of a flight in the chronicle.
   const NIGHT = 22.5, TRIES = 44, THIN = 16;
   // SHOOTOUTS: how often a tie is repeated before the round ends in a draw. EVEN: closer together than this (metres) is a tie.
-  const LAST = 'Letzte Banane: Triffst du auch, entscheidet ein Stechen.', SHOOTOUTS = 3, EVEN = 1;
+  const LAST = 'Letzte Banane: Triffst du auch, dreht der Wind und ein Stechen entscheidet.', SHOOTOUTS = 3, EVEN = 1;
   // Trying out a means for a task: elevations, typical errors in metres (along, across), and the advantage that counts.
   const ELEVATIONS = [40, 52, 64, 75], ERRORS = [[0, 0], [18, 0], [-18, 0], [32, 6], [-32, -6], [0, 16], [0, -16], [12, 11], [-12, -11], [24, -12], [-24, 12]], EDGE = .17;
   // Metres that the wind may carry a throw at 60 degrees aside, and by how much that may change from one throw to the next.
@@ -284,9 +284,11 @@
     }
     return { level, damage };
   }
+  // The weather asked for, while the first round is laid out: the base class starts that round before the options are complete.
+  let wished = null;
   class Game3D extends base.Game {
     reset(options = this.options || {}) {
-      const { replay, trace, follow, cpu, profile, newCities } = options, seed = String(options.seed ?? '').trim().slice(0, 24);
+      const { replay, trace, follow, cpu, profile, newCities, weather } = options, seed = String(options.seed ?? '').trim().slice(0, 24);
       // game.seed always names the running city, options.seed only a seed the players asked for.
       this.seed = seed || Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(this.random() * 32)]).join('');
       this.stats = [0, 1].map(() => ({ throws: 0, floors: 0, collapses: 0, biggest: 0, farthest: 0 }));
@@ -294,8 +296,8 @@
       this.roundValue = 1; this.scored = 0; this.draw = false; this.winner = null;
       this.moves = []; this.chronicle = []; this.chapter = null; this.homing = []; this.moved = false; this.city = 0;
       // The clock of an earlier match must not reach into this one: the same code always starts at the same hour.
-      this.dayHour = undefined; super.reset(options);
-      Object.assign(this.options, { replay: replay !== false, trace: trace !== false, profile: profile !== false, seed: seed || null, newCities: newCities === true, cpu: Object.hasOwn(CPU, cpu ?? '') ? cpu : null });
+      this.dayHour = undefined; wished = WEATHER.includes(weather) ? weather : null; try { super.reset(options); } finally { wished = null; }
+      Object.assign(this.options, { replay: replay !== false, trace: trace !== false, profile: profile !== false, seed: seed || null, newCities: newCities === true, weather: WEATHER.includes(weather) ? weather : null, cpu: Object.hasOwn(CPU, cpu ?? '') ? cpu : null });
       if (typeof follow === 'boolean') this.options.follow = follow;
     }
     setDayHour(hour) {
@@ -337,7 +339,7 @@
         const lasting = !fresh && !this.options.newCities; if (lasting) this.advanceDay(); else this.randomizeDaylight(this.random);
         this.chapter = { round: this.round, hour: this.dayHour, from: fresh ? null : earlier };
         if (lasting) {
-          this.weather = this.pick(DISTRICTS[this.district.id].weather); this.topples = this.topples.map(t => ({ ...t, cells: [], landed: true }));
+          this.forecast(DISTRICTS[this.district.id].weather); this.topples = this.topples.map(t => ({ ...t, cells: [], landed: true }));
           if (this.relocate()) {
             this.undermine();
             this.refill(fresh, tied, beaten); this.homing = (before === 0 ? [1, 0] : before === 1 ? [0, 1] : [this.turn, 1 - this.turn]).filter(p => !(this.options.cpu && p));
@@ -347,7 +349,7 @@
           this.moved = true;
         }
         this.city++; this.topples = []; const id = this.pick(Object.keys(DISTRICTS).filter(d => d !== this.district?.id)), district = DISTRICTS[id];
-        this.district = { id, name: district.name, rule: { ...RULES[id] } }; this.weather = this.pick(district.weather);
+        this.district = { id, name: district.name, rule: { ...RULES[id] } }; this.forecast(district.weather);
         this.landscape = this.pick(LANDSCAPES.filter(l => l !== this.landscape));
         const layouts = district.layouts.filter(l => l !== this.layout); this.layout = this.pick(layouts.length ? layouts : LAYOUTS);
         const extra = id === 'garden' ? this.pick(SPECIALS) : null;
@@ -510,6 +512,14 @@
       }
       if (this.gusts) this.nextWind = this.gust(1);
     }
+    /* The sky of a round: the one asked for, or drawn from the quarter. One city in six lies in deep winter, for the whole
+       match. That is decided apart from the other dice, so every city code still leads to the same houses and winds. */
+    forecast(list) {
+      const drawn = this.pick(list), asked = this.options.weather ?? wished, dice = seededRandom(`winter/${this.city}/${this.seed}/`), winter = (dice(), dice()) < WINTERS;
+      this.weather = asked || (winter ? 'snow' : drawn); 
+      // Only needed while this round is being laid out, so it is no part of the saved match.
+      Object.defineProperty(this, 'unsettled', { value: ['rain', 'cloudy'].includes(asked || drawn) || asked === 'snow', writable: true, configurable: true, enumerable: false });
+    }
     // New wind for a round.
     blow(plan) {
       // Drift grows with flight time, so thin gravity gets proportionally gentler wind.
@@ -517,14 +527,14 @@
       this.gusts = null; this.nextWind = null;
       this.wind = this.integer(-windiest, windiest); this.windZ = this.integer(-sideways, sideways);
       if (this.district.id === 'harbor') {
-        const storm = ['rain', 'cloudy'].includes(this.weather);
+        const storm = this.unsettled ?? ['rain', 'cloudy', 'snow'].includes(this.weather);
         this.gusts = { storm, angle: this.integer(0, 359), step: this.pick(storm ? [-40, -32, 32, 40] : [-26, -20, 20, 26]), speed: Math.max(2, this.integer(5, 9) * breeze) };
         ({ x: this.wind, z: this.windZ } = this.gust(0)); this.nextWind = this.gust(1);
       }
     }
     // What the weather does to this round, or '' if it only changes the picture.
     get weatherRule() {
-      return [this.weather === 'rain' && 'Regen: Der Flummi springt schwächer.', this.gusts?.storm && 'Sturm: Der Wind springt weiter um.', this.weather === 'fog' && 'Nebel: schlechte Sicht, die Würfe fliegen wie immer.'].filter(Boolean).join(' ');
+      return [this.weather === 'rain' && 'Regen: Der Flummi springt schwächer.', this.weather === 'snow' && 'Schnee: Der Flummi springt schwächer.', this.gusts?.storm && 'Sturm: Der Wind springt weiter um.', this.weather === 'fog' && 'Nebel: schlechte Sicht, die Würfe fliegen wie immer.'].filter(Boolean).join(' ');
     }
     windAt(y = 0) {
       const factor = this.district.id === 'downtown' ? CANYON.reduce((f, [height, extra]) => f + (y > height ? extra : 0), .5) : 1;
@@ -1190,7 +1200,7 @@
       let axis = 'y';
       if (hit.type === 'building') axis = ['y', 'x', 'z'].find(k => this.terrainAt(...['x', 'y', 'z'].map(j => j === k ? hit[j] : at[j]))) || 'y';
       const w = gained(s, time, this.wind, this.options.gravity, this.windZ), v = { x: s.vx + w.x, y: s.vy - this.options.gravity * time, z: s.vz + w.z };
-      const spring = this.weather === 'rain' ? WET : 1; let low = false;
+      const spring = ['rain', 'snow'].includes(this.weather) ? WET : 1; let low = false;
       if (axis === 'y' && v.y < 0) {
         // Roofs and streets throw it almost straight up, so a short throw does not simply hop on into the target.
         // Only below a ceiling does it skip along between floor and slab, low enough to meet whoever stands there.
@@ -1831,10 +1841,20 @@
       loser.alive = false; loser.fall = loser.push = null;
       this.crown({ player: best.player, type: 'normal', reason: 'shootout', kind: 'shootout', distance: Math.round(Math.hypot(g.x - loser.x, g.z - loser.z)) }); return true;
     }
+    /* A new wind for a shootout, far enough from the present one to carry the last throw off its target, but no stronger
+       than the ones this gravity knows. The seed decides, so a replay blows the same way. */
+    turnedWind(round) {
+      const random = seededRandom(`${this.seed}/${this.round}/duel/${round}`), slow = Math.min(1, this.options.gravity / 4.9), half = v => Math.round(v * 2) / 2 || 0; let best = null;
+      for (let i = 0; i < 24; i++) {
+        const a = random() * 2 * Math.PI, speed = (4 + 6 * random()) * slow, x = half(Math.cos(a) * speed), z = half(Math.sin(a) * speed), change = Math.hypot(x - this.wind, z - this.windZ);
+        if (!best || change > best.change) best = { x, z, change }; if (change >= 9 * slow) break;
+      }
+      return { x: best.x, z: best.z };
+    }
     callShootout(round, first, throws = []) {
       this.shootout = { round, first, throws }; const g = this.gorillas[first]; for (const o of this.gorillas) o.dazed = false;
-      // The wind stays as it is; only a repeated shootout shifts it by a breath, so that nobody can throw the same hit for ever.
-      if (round > 1) { this.wind += this.wind > 0 ? -1 : 1; this.windZ += (seededRandom(`${this.seed}/${this.round}/duel/${round}`)() < .5 ? -1 : 1) * .5; }
+      // The wind turns for every shootout, alike for both: whoever only repeats the throw that has just hit goes astray.
+      ({ x: this.wind, z: this.windZ } = this.turnedWind(round));
       if (this.gusts) this.nextWind = { x: this.wind, z: this.windZ };
       this.emit('shootout', g.x, g.y, g.z, { round, player: first });
     }
@@ -1959,8 +1979,8 @@
     /* Bytes: version, options, moves, digest of the state reached, checksum. Written with 64 harmless characters. */
     pack(game) {
       if (!game?.moves || game.mission || game.moves.length > MOVES || !['aiming', 'celebrating', 'roundOver', 'matchOver'].includes(game.phase)) return null;
-      const { names, gravity, target, cpu, newCities, aimAssist } = game.options, out = [PACK], num = v => { while (v > 127) { out.push(v & 127 | 128); v = Math.floor(v / 128); } out.push(v); }, text = v => { const bytes = new TextEncoder().encode(v); num(bytes.length); out.push(...bytes); };
-      out.push((newCities ? 1 : 0) | (aimAssist ? 2 : 0) | 1 + Object.keys(CPU).indexOf(cpu) << 2); num(target); num(Math.round(gravity * 100)); names.map(plainName).forEach(text); text(game.seed); num(game.moves.length);
+      const { names, gravity, target, cpu, newCities, aimAssist, weather } = game.options, out = [PACK], num = v => { while (v > 127) { out.push(v & 127 | 128); v = Math.floor(v / 128); } out.push(v); }, text = v => { const bytes = new TextEncoder().encode(v); num(bytes.length); out.push(...bytes); };
+      out.push((newCities ? 1 : 0) | (aimAssist ? 2 : 0) | 1 + Object.keys(CPU).indexOf(cpu) << 2 | 1 + WEATHER.indexOf(weather) << 4); num(target); num(Math.round(gravity * 100)); names.map(plainName).forEach(text); text(game.seed); num(game.moves.length);
       for (const m of game.moves) {
         const kind = KINDS.indexOf(m.k); if (m.k !== 'throw') out.push(kind | (m.k === 'stock' ? m.p << 3 | STOCK.indexOf(m.t) << 4 : m.k === 'home' ? m.p << 3 : 0)); if (m.k === 'jump' || m.k === 'home') num(m.b); if (m.k === 'hour') num(Math.round(m.h * 60));
         // Mostly whole numbers; only others are written in hundredths.
@@ -1978,7 +1998,7 @@
         const tail = bytes.splice(-6), three = i => tail[i] | tail[i + 1] << 8 | tail[i + 2] << 16, check = three(0); if (hash([...bytes, check]) !== three(3)) return null;
         let at = 0; const fail = () => { throw new RangeError('pack'); }, byte = () => at < bytes.length ? bytes[at++] : fail(), num = max => { let v = 0, scale = 1; for (let k = 0; k < 4; k++, scale *= 128) { const b = byte(); v += (b & 127) * scale; if (b < 128) return v <= max ? v : fail(); } return fail(); };
         const text = max => { const n = num(max * 4); if (at + n > bytes.length) fail(); const v = new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(bytes.slice(at, at + n))); at += n; return v.length <= max ? v : fail(); };
-        if (byte() !== PACK) return null; const flags = byte(); if (flags > 15) return null;
+        if (byte() !== PACK) return null; const flags = byte(); if (flags >> 4 > WEATHER.length) return null;
         const target = num(99), gravity = num(3000) / 100, names = [text(18), text(18)], seed = text(24); if (target < 1 || gravity < .5 || names.some(n => n !== plainName(n)) || !seed || seed !== seed.trim()) return null;
         const moves = Array.from({ length: num(MOVES) }, () => {
           const head = byte(), k = KINDS[head & 7]; if (k === undefined) fail();
@@ -1987,7 +2007,7 @@
           if (head > 7) fail(); return k === 'jump' ? { k, b: num(79) } : k === 'hour' ? { k, h: num(1435) / 60 } : { k };
         });
         if (at !== bytes.length || !moves.every(soundMove)) return null;
-        return { options: { names, target, gravity, seed, cpu: [null, ...Object.keys(CPU)][flags >> 2] ?? null, newCities: Boolean(flags & 1), aimAssist: Boolean(flags & 2) }, moves, check };
+        return { options: { names, target, gravity, seed, cpu: [null, ...Object.keys(CPU)][flags >> 2 & 3] ?? null, weather: WEATHER[(flags >> 4) - 1] ?? null, newCities: Boolean(flags & 1), aimAssist: Boolean(flags & 2) }, moves, check };
       } catch { return null; }
     },
     // Reads a packed match and plays it. Null also if the result is not the one the sender had.

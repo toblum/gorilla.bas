@@ -313,7 +313,7 @@
     precision highp float;
     uniform vec3 uSun,uHalo,uAmbient,uDirect,uFog,uSky,uGlow,uEye,uUp;
     uniform vec4 uFlash,uBananaLight,uActorLight0,uActorLight1,uFire0,uFire1,uHeightMap;
-    uniform float uTime,uFlashRadius,uActorGlow,uWindowRate,uSeed,uShadowEnabled,uArtificial,uWet,uShadowSize,uFade;uniform vec4 uWake;
+    uniform float uTime,uFlashRadius,uActorGlow,uWindowRate,uSeed,uShadowEnabled,uArtificial,uWet,uSnow,uShadowSize,uFade;uniform vec4 uWake;
     uniform sampler2D uShadowMap,uNoise,uHeights,uWall,uFloor,uDice,uLand;
     #ifdef LAND
     uniform vec4 uLandFrame;
@@ -352,6 +352,10 @@
       #endif
       return l;
     }
+    #ifdef SNOW
+    // Snow settles on whatever faces the sky; hold tells how well a surface keeps it.
+    float cover(float up,float hold,float ragged){return uSnow*hold*smoothstep(.30,.72,up+(ragged-.5)*.55);}
+    #endif
     // Red fades first in the distance: aerial perspective without a second fog colour.
     void finish(vec3 color,float haze){
     #ifdef NIGHT
@@ -491,6 +495,9 @@
       wall*=mix(1.0,mix(.38,.92,step(g.y,r.z)),hole*(1.0-pane));
       float around=surround(n),ao=vColor.a*(1.0-.58*clamp((around-vPlace.y-2.0)/64.0,0.0,1.0))*(1.0-.30*exp(-max(0.0,vPlace.y-3.0)*.17)),sun=max(0.0,dot(n,uSun)),vis=sunlit(sun)*step(.001,sun);
       vec3 light=uAmbient*((.90+.10*n.y)*ao)+uDirect*(sun*vis*vFacing.w)+lamps(n,around);
+      #ifdef SNOW
+      wall=mix(wall,vec3(.90,.93,.98),uSnow*step(.001,open)*inside(f.x,r.x-.03,r.y+.03,w.x)*inside(f.y,r.z-.035,r.z+.02+.03*dice.w,w.y)*.92);
+      #endif
       vec3 color=mix(wall,vMap.rgb,bars*pane*.9)*light;
       float spark=max(0.0,dot(R,uSun));spark*=spark;spark*=spark;spark*=spark;spark*=spark;spark*=spark;spark*=spark;
       // The recess casts a short shadow over the top of the pane.
@@ -531,6 +538,11 @@
         albedo*=1.0+near*((grit.a-.5)*.46+(pebble.r-.5)*.40+(sheet.y-.5)*.15-.24*max(lap,end)-.20*step(.90,sheet.z));}
       float around=surround(n),ao=vColor.a*(1.0-.62*clamp((around-vPlace.y-2.0)/58.0,0.0,1.0)),sun=max(0.0,dot(n,uSun)),vis=sunlit(sun);
       vec3 light=uAmbient*((.84+.16*n.y)*ao)+uDirect*(sun*vis*vFacing.w)+lamps(n,around);
+      #ifdef SNOW
+      // Traffic keeps the lanes open, feet tread the pavements, roofs and lawns lie under a closed cover.
+      float drifted=broad.r*.55+wide.r*.45,slush=smoothstep(.40,.62,drifted),kept=lawn*.96+vPick.x*(.20+.46*slush)+vPick.y*(.58+.34*slush)+vPick.z*(.82+.16*slush)+vPick.w*.80;
+      float white=cover(n.y,clamp(kept,0.0,1.0),tex.a*.5+wide.a*.5);albedo=mix(albedo*(1.0-.22*uSnow*vPick.x),vec3(.86,.89,.95)*(.93+.10*wide.a),white);
+      #endif
       #ifdef WET
       albedo*=1.0-.30*uWet*vMap.z;
       #endif
@@ -562,6 +574,9 @@
       vec2 off=uSun.xz/max(uSun.y,.26)*uLandFrame.zw;vec3 k=vec3(.3,.55,.15);
       float shade=max(1.0-smoothstep(.38,.47,dot(texture2D(uLand,uv+off*5.0).rgb,k)),.8*(1.0-smoothstep(.38,.47,dot(texture2D(uLand,uv+off*11.0).rgb,k))))*vColor.a*(1.0-.7*tall);
       float sun=max(0.0,dot(n,uSun)),vis=sunlit(sun)*(1.0-.62*shade);albedo*=1.0-.16*shade;
+      #ifdef SNOW
+      albedo=mix(albedo,vec3(.85,.88,.94)*(.90+.14*fine.a+.12*sward*close),uSnow*(1.0-.62*tall)*(.84+.12*wide.g)*smoothstep(.45,.85,n.y+(fine.r-.5)*.3));
+      #endif
       vec3 light=uAmbient*(.80+.20*n.y)+uDirect*(sun*vis*vFacing.w)+lamps(n,0.0);
       finish(albedo*light,vHaze.a);
     }
@@ -616,6 +631,10 @@
       }
       else if(mat==14.0){float blink=step(.55,sin(uTime*7.0+tag));emit=albedo*(.25+1.1*blink);haze*=.6;}
       else {gloss=.16;albedo*=.86+.24*grain.a;}
+      #ifdef SNOW
+      // Not on lamps, fur, bananas, fire or in rooms laid open; crowns of trees carry it on their upper clusters.
+      if(mat<.5||mat>6.5&&mat<9.5||mat>10.5&&mat<13.5||mat>14.5){float white=cover(mat==7.0?vFacing.y*.75+(n.y-.2)*.45:vFacing.y,mat==7.0?.86:mat==8.0?.60:.95,grain.a);albedo=mix(albedo,vec3(.87,.90,.96),white);gloss*=1.0-white;}
+      #endif
       float sun=max(0.0,(dot(n,uSun)+wrap)/(1.0+wrap)),vis=sunlit(sun);
       vec3 light=uAmbient*((.84+.16*n.y)*ao)+uDirect*(sun*vis*vFacing.w)+lamps(n,around)*(mat==5.0?.35:1.0);
       vec3 color=albedo*light+emit;
@@ -711,7 +730,39 @@
     ],
     warehouse: [{ name: 'shed', body: 'plain', base: 'plain', piers: [2, 1, .8], crown: 'plain' }, { name: 'works', body: 'loft', base: 'plain', piers: [2, 1.4, .8], crown: 'plain', skin: 'brick' }, { name: 'depot', body: 'band', accent: ['alt', 'blank'], base: 'plain', piers: [2, 1, .8], crown: 'plain' }]
   };
-  /* Next-door houses of one style differ in design, coat and sign: every house looks at those built before it. The choice
+  /* Letters as single strokes on a field four wide and six high, the way sign makers bend their tubes. */
+  const STROKES = Object.fromEntries(Object.entries({
+    A: '00 26 40|12 32', B: '00 06 36 45 44 33 03|33 42 41 30 00', C: '45 36 16 05 01 10 30 41', D: '00 06 26 44 42 20 00', E: '46 06 00 40|03 33', F: '46 06 00|03 33', G: '45 36 16 05 01 10 30 41 43 23', H: '00 06|40 46|03 43', I: '00 06', J: '46 41 30 10 01',
+    K: '06 00|46 03 40', L: '06 00 40', M: '00 06 23 46 40', N: '00 06 40 46', O: '10 01 05 16 36 45 41 30 10', P: '00 06 36 45 44 33 03', Q: '10 01 05 16 36 45 41 30 10|22 40', R: '00 06 36 45 44 33 03|23 40', S: '45 36 16 05 04 13 33 42 41 30 10 01', T: '06 46|26 20',
+    U: '06 01 10 30 41 46', V: '06 20 46', W: '06 10 24 30 46', X: '00 46|06 40', Y: '06 23 46|23 20', Z: '06 46 00 40', '&': '40 05 16 25 02 01 10 20 42', '-': '13 33'
+  }).map(([sign, lines]) => [sign, lines.split('|').flatMap(line => { const p = line.split(' ').map(q => [Number(q[0]), Number(q[1])]); return p.slice(1).map((q, i) => [...p[i], ...q]); })]));
+  const WRITTEN = new Map();
+  function lettering(word, H) {
+    const key = `${word}|${H}`; if (WRITTEN.has(key)) return WRITTEN.get(key);
+    const s = H / 6, strokes = []; let x = 0;
+    for (const sign of word) {
+      if (sign === ' ') { x += 3; continue; } const plain = sign.normalize('NFD'), narrow = plain[0] === 'I';
+      for (const [a, b, c, d] of STROKES[plain[0]]) strokes.push([(x + a) * s, b * s, (x + c) * s, d * s]);
+      if (plain[1] === '\u0308') for (const dot of [1, 3]) strokes.push([(x + dot - .1) * s, 7.3 * s, (x + dot + .1) * s, 7.3 * s]); else if (plain[1]) strokes.push([(x + 1.6) * s, 6.9 * s, (x + 2.8) * s, 7.7 * s]);
+      x += narrow ? 1.7 : 5.7;
+    }
+    const made = { strokes, width: Math.max(0, x - 1.7) * s }; WRITTEN.set(key, made); return made;
+  }
+  const colorsOf = tone => ['#ffd27a', '#ff9d7a', '#a8e4e6', '#ffe9b8', '#b9e8ac'][tone];
+  // Trades that suit the quarter first, then those found in every one.
+  const SHOPS = {
+    downtown: ['OPTIKER', 'JUWELIER', 'REISEBÜRO', 'HERRENMODE', 'SCHUHHAUS', 'SUSHI BAR', 'ESPRESSO', 'PARFÜMERIE', 'BUCHLADEN', 'FOTOSTUDIO', 'GALERIE', 'BISTRO'],
+    harbor: ['FISCHMARKT', 'HAFENKNEIPE', 'SEGELMACHER', 'FISCHBRATEREI', 'BOOTSBEDARF', 'SEEMANNSHEIM', 'RÄUCHEREI', 'TAUWERK', 'ANGELSHOP', 'KOMBÜSE', 'LOTSENHAUS', 'WERFTKANTINE'],
+    oldtown: ['WEINSTUBE', 'ANTIQUARIAT', 'KONDITOREI', 'UHRMACHER', 'GOLDSCHMIED', 'BUCHBINDER', 'TEESTUBE', 'WIRTSHAUS', 'RATSKELLER', 'TÖPFEREI', 'HUTMACHER', 'KUNSTHANDEL'],
+    garden: ['GÄRTNEREI', 'BIOLADEN', 'YOGASTUDIO', 'EISDIELE', 'FAHRRÄDER', 'HOFLADEN', 'KINDERLADEN', 'NATURKOST', 'TEELADEN', 'MUSIKSCHULE', 'TIERARZT', 'WOLLE & GARN'],
+    industrial: ['KANTINE', 'AUTOTEILE', 'WERKZEUGE', 'SCHLOSSEREI', 'DRUCKEREI', 'BAUSTOFFE', 'SCHREINEREI', 'REIFENDIENST', 'ELEKTROBEDARF', 'IMBISS', 'LACKIEREREI', 'BERUFSMODE']
+  }, EVERYWHERE = ['BÄCKEREI', 'APOTHEKE', 'BLUMEN', 'FRISEUR', 'KIOSK', 'METZGEREI', 'PIZZERIA', 'DROGERIE', 'GETRÄNKE', 'SPIELWAREN', 'SCHREIBWAREN', 'REINIGUNG', 'SCHNEIDEREI', 'POSTAMT', 'BANANENBAR', 'OBST & GEMÜSE', 'ZAHNARZT', 'FAHRSCHULE', 'WASCHSALON', 'BUCHHANDLUNG', 'HAUSHALTSWAREN', 'SÜSSWAREN', 'MUSIKHAUS', 'LAMPENLADEN'];
+  const BLADES = ['HOTEL', 'KINO', 'BAR', 'CAFÉ', 'THEATER', 'JAZZ', 'PENSION', 'BILLARD', 'TANZ', 'KEGELN'];
+  const HOUSES = {
+    downtown: ['HOTEL CENTRAL', 'STADTBANK', 'KAUFHAUS', 'GRAND HOTEL', 'STADTRADIO'], harbor: ['HOTEL HAFEN', 'REEDEREI', 'SEEWETTER', 'FÄHREN', 'WERFT'], oldtown: ['HOTEL KRONE', 'BRAUEREI', 'SCHAUSPIEL', 'STADTBLATT'],
+    garden: ['PARKHOTEL', 'PLANETARIUM', 'STADTBAD', 'KLINIK'], industrial: ['STAHLWERK', 'GUMMIWERK', 'KRAFTWERK', 'GLASHÜTTE', 'MOTOREN']
+  };
+  /* Next-door houses of one style differ in design and coat: every house looks at those built before it. The choice
      follows from the city alone, and is kept by place, since a falling tower is modelled from a copy of its house. */
   const VARIANTS = new Map(), placeOf = b => `${b.x}|${b.z}|${b.seed}`; let varied = null;
   const COAT = b => Math.floor(hash((b.seed || 0) % 5077 + 9.1) * COATS.length);
@@ -723,10 +774,14 @@
   const towersOf = (district, form) => { if (form === 'chimney') return ['stack']; const own = TOWERS[district] || TOWERS.downtown, fit = form === 'crown' ? own.filter(n => CROWNED.includes(n)) : own; return fit.length ? fit : own; };
   function diversify(buildings, district) {
     if (!buildings || varied === buildings) return; varied = buildings; VARIANTS.clear(); const done = [];
+    const first = buildings[0]?.seed || 0, deal = (list, salt) => list.map((word, i) => [hash((first % 7919 + i * 31 + salt) * 1.37), word]).sort((p, q) => p[0] - q[0]).map(p => p[1]);
+    const shops = [...deal([...(SHOPS[district] || SHOPS.downtown), ...EVERYWHERE], 1)], blades = deal(BLADES, 2), roofs = deal(HOUSES[district] || HOUSES.downtown, 3), given = { shop: 0, blade: 0, roof: 0 };
     buildings.forEach((b, i) => {
       const style = styleOf(b), all = DESIGNS[style], list = style === 'tower' ? towersOf(district, b.form).map(n => all.find(d => d.name === n)) : all, near = done.filter(o => Math.hypot(o.x - b.x - b.width / 2, o.z - b.z - b.depth / 2) < 150), pick = (count, first, key) => { for (let k = 0; k < count; k++) { const at = (first + k) % count; if (!near.some(o => key === 'design' ? o.style === style && o.design === all.indexOf(list[at]) : o[key] === at)) return at; } return first; };
-      const own = { x: b.x + b.width / 2, z: b.z + b.depth / 2, style, design: all.indexOf(list[pick(list.length, Math.floor(hash((b.seed || 0) % 8191 + .37) * list.length), 'design')]), coat: pick(COATS.length, COAT(b), 'coat'), sign: pick(12, (b.seed || 0) % 12, 'sign') };
-      done.push(own); VARIANTS.set(placeOf(b), own);
+      const own = { x: b.x + b.width / 2, z: b.z + b.depth / 2, style, design: all.indexOf(list[pick(list.length, Math.floor(hash((b.seed || 0) % 8191 + .37) * list.length), 'design')]), coat: pick(COATS.length, COAT(b), 'coat') };
+      done.push(own); VARIANTS.set(placeOf(b), own); if (b.landmark) return;
+      // Names are dealt like cards: one for each house that carries a sign, none twice.
+      const s = b.seed || 0; if (s % 5 < 3) own.shop = shops[given.shop++]; if (s % 6 === 1 && b.ny > 5) own.blade = blades[given.blade++]; if (s % 6 === 4 && b.nx > 5 && b.ny > 4 && b.player === undefined) own.roof = roofs[given.roof++];
     });
   }
   const designOf = b => { const known = VARIANTS.get(placeOf(b)); if (known) return DESIGNS[styleOf(b)][known.design]; const list = DESIGNS[styleOf(b)]; return list[Math.floor(hash((b.seed || 0) % 8191 + .37) * list.length)]; };
@@ -740,7 +795,7 @@
     constructor(m, b, game, sites = []) {
       if (!b.falling) diversify(game?.buildings, game?.district?.id);
       Object.assign(this, { m, b, game, sites, C: CELL, style: styleOf(b), district: game?.district?.id || 'downtown' });
-      this.original = new Set(b.removed0 || []); this.vents = []; this.crown = 0;
+      this.original = new Set(b.removed0 || []); this.vents = []; this.crown = 0; this.terrace = null;
       // 1 standing, 2 shot away, 0 never built. Asked a hundred thousand times per house, so it is a plain table.
       const cells = this.cells = new Uint8Array(b.nx * b.ny * b.nz).fill(1); for (const i of b.removed) cells[i] = 2; for (const i of this.original) cells[i] = 0;
       this.props = (game?.props || []).filter(p => p.building !== undefined && p.building !== null && game.buildings[p.building] === b && p.alive);
@@ -837,7 +892,7 @@
         }
       }
       for (let y = 0; y < b.ny; y++) this.floors(y);
-      this.entrance(); this.signs(); this.roof(); if (this.falling) this.panels(); else if (this.damage > 0) { this.plates(); this.partitions(); this.rooms(); }
+      this.entrance(); this.roof(); this.signs(); if (this.falling) this.panels(); else if (this.damage > 0) { this.plates(); this.partitions(); this.rooms(); }
       if (this.damage > 0 && !this.falling) { this.rubble(); this.weaken(); }
       this.m.surface(MAT.matte);
       return m;
@@ -1200,38 +1255,47 @@
       m.surface(MAT.matte, 0, soot); m.box(x - 4, 9.4, z, 8, .7, 3.6, this.trim);
       if (this.lit) { m.lamp(x - 1, 9, z + 1.2, 2, .4, 1.2, '#ffd59b'); m.lightPool(x, 3.06, z + 3, 10, 5); for (const side of [-1, 1]) m.lamp(x + side * 5 - .5, 6.4, z + .1, 1, 2.4, .6, '#ffd59b'); }
     }
+    /* Lettering as a city has it: the name of the shop over its window, a narrow board that juts out over the pavement, and
+       on few flat roofs the name of the house. Every name exists once per city (see `diversify`). */
     signs() {
-      const { m, b } = this;
-      if (this.style === 'warehouse' || !this.lit || this.landmark) return;
-      const words = { harbor: ['BAR', 'FISCH', 'KINO', 'HAFEN', 'HOTEL', 'LOTSE', 'ANKER', 'TAUE', 'REEDER', 'KRABBE', 'SEGEL', 'MOLE'], oldtown: ['CAFE', 'BUCH', 'JAZZ', 'HOTEL', 'BROT', 'WEIN', 'ANTIK', 'UHREN', 'KINO', 'BLUMEN', 'TEE', 'GEIGEN'], garden: ['CAFE', 'YOGA', 'EIS', 'BLUMEN', 'BIO', 'HOTEL', 'KINO', 'RADIO', 'OBST', 'TANZ', 'BUCH', 'VELO'], industrial: ['STAHL', 'DRUCK', 'MOTOR', 'KANTINE', 'GUMMI', 'BAR', 'KABEL', 'LACK', 'BAGGER', 'RADIO', 'GLAS', 'HOLZ'] }[this.district] || ['BAR', 'BANK', 'KINO', 'JAZZ', 'HOTEL', 'RADIO', 'PIZZA', 'OPER', 'MODE', 'FOTO', 'CLUB', 'REVUE'];
-      const glyphs = { A: '010101111101101', B: '110101110101110', D: '110101101101110', G: '011100101101011', M: '101111111101101', P: '110101110100100', V: '101101101101010', Y: '101101010010010', W: '101101111111101', C: '011100100100011', E: '111100110100111', F: '111100110100100', H: '101101111101101', I: '111010010010111', J: '001001001101010', K: '101101110101101', L: '100100100100111', N: '101111111111101', O: '010101101101010', R: '110101110101101', S: '011100010001110', T: '111010010010010', U: '101101101101111', Z: '111001010100111' };
-      const colors = ['#f28ba9', '#71dce0', '#f4cf78', '#b69cf1', '#a9e7a4', '#ffad78'];
-      const sign = (side, word, color, level) => {
-        const slice = side === 0 ? b.nz - 1 : b.nx - 1, count = side === 0 ? b.nx : b.nz, start = Math.floor(count / 2);
-        for (let u = start - 2; u <= start + 2; u++) for (let y = level; y < level + 2; y++) if (u < 0 || u >= count || !this.solid(...this.cell(side, slice, u, y))) return;
-        const width = word.length * 5 + 5, u0 = count * CELL / 2 - width / 2, y = level * CELL + 2;
-        m.surface(MAT.metal); this.slab(side, slice, u0 - 1, u0 + width + 1, y - 1, y + 12, .5, 1.7, '#263d47');
-        m.surface(MAT.neon);
-        for (let letter = 0; letter < word.length; letter++) for (let row = 0; row < 5; row++) for (let col = 0; col < 3; col++) if (glyphs[word[letter]][row * 3 + col] === '1') {
-          const u = u0 + 3 + letter * 5 + col * 1.35, Y = y + 9 - row * 1.7;
-          m.quad(...[[u, Y], [u + 1.15, Y], [u + 1.15, Y + 1.35], [u, Y + 1.35]].map(([U, V]) => this.point(side, slice, U, V, 1.8)), color, DIRECTIONS[side]);
+      const { m, b } = this, own = VARIANTS.get(placeOf(b)); if (!this.lit || this.landmark || !own) return;
+      const wide = (side, slice, level, from, to) => { for (let u = from; u <= to; u++) if (u < 0 || u >= (side < 2 ? b.nx : b.nz) || !this.solid(...this.cell(side, slice, u, level))) return false; return true; };
+      const boards = ['#23413c', '#5b2f33', '#2c3a52', '#4a3a2c', '#37342f'], inks = ['#fff0c4', '#ffd98a', '#f3f1e4', '#ffc7a0', '#c9f0dc'], tone = b.seed % boards.length;
+      if (own.shop && this.style !== 'warehouse' && b.ny > 2) {
+        const side = 0, slice = b.nz - 1, H = 2.5, long = lettering(own.shop, H).width, middle = b.width / 2, u0 = middle - long / 2, reach = [Math.floor((u0 - 1.6) / CELL), Math.floor((u0 + long + 1.6) / CELL)];
+        if (long < b.width - 6 && wide(side, slice, 1, ...reach)) {
+          m.surface(MAT.metal); this.slab(side, slice, u0 - 1.6, u0 + long + 1.6, 10.6, 14.6, .4, 1.5, boards[tone]); this.slab(side, slice, u0 - 1.6, u0 + long + 1.6, 14.6, 15, .4, 1.9, shade(boards[tone], 1.5));
+          this.letter(own.shop, H, .42, inks[tone], (u, v) => this.point(side, slice, u0 + u, 11.35 + v, 1.62), DIRECTIONS[side]);
+          const p = this.point(side, slice, middle, 3.1, 7); m.lightPool(p[0], 3.08, p[2], 14, 9, inks[tone]); m.surface(MAT.matte);
         }
-        const p = this.point(side, slice, u0 + width / 2, 3.1, 7); if (level < 3) m.lightPool(p[0], 3.08, p[2], 14, 9, color);
-        m.surface(MAT.matte);
-      };
-      const primary = VARIANTS.get(placeOf(b))?.sign ?? b.seed % words.length;
-      // One house in nine carries its name on the roof, readable from the other roofs.
-      if (b.seed % 9 === 4 && b.player === undefined && b.nx > 5 && b.ny > 4 && !this.props.length && !this.sites.some(q => q.building === b)) {
-        const word = words[(primary + 1) % words.length], size = 1.5, wide = word.length * 5 * size, u0 = b.width / 2 - wide / 2, slice = b.nz - 1, y = b.height; let ok = true;
-        for (let u = 1; u < b.nx - 1; u++) ok &&= this.solid(u, b.ny - 1, slice);
-        if (ok) {
-          m.surface(MAT.metal); for (let k = 0; k <= 3; k++) { const u = u0 + wide * k / 3; this.slab(0, slice, u - .3, u + .3, y, y + 12, -2.6, -2, '#48575a'); m.line(this.point(0, slice, u, y, -7), this.point(0, slice, u, y + 9, -2.6), .5, '#48575a'); } for (const h of [3, 11.6]) this.slab(0, slice, u0 - 1, u0 + wide, y + h, y + h + .5, -2.4, -1.9, '#48575a');
-          m.surface(MAT.neon); for (let l = 0; l < word.length; l++) for (let row = 0; row < 5; row++) for (let col = 0; col < 3; col++) if (glyphs[word[l]][row * 3 + col] === '1') { const u = u0 + (l * 5 + col * 1.35) * size + 1, Y = y + 9.8 - row * 1.55; this.slab(0, slice, u, u + 1.8, Y, Y + 1.4, -1.9, -1.2, colors[(primary + 1) % colors.length], 1); }
+      }
+      if (own.blade) {
+        // Letters below one another on both sides of a board at right angles to the wall.
+        const side = 2, slice = b.nx - 1, step = 3.7, tall = own.blade.length * step + 1.6, foot = 13, u = b.depth - 5, level = Math.floor((foot + tall) / CELL);
+        if (level < b.ny && wide(side, slice, 1, b.nz - 1, b.nz - 1) && wide(side, slice, level, b.nz - 1, b.nz - 1)) {
+          const at = (d, v, out) => this.point(side, slice, u + d, v, out), color = colorsOf(tone); m.surface(MAT.metal); this.slab(side, slice, u - .5, u + .5, foot, foot + tall, .8, 4.9, boards[tone]); for (const h of [foot + 1, foot + tall - 1.4]) this.slab(side, slice, u - .2, u + .2, h, h + .4, 0, .9, '#48575a');
+          for (const way of [-1, 1]) { const p = at(0, 0, 0), q = at(way, 0, 0), normal = [q[0] - p[0], 0, q[2] - p[2]]; [...own.blade].forEach((sign, k) => { const w = lettering(sign, 2.7).width; this.letter(sign, 2.7, .46, color, (x, v) => at(way * .62, foot + tall - 1 - (k + 1) * step + .5 + v, 2.85 - way * (x - w / 2)), normal); }); }
           m.surface(MAT.matte);
         }
       }
-      if (b.seed % 2 === 0 && b.ny > 3) sign(0, words[primary], colors[primary % colors.length], Math.min(1 + b.seed % 3, b.ny - 3));
-      if (b.seed % 5 === 1 && b.ny > 4) sign(2, words[(primary + 2) % words.length], colors[(primary + 3) % colors.length], Math.min(2 + b.seed % 3, b.ny - 3));
+      if (own.roof && !this.crown && b.player === undefined && !this.expected && !this.props.length && !this.sites.some(q => q.building === b)) {
+        const side = 0, slice = b.nz - 1, H = 6.4, long = lettering(own.roof, H).width, u0 = b.width / 2 - long / 2, y = b.height;
+        if (long < b.width - 6 && wide(side, slice, b.ny - 1, 1, b.nx - 2)) {
+          const posts = Math.max(2, Math.round(long / 9)); m.surface(MAT.metal); for (const h of [2.4, 9.4]) this.slab(side, slice, u0 - 1, u0 + long + 1, y + h, y + h + .5, -2.7, -2.2, '#48575a');
+          for (let k = 0; k <= posts; k++) { const u = u0 + long * k / posts; this.slab(side, slice, u - .25, u + .25, y, y + 10, -2.7, -2.2, '#48575a'); m.line(this.point(side, slice, u, y, -7), this.point(side, slice, u, y + 8, -2.6), .45, '#48575a'); }
+          for (const [out, normal] of [[-1.9, DIRECTIONS[0]], [-2.9, DIRECTIONS[1]]]) this.letter(own.roof, H, 1, out < -2 ? shade(inks[tone], .55) : colorsOf(tone), (u, v) => this.point(side, slice, u0 + u, y + 3 + v, out), normal);
+          m.surface(MAT.matte);
+        }
+      }
+    }
+    // Strokes of light, `H` high; `at` leads from the plane of the writing into the city.
+    letter(word, H, width, color, at, normal) {
+      const { m } = this; m.surface(MAT.neon);
+      for (const [x0, y0, x1, y1] of lettering(word, H).strokes) {
+        const l = Math.hypot(x1 - x0, y1 - y0) || 1, ex = (x1 - x0) / l * width / 2, ey = (y1 - y0) / l * width / 2;
+        m.quad(at(x0 - ex + ey, y0 - ey - ex), at(x1 + ex + ey, y1 + ey - ex), at(x1 + ex - ey, y1 + ey + ex), at(x0 - ex - ey, y0 - ey + ex), color, normal);
+      }
+      m.surface(MAT.matte);
     }
     // Roof furniture stays clear of gorillas, wind markers and gameplay props.
     roof() {
@@ -1433,7 +1497,7 @@
         m.surface(MAT.metal); m.box(x, y, z, 11, 7, 9, '#879a95'); for (let k = 0; k < 5; k++) m.box(x + 11, y + 1 + k * 1.1, z + 1, .4, .6, 7, '#5d7274'); m.cylinder(x + 5.5, y + 7, z + 4.5, 3.4, 3.4, .9, '#6d7f7e', 10); m.box(x + 11, y, z + 11, 5, 4, 5, '#697f7c'); m.box(x + 5, y + 1.4, z + 9, 2, 2, 7, '#a7b0a8'); m.surface(MAT.matte);
       } else if (variant === 6) {
         // Terrace: decking, parasols, loungers and a string of lamps.
-        m.box(x, y, z, 16, .5, 16, '#a98862'); for (const [dx, dz, c] of [[4, 4, '#c9674c'], [11.5, 11, '#5b8f8c']]) { m.box(x + dx - .25, y, z + dz - .25, .5, 6.4, .5, '#d8cba9'); m.cylinder(x + dx, y + 6, z + dz, 4, .2, 1.8, c, 8); m.cylinder(x + dx, y + .5, z + dz, 1.8, 1.8, 2, '#e6dabb', 8); }
+        this.terrace ??= [x, z]; m.box(x, y, z, 16, .5, 16, '#a98862'); for (const [dx, dz, c] of [[4, 4, '#c9674c'], [11.5, 11, '#5b8f8c']]) { m.box(x + dx - .25, y, z + dz - .25, .5, 6.4, .5, '#d8cba9'); m.cylinder(x + dx, y + 6, z + dz, 4, .2, 1.8, c, 8); m.cylinder(x + dx, y + .5, z + dz, 1.8, 1.8, 2, '#e6dabb', 8); }
         for (const dz of [9, 12.4]) { m.box(x + 1.4, y + .5, z + dz, 5.6, .9, 2, '#e8dfc6'); m.box(x + 1.4, y + 1.4, z + dz, .7, 1.8, 2, '#e8dfc6'); }
         for (let k = 0; k < 6; k++) m.lamp(x + k * 3 + .2, y + 6.6 - Math.sin(k / 5 * Math.PI) * 1.4, z + 15.4, .8, .8, .8, '#ffdc9b'); for (const dx of [0, 15.4]) m.box(x + dx, y, z + 15.4, .6, 7.4, .6, '#6d5f4d');
       } else if (variant === 7) {
@@ -1874,6 +1938,19 @@
     strip(s, a, b, w0, w1, y, color) {
       const at = (d, w) => [s.x1 + s.ux * d - s.uz * w, y, s.z1 + s.uz * d + s.ux * w]; this.m.quad(at(a, w1), at(b, w1), at(b, w0), at(a, w0), color, [0, 1, 0]);
     }
+    // The straight streets as rectangles [x0, z0, x1, z1] that share edges but never cover each other.
+    pavement(streets) {
+      const placed = [], flat = streets.filter(s => !s.grand && Math.abs(s.ux * s.uz) <= 1e-6).sort((a, b) => Math.abs(b.ux) - Math.abs(a.ux));
+      for (const s of flat) {
+        const h = s.road / 2, ends = [s.from, s.to].map(d => [s.x1 + s.ux * d, s.z1 + s.uz * d]), across = Math.abs(s.uz) > .5; let rest = [[Math.min(ends[0][0], ends[1][0]) - (across ? h : 0), Math.min(ends[0][1], ends[1][1]) - (across ? 0 : h), Math.max(ends[0][0], ends[1][0]) + (across ? h : 0), Math.max(ends[0][1], ends[1][1]) + (across ? 0 : h)]];
+        for (const [a, b, c, d] of placed) rest = rest.flatMap(([x0, z0, x1, z1]) => {
+          if (c <= x0 || a >= x1 || d <= z0 || b >= z1) return [[x0, z0, x1, z1]]; const u0 = Math.max(x0, a), u1 = Math.min(x1, c);
+          return [[x0, z0, u0, z1], [u1, z0, x1, z1], [u0, z0, u1, Math.max(z0, b)], [u0, Math.min(z1, d), u1, z1]].filter(r => r[2] - r[0] > .01 && r[3] - r[1] > .01);
+        });
+        placed.push(...rest);
+      }
+      return placed;
+    }
     streets() {
       const { m, bounds: { left, right, back, front }, layout: { water } } = this, streets = this.plot.avenue ? [...this.layout.streets, this.plot.avenue] : this.layout.streets, paint = '#e6dec5', yellow = '#dcc27e', y = 1.08;
       // Subsoil with openings for the canals.
@@ -1882,7 +1959,11 @@
       for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < zs.length - 1; j++) { const cx = (xs[i] + xs[i + 1]) / 2, cz = (zs[j] + zs[j + 1]) / 2; if (!water.some(w => cx > w.x0 && cx < w.x1 && cz > w.z0 && cz < w.z1)) m.quad([xs[i], .7, zs[j + 1]], [xs[i + 1], .7, zs[j + 1]], [xs[i + 1], .7, zs[j]], [xs[i], .7, zs[j]], '#b9b19b', [0, 1, 0]); }
       m.surface(MAT.ground); m.box(left - 5, -2.5, back - 5, right - left + 10, 3.2, front - back + 5, '#9da287', 14, 1);
       m.surface(MAT.asphalt);
-      for (const s of streets) { const first = s.junctions[0], last = s.junctions.at(-1); s.from = first && first.at < s.width ? Math.min(0, first.at - first.half) : 0; s.to = last && last.at > s.length - s.width ? Math.max(s.length, last.at + last.half) : s.length; this.strip(s, s.from, s.to, -s.road / 2, s.road / 2, s.grand ? 1.03 : 1, '#6d7672'); }
+      for (const s of streets) { const first = s.junctions[0], last = s.junctions.at(-1); s.from = first && first.at < s.width ? Math.min(0, first.at - first.half) : 0; s.to = last && last.at > s.length - s.width ? Math.max(s.length, last.at + last.half) : s.length; if (s.grand || Math.abs(s.ux * s.uz) > 1e-6) this.strip(s, s.from, s.to, -s.road / 2, s.road / 2, 1.03, '#6d7672'); }
+      // Where two streets cross only one of them has a surface: two at the same height flicker as soon as the camera moves.
+      for (const [x0, z0, x1, z1] of this.pavement(streets)) m.quad([x0, 1, z1], [x1, 1, z1], [x1, 1, z0], [x0, 1, z0], '#6d7672', [0, 1, 0]);
+      // A second layer well below closes the hairline cracks between the pieces.
+      for (const s of streets) if (!s.grand && Math.abs(s.ux * s.uz) <= 1e-6 && Math.abs(s.ux) < .5) this.strip(s, s.from, s.to, -s.road / 2, s.road / 2, .84, '#6d7672');
       for (const [x0, x1] of [[-1800, left], [right, 1800]]) { m.surface(MAT.asphalt); m.quad([x0, .9, front], [x1, .9, front], [x1, .9, front - 18], [x0, .9, front - 18], '#747c76', [0, 1, 0]); m.surface(MAT.matte); for (const z of [front - 19.2, front]) m.box(x0, .2, z, x1 - x0, .9, 1.2, '#c9c0a6', 31, 1); }
       m.surface(MAT.asphalt); for (let i = 0; i < 26; i++) { const z = back - i * 70, a = this.ground(this.north, z) + 1, b = this.ground(this.north, z - 70) + 1; if (a < 1 || b < 1) break; m.quad([this.north - 8, a, z], [this.north + 8, a, z], [this.north + 8, b, z - 70], [this.north - 8, b, z - 70], '#7a817a', [0, 1, 0]); }
       m.surface(MAT.matte); for (let x = -1780; x < 1780; x += 24) if (x < left || x > right) m.quad([x, y, front - 8.6], [x + 11, y, front - 8.6], [x + 11, y, front - 9.4], [x, y, front - 9.4], paint, [0, 1, 0]);
@@ -2138,6 +2219,15 @@
     } else if (kind === 'heli') {
       m.surface(MAT.metal); m.blob(0, 0, 1, 3, 3, 5.4, '#c4412f', 10, 7); m.surface(MAT.glass); m.blob(0, .3, 3.4, 2.5, 2.2, 3.4, '#5d8791', 9, 6); m.surface(MAT.metal); m.line([0, .8, -3], [0, 1.8, -14], 1.7, '#c4412f', .7); m.box(-.2, 1.6, -15.4, .4, 4, 2, '#f1e7cf'); m.box(-2, 1.4, -13.4, 4, .3, 1.2, '#f1e7cf'); for (const x of [-2.2, 2.2]) { m.box(x - .2, -4, -3.4, .4, .4, 8, '#3d494a'); m.line([x * .6, -2, 2], [x, -3.7, 2.4], .3, '#3d494a'); m.line([x * .6, -2, -1.4], [x, -3.7, -1.8], .3, '#3d494a'); } m.box(-.4, 2.6, .4, .8, 1.6, .8, '#3d494a'); m.box(-3.02, -.4, -1, 6.04, .9, 3, '#f1e7cf', 12);
       m.surface(MAT.beacon, 0); m.box(-.3, -3.2, -1, .6, .6, .6, '#ff5a43', 63, 1); m.surface(MAT.beacon, 64); m.box(-.2, 5.6, -14.8, .5, .5, .5, '#4f9dff', 63, 1);
+    } else if (kind === 'digger') {
+      // Tracks and turntable; the cab with its arm turns on top and is drawn by the renderer.
+      m.surface(MAT.matte); for (const x of [-4.3, 2.1]) { m.box(x, .1, -5.4, 2.2, 2.2, 10.8, '#2f3638', 31); m.box(x - .1, .7, -4.4, 2.4, 1, 8.8, '#4b5557', 12); } m.surface(MAT.metal); m.box(-2.2, 1.2, -3, 4.4, 1.4, 6, '#59605e', 31);
+    } else if (kind === 'diggertop') {
+      m.surface(MAT.metal); m.box(-3.4, 2.6, -5, 6.8, 3.4, 8, '#e3a62f', 63); m.box(-3.6, 2.8, -6.4, 7.2, 3.6, 2, '#5b6264', 63); m.box(-3.3, 6, -.4, 3.2, 3.6, 3.6, '#e3a62f', 63); m.surface(MAT.glass); m.box(-3.4, 6.6, 0, 3.4, 2.4, 3.3, glass, 15); m.surface(MAT.beacon, 30); m.box(-2.2, 9.7, .8, 1, .9, 1, '#ffb02e', 63, 1);
+    } else if (kind === 'tipper') {
+      m.surface(MAT.metal); m.box(-3.4, 1.5, 4.4, 6.8, 6.2, 5.4, '#4e8a7c', 63); m.surface(MAT.glass); m.box(-3, 4.9, 9.7, 6, 2.2, .25, glass, 1); m.surface(MAT.metal); m.box(-2.6, 1.5, -10, 5.2, 1.4, 15, '#3d4648', 63);
+      m.box(-3.7, 2.9, -10.4, .5, 4.4, 14, '#d08a3a', 63); m.box(3.2, 2.9, -10.4, .5, 4.4, 14, '#d08a3a', 63); m.box(-3.7, 2.9, -10.4, 7.4, 4, .5, '#d08a3a', 63); m.box(-3.7, 2.9, 3.2, 7.4, 5, .5, '#d08a3a', 63); m.surface(MAT.matte); m.lump(0, 5.2, -3.6, 3.1, 1.9, 5.8, '#a49a87', '#b8ae9a', 9, 4);
+      wheels([-3, 3], [-7.6, -3.6, 6.4], 1.7); m.surface(MAT.beacon, 90); m.box(-.6, 7.8, 6.2, 1.2, 1, 1.2, '#ffb02e', 63, 1); lights(3, 2.4, 9.8, -10.4);
     } else if (kind === 'firetruck') {
       m.surface(MAT.metal); m.box(-3.6, 1.4, -11, 7.2, 5.6, 15, '#c4412f'); m.box(-3.6, 1.4, 4.4, 7.2, 4, 7, '#c4412f'); m.box(-3.7, 3.2, -11.1, 7.4, .9, 22.5, '#f1e7cf'); m.surface(MAT.glass); m.frustum(-3.4, 5.4, 4.6, 6.8, 2.6, 6.4, .4, glass, .9); m.surface(MAT.metal); m.box(-3, 7.9, 5.4, 6, .5, 4.6, '#c4412f'); for (const x of [-1.6, 1.1]) m.box(x, 8, -10, .5, .7, 17, '#d8d0ba'); for (let z = -9; z < 7; z += 2) m.box(-1.6, 8.2, z, 3, .4, .5, '#d8d0ba'); wheels([-3.2, 3.2], [-7, -3.6, 7], 1.8);
       m.surface(MAT.beacon, 0); m.box(-3, 8.4, 7, 2, 1.3, 1.6, '#4f9dff', 63, 1); m.surface(MAT.beacon, 64); m.box(1, 8.4, 7, 2, 1.3, 1.6, '#4f9dff', 63, 1); lights(3.2, 2.4, 11.4, -11);
@@ -2159,11 +2249,24 @@
     } else if (kind === 'walker') {
       const shirt = ['#ba6f57', '#5d8b93', '#d6ae58', '#7d9468', '#a77c92', '#e0d6bd'][tone % 6], skin = ['#dfb58d', '#a97a57', '#e8c8a4', '#7d5a42'][tone % 4];
       m.box(-.95, 2, -.6, 1.9, 2.4, 1.2, shirt); m.blob(0, 5.3, 0, .8, .95, .85, skin, 6, 4); m.blob(0, 5.75, -.15, .85, .7, .9, ['#4b3a30', '#2f2a28', '#a5713f'][tone % 3], 6, 4); m.box(-.8, 0, -.45, .65, 2, .9, '#46555c'); m.box(.15, 0, -.45, .65, 2, .9, '#46555c'); m.box(-1.4, 2.3, -.35, .45, 1.9, .7, shirt); m.box(.95, 2.3, -.35, .45, 1.9, .7, shirt);
-    } else if (kind === 'airship') {
+    } else if (kind === 'balloon') {
+      // Twelve gores in two colours, open at the mouth, a basket on ropes and the burner's glow inside. Origin: the basket.
+      const [one, two] = [['#d9523c', '#f3e3bd'], ['#e6a93a', '#3f7f86'], ['#4c78a8', '#f0e6cd'], ['#6f9c5a', '#f2cf63'], ['#8d5a8c', '#f0c9a0']][tone % 5], ring = [[0, 9, 2.2], [1, 13, 5.6], [2, 19, 9.6], [3, 26, 11.6], [4, 32, 11], [5, 37, 8], [6, 40, 4], [7, 41, .1]];
+      const at = (j, i) => { const a = i * Math.PI / 6, [, y, r] = ring[j]; return [Math.cos(a) * r, y, Math.sin(a) * r]; }, n = (j, i) => { const a = i * Math.PI / 6, p = ring[Math.max(0, j - 1)], q = ring[Math.min(7, j + 1)]; return norm([Math.cos(a) * (q[1] - p[1]), p[2] - q[2], Math.sin(a) * (q[1] - p[1])]); };
+      for (let i = 0; i < 12; i++) for (let j = 0; j < 7; j++) m.quad(at(j, i), at(j + 1, i), at(j + 1, i + 1), at(j, i + 1), j === 3 ? two : (i >> 1) % 2 ? one : two, [n(j, i), n(j + 1, i), n(j + 1, i + 1), n(j, i + 1)]);
+      m.box(-1.9, 0, -1.9, 3.8, 3, 3.8, '#8d6540', 63); m.box(-2.1, 2.8, -2.1, 4.2, .5, 4.2, '#5e432c', 63); for (const x of [-1.8, 1.8]) for (const z of [-1.8, 1.8]) m.line([x, 3, z], [x * 1.1, 9.4, z * 1.1], .16, '#5e432c'); m.blob(-.6, 4, .2, .7, 1.3, .7, '#46555c', 6, 4); m.surface(MAT.glow); m.blob(0, 7.4, 0, .8, 1.7, .8, '#ffc45e', 6, 4); m.surface(MAT.matte);
+    } else if (kind === 'plane') {
+      // A small high-wing plane; behind it, on a long line, a banner that can be read from either side.
+      m.surface(MAT.metal); m.blob(0, 0, 0, 1.5, 1.7, 6.4, '#d9523c', 10, 7); m.surface(MAT.glass); m.blob(0, 1, 1.6, 1.25, 1.2, 2, glass, 8, 5); m.surface(MAT.metal); m.box(-11, 1.9, .2, 22, .45, 3.4, '#f1e7cf', 63); for (const s of [-1, 1]) m.line([s * 1.1, -.6, 1.6], [s * 6, 1.9, 1.6], .3, '#59605e');
+      m.box(-3.6, .5, -6.4, 7.2, .3, 1.9, '#f1e7cf', 63); m.box(-.18, .4, -6.6, .36, 3.4, 2, '#d9523c', 63); m.cylinder(0, -.1, 6.2, .5, .1, .8, '#39474a', 6); for (const s of [-1.5, 1.5]) m.box(s - .25, -2.9, 1.4, .5, 1.4, 1.4, dark, 63); m.surface(MAT.beacon, 0); m.box(-11.3, 1.9, 1, .5, .5, .5, '#ff5a43', 63, 1);
+      const text = ['BANANEN SIND GESUND', 'HEUTE GORILLAS LIVE', 'VORSICHT BANANE'][tone % 3], H = 5.4, long = lettering(text, H).width, start = -17, wave = z => Math.sin(z * .11) * 1.3; m.surface(MAT.matte); m.line([0, 0, -6.4], [wave(start), 0, start], .14, '#4a5354');
+      for (let k = 0, n = 16, step = (long + 5) / n; k < n; k++) { const z0 = start - k * step, z1 = z0 - step; for (const s of [-1, 1]) m.quad([wave(z0) + s * .06, -4, z0], [wave(z1) + s * .06, -4, z1], [wave(z1) + s * .06, 4.2, z1], [wave(z0) + s * .06, 4.2, z0], '#fbf3dc', [s, 0, 0]); }
+      m.surface(MAT.matte); for (const s of [-1, 1]) for (const [x0, y0, x1, y1] of lettering(text, H).strokes) { const place = (x, y) => { const z = s > 0 ? start - 2.5 - long + (long - x) : start - 2.5 - long + x; return [wave(z) + s * .3, y - 2.6, z]; }, l = Math.hypot(x1 - x0, y1 - y0) || 1, ex = (x1 - x0) / l * .42, ey = (y1 - y0) / l * .42; m.quad(place(x0 - ex + ey, y0 - ey - ex), place(x1 + ex + ey, y1 + ey - ex), place(x1 + ex - ey, y1 + ey + ex), place(x0 - ex - ey, y0 - ey + ex), '#b3402c', [s, 0, 0]); }
+    } else if (kind === 'airship' || kind === 'skyship') {
       // Nose points along +z; the envelope is as large as its hit sphere allows.
-      const colors = ['#e6d9b7', '#c9674c'];
+      const colors = kind === 'skyship' ? ['#c3d0d2', '#3f6a75'] : ['#e6d9b7', '#c9674c'];
       const at = (i, j) => { const u = i * Math.PI / 8, v = j * Math.PI / 12, s = Math.sin(v) ** .85; return [Math.cos(u) * s * 12.4, Math.sin(u) * s * 12.4, Math.cos(v) * 33 - 2]; }, n = (i, j) => { const u = i * Math.PI / 8, v = j * Math.PI / 12; return norm([Math.cos(u) * Math.sin(v), Math.sin(u) * Math.sin(v), Math.cos(v) * .42]); };
-      for (let j = 0; j < 12; j++) for (let i = 0; i < 16; i++) m.quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), j === 3 || j === 8 ? colors[1] : i % 2 ? colors[0] : '#dccda8', [n(i, j), n(i + 1, j), n(i + 1, j + 1), n(i, j + 1)]);
+      for (let j = 0; j < 12; j++) for (let i = 0; i < 16; i++) m.quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), j === 3 || j === 8 ? colors[1] : i % 2 ? colors[0] : kind === 'skyship' ? '#b4c3c6' : '#dccda8', [n(i, j), n(i + 1, j), n(i + 1, j + 1), n(i, j + 1)]);
       for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (const z of [-24]) m.quad([x * 4, y * 4, z + 6], [x * 14, y * 14, z - 3], [x * 14, y * 14, z - 11], [x * 4, y * 4, z - 10], colors[1], x ? [0, 1, 0] : [1, 0, 0]);
       m.box(-2.6, -17, -7, 5.2, 4.6, 15, '#8a6f55'); m.lamp(-2.75, -15.4, -5, 5.5, 1.7, 11, '#ffdc9b'); for (const x of [-7, 5.6]) { m.surface(MAT.metal); m.box(x, -14, -10, 1.4, 1.4, 6, '#55666a'); } m.surface(MAT.neon); for (const s of [-1, 1]) for (let k = 0; k < 6; k++) { const a = .3 + k * .5, z = 5 - Math.cos(a) * 7, y = -1.2 - Math.sin(a) * 4 + 3; m.box(s > 0 ? 12.2 : -12.8, y, z, .6, 1.9, 2, '#ffd95f', 63, 1); }
     }
@@ -2214,10 +2317,12 @@
   }
   /* Traffic that meets a buried street: whoever reaches a barrier turns round, and the rest of the lane with them.
      Cars that stood where the house came down stay under it. */
+  // A storey is eight units high, so a grown person reaches a little over half way up.
+  const PERSON = .8;
   const NO_DARK = new Array(16).fill(9e5);
   class StreetLife extends AmbientLife {
     constructor(game) {
-      super(game); const plan = typeof game.plan === 'object' && game.plan || {}, shut = [...(plan.superblocks || []).map(b => [b.x - 4, b.z - 4, b.x + b.width + 4, b.z + b.depth + 4]), ...(plan.deadEnds || []).map(e => { const far = e.z2 + Math.sign(e.z2 - e.z1) * 42; return [e.x2 - e.width / 2, Math.min(e.z2, far), e.x2 + e.width / 2, Math.max(e.z2, far)]; })];
+      super(game); this.game = game; const plan = typeof game.plan === 'object' && game.plan || {}, shut = [...(plan.superblocks || []).map(b => [b.x - 4, b.z - 4, b.x + b.width + 4, b.z + b.depth + 4]), ...(plan.deadEnds || []).map(e => { const far = e.z2 + Math.sign(e.z2 - e.z1) * 42; return [e.x2 - e.width / 2, Math.min(e.z2, far), e.x2 + e.width / 2, Math.max(e.z2, far)]; })];
       const cut = a => a.route?.some((p, i) => { const q = a.route[(i + 1) % a.route.length], n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 6) || 1; if (a.route.length === 2 && i) return false; for (let k = 0; k <= n; k++) { const x = p[0] + (q[0] - p[0]) * k / n, z = p[1] + (q[1] - p[1]) * k / n; if (shut.some(r => x > r[0] && x < r[2] && z > r[1] && z < r[3])) return true; } return false; });
       if (shut.length) { const gone = new Set(this.actors.filter(a => ['car', 'taxi', 'van', 'bus', 'walker'].includes(a.kind) && cut(a))); this.actors = this.actors.filter(a => !gone.has(a)); this.lanes = this.lanes.map(l => l.filter(a => !gone.has(a))).filter(l => l.length); }
       this.circus = plan.circus || null; this.round();
@@ -2225,41 +2330,80 @@
     // Whoever would cross the island of the round place follows its lane instead.
     round() {
       const c = this.circus; if (!c) return; const lane = c.r * .74;
-      for (const a of this.actors) { if (!['car', 'taxi', 'van', 'bus', 'firetruck', 'walker'].includes(a.kind)) continue; const dx = a.pose[0] - c.x, dz = a.pose[2] - c.z, d = Math.hypot(dx, dz), r = a.kind === 'walker' ? c.r - 3 : lane; if (d >= r || d < .01) continue; const side = Math.sign(Math.sin(a.heading) * dz - Math.cos(a.heading) * dx) || 1; a.pose[0] = c.x + dx / d * r; a.pose[2] = c.z + dz / d * r; a.heading = Math.atan2(dz / d * side, -dx / d * side); }
+      for (const a of this.actors) { if (!['car', 'taxi', 'van', 'bus', 'firetruck', 'digger', 'tipper', 'walker'].includes(a.kind)) continue; const dx = a.pose[0] - c.x, dz = a.pose[2] - c.z, d = Math.hypot(dx, dz), r = a.kind === 'walker' ? c.r - 3 : lane; if (d >= r || d < .01) continue; const side = Math.sign(Math.sin(a.heading) * dz - Math.cos(a.heading) * dx) || 1; a.pose[0] = c.x + dx / d * r; a.pose[2] = c.z + dz / d * r; a.heading = Math.atan2(dz / d * side, -dx / d * side); }
     }
-    /* People run out of the houses, away from the place along the streets, and gather at a distance to look back. */
-    gather(place, count = 54) {
+    /* People leave the houses around a bang, each through a door of their own. They run along the pavement and round the
+       corners, slow down to a walk after a while and disappear into another house. Nobody stops on the way. */
+    gather(place, count = 26) {
       if (![place?.x, place?.z].every(Number.isFinite) || this.last && this.time - this.last.at < 3 && Math.hypot(this.last.x - place.x, this.last.z - place.z) < 70) return 0;
-      const near = this.layout.streets.map(s => { const t = clamp((place.x - s.x1) * s.ux + (place.z - s.z1) * s.uz, 0, s.length); return { s, t, d: Math.hypot(s.x1 + s.ux * t - place.x, s.z1 + s.uz * t - place.z) }; }).filter(q => q.d < 80 && q.s.length > 120).sort((a, b) => a.d - b.d).slice(0, 3); if (!near.length) return 0;
-      this.last = { x: place.x, z: place.z, at: this.time }; const crowd = this.actors.filter(a => a.kind === 'crowd'); if (crowd.length > count) { const old = new Set(crowd.slice(0, crowd.length - count)); this.actors = this.actors.filter(a => !old.has(a)); }
-      for (let i = 0; i < count; i++) {
-        const { s, t } = near[i % near.length], h = hash(i * 3.7 + place.x), k = hash(i * 5.9 + place.z); let dir = i % 4 < 2 ? 1 : -1; if (dir > 0 ? t + 90 > s.length : t < 90) dir = -dir;
-        const from = clamp(t + dir * (3 + 30 * h), 4, s.length - 4), to = clamp(t + dir * (74 + 62 * k * k + 14 * h), 4, s.length - 4), side = (hash(i * 9.1) > .5 ? 1 : -1) * (s.road / 2 - 4 + 7 * hash(i * 2.3)), at = d => [s.x1 + s.ux * d - s.uz * side, s.z1 + s.uz * d + s.ux * side];
-        this.actors.push({ kind: 'crowd', from: at(from), to: at(to), place: [place.x, place.z], start: this.time + .15 + 1.1 * h, speed: 19 + 11 * k, until: this.time + 34 + 14 * h, tone: i % 6, phase: h * 6.28, pose: [...at(from).slice(0, 1), 3, at(from)[1]], heading: 0, panic: 0, inside: true });
+      const near = this.layout.streets.map(s => { const t = clamp((place.x - s.x1) * s.ux + (place.z - s.z1) * s.uz, 0, s.length); return { s, t, d: Math.hypot(s.x1 + s.ux * t - place.x, s.z1 + s.uz * t - place.z) }; }).filter(q => q.d < 130 && q.s.length > 120).sort((a, b) => a.d - b.d).slice(0, 5); if (!near.length) return 0;
+      this.last = { x: place.x, z: place.z, at: this.time }; let left = Math.min(count, 64 - this.actors.filter(a => a.kind === 'crowd').length), added = 0; const doors = [];
+      for (let i = 0; i < count * 4 && left > 0; i++) {
+        const h = hash(i * 3.7 + place.x), k = hash(i * 5.9 + place.z), { s, t } = near[Math.floor(hash(i * 2.9 + place.x) * near.length)], way = this.wayOut(s, t + (h > .5 ? 1 : -1) * (10 + 120 * k), hash(i * 9.1 + place.z) > .5 ? 1 : -1, place, i + place.x);
+        if (!way || doors.some(d => Math.hypot(d[0] - way[0][0], d[1] - way[0][1]) < 9)) continue; doors.push(way[0]); left--; added++;
+        const lengths = way.slice(1).map((p, j) => Math.hypot(p[0] - way[j][0], p[1] - way[j][1]));
+        this.actors.push({ kind: 'crowd', way, lengths, length: lengths.reduce((a, b) => a + b, 0), start: this.time + .1 + 2.6 * hash(i * 7.3), rush: 15 + 6 * k, stroll: 3.6 + 1.6 * h, tone: Math.floor(h * 600) % 6, phase: k * 6.28, pose: [way[0][0], 3, way[0][1]], heading: 0, panic: 0, inside: true });
       }
-      return count;
+      return added;
+    }
+    // The front of a house beside a street: a point just before the wall, null where there is none.
+    door(s, t, side) {
+      for (let w = s.road / 2 + 3; w < s.road / 2 + 34; w += 1.5) { const x = s.x1 + s.ux * t - s.uz * w * side, z = s.z1 + s.uz * t + s.ux * w * side; if (this.game.terrainAt(x, 6, z)) return w > s.road / 2 + 3 ? [x + s.uz * 2 * side, z - s.ux * 2 * side] : null; }
+      return null;
+    }
+    // A way from a door at distance t of a street, away from a place, along pavements to another door.
+    wayOut(s, t, side, place, seed) {
+      const off = q => q.road / 2 + 1.8, at = (q, d, e) => [q.x1 + q.ux * d - q.uz * off(q) * e, q.z1 + q.uz * d + q.ux * off(q) * e], far = p => Math.hypot(p[0] - place.x, p[1] - place.z);
+      if (t < 8 || t > s.length - 8) return null; const from = this.door(s, t, side); if (!from) return null;
+      let dir = (t - (place.x - s.x1) * s.ux - (place.z - s.z1) * s.uz) < 0 ? -1 : 1, left = 120 + 110 * hash(seed * 1.7); const way = [from, at(s, t, side)];
+      for (let leg = 0; leg < 6; leg++) {
+        const next = s.junctions.filter(j => (j.at - t) * dir > j.half + 3).sort((a, b) => (a.at - b.at) * dir)[0], o = next?.node.streets.find(q => q !== s), corner = o && next.at - dir * (off(o)), run = o ? Math.abs(corner - t) : Infinity;
+        if (run >= left || !o) {
+          let end = clamp(t + dir * left, 8, s.length - 8), to = null; for (let k = 0; k < 7 && !to; k++) { const e = clamp(end + dir * k * 7, 8, s.length - 8); to = this.door(s, e, side); if (to) end = e; }
+          if (!to || (end - t) * dir < 1) return null; way.push(at(s, end, side), to); break;
+        }
+        left -= run; const p = at(s, corner, side);
+        if (hash(seed * 3.1 + leg * 5.7) > .4) { way.push(p); const u = (p[0] - o.x1) * o.ux + (p[1] - o.z1) * o.uz, w = (p[1] - o.z1) * o.ux - (p[0] - o.x1) * o.uz; side = w < 0 ? -1 : 1; dir = far(at(o, u + 40, side)) > far(at(o, u - 40, side)) ? 1 : -1; s = o; t = u; }
+        else t = next.at + dir * off(o);
+        if (leg === 5) return null;
+      }
+      for (let i = 2; i < way.length - 1; i++) { const a = way[i - 1], b = way[i], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 5); for (let k = 0; k <= n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, z = a[1] + (b[1] - a[1]) * k / n; if (this.game.terrainAt(x, 6, z) || this.within?.(x, z, 2) || this.circus && Math.hypot(x - this.circus.x, z - this.circus.z) < this.circus.r) return null; } }
+      return way;
     }
     flee() {
       let gone = false; for (const a of this.actors) if (a.kind === 'crowd') {
-        const t = this.time - a.start, dx = a.to[0] - a.from[0], dz = a.to[1] - a.from[1], l = Math.hypot(dx, dz) || 1, k = clamp(t * a.speed / l, 0, 1), away = this.time > a.until; if (this.time > a.until + 3) gone = true;
-        a.inside = t < 0 || away; a.pose[0] = a.from[0] + dx * k; a.pose[2] = a.from[1] + dz * k; a.running = k < 1; a.panic = k < 1 ? 1 : .25; a.heading = k < 1 ? Math.atan2(dx, dz) : Math.atan2(a.place[0] - a.pose[0], a.place[1] - a.pose[2]) + Math.sin(this.time * .7 + a.phase) * .4;
-        if (this.within?.(a.pose[0], a.pose[2], 2)) a.inside = true;
+        const t = this.time - a.start; if (t < 0) continue; let d = a.stroll * t + a.rush * 4.5 * (1 - Math.exp(-t / 4.5)); a.running = t < 5.5; a.panic = Math.exp(-t / 6);
+        if (d >= a.length) { a.inside = a.home = true; gone = true; continue; } let i = 0; while (i < a.lengths.length - 1 && d > a.lengths[i]) d -= a.lengths[i++];
+        const p = a.way[i], q = a.way[i + 1], k = a.lengths[i] ? d / a.lengths[i] : 1; a.pose[0] = p[0] + (q[0] - p[0]) * k; a.pose[2] = p[1] + (q[1] - p[1]) * k; const goal = Math.atan2(q[0] - p[0], q[1] - p[1]);
+        a.heading = a.inside ? goal : a.heading + Math.atan2(Math.sin(goal - a.heading), Math.cos(goal - a.heading)) * .25; a.inside = Boolean(this.within?.(a.pose[0], a.pose[2], 2));
       }
-      if (gone) this.actors = this.actors.filter(a => a.kind !== 'crowd' || this.time <= a.until + 3);
+      if (gone) this.actors = this.actors.filter(a => !a.home);
     }
+    /* A digger and a tipper lorry follow as soon as a street is buried. They go up to the rubble itself; the renderer
+       takes a piece away for every load. */
+    crew(area) {
+      const engine = this.truck, x = (area.x0 + area.x1) / 2, z = (area.z0 + area.z1) / 2, { left, right, back, front } = this.layout.bounds; this.gang ??= [];
+      ['digger', 'tipper'].forEach((kind, i) => {
+        let k = this.gang[i]; if (!k) { k = this.gang[i] = { kind, pose: [x < (left + right) / 2 ? left + 16.5 : right - 16.5, 1.5, z < (back + front) / 2 ? front - 24 : back + 24], heading: 0, panic: 0, phase: i }; this.actors.push(k); }
+        this.truck = k; super.dispatch({ x, y: 0, z }); this.trim(i ? 27 : 8); k.goal = [x, 0, z]; k.since = null; k.travel = -26 * i; k.lane = 6.5;
+      });
+      this.truck = engine;
+    }
+    // Seconds the digger has been at work, 0 while it is still on its way.
+    get digging() { const d = this.gang?.[0]; return d?.arrived && d.since != null ? this.time - d.since : 0; }
     // Two patrol cars come from the other ends of the city and stop short of the fire engine.
     patrol(place) {
       const { left, right, back, front } = this.layout.bounds, engine = this.truck; this.squad ??= [];
       for (let i = 0; i < 2; i++) {
         let car = this.squad[i]; if (!car) { const x = (place.x < (left + right) / 2) === (i === 0) ? right - 16.5 : left + 16.5; car = this.squad[i] = { kind: 'police', pose: [x, 1.5, i ? front - 24 : back + 24], heading: 0, panic: 0, phase: i * 2 }; this.actors.push(car); }
-        this.truck = car; super.dispatch(place); this.trim(); const path = car.path; let cut = 24 + i * 17;
+        this.truck = car; super.dispatch(place); car.lane = i ? 5 : -4.5; this.trim(); const path = car.path; let cut = 24 + i * 17;
         while (path && path.length > 1 && cut > 0) { const a = path.at(-2), b = path.at(-1), l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > cut) { path[path.length - 1] = [b[0] + (a[0] - b[0]) * cut / l, b[1] + (a[1] - b[1]) * cut / l]; cut = 0; } else { path.pop(); cut -= l; } }
         if (path?.length === 1) path.push([...path[0]]);
       }
       this.truck = engine;
     }
     close(closures) {
-      this.closures = closures; const areas = closures?.areas || []; this.shut = [];
+      this.closures = closures; const areas = closures?.areas || []; this.shut = []; this.within = undefined;
       for (const a of this.actors) a.buried = false; if (!areas.length) return;
       const within = (x, z, e) => areas.some(a => x > a.x0 - e && x < a.x1 + e && z > a.z0 - e && z < a.z1 + e); this.within = within;
       const lanes = [...this.lanes, ...this.actors.filter(a => a.kind === 'walker').map(a => [a])];
@@ -2268,19 +2412,20 @@
         for (let i = 0; i < (route.length === 2 ? 1 : route.length) && !hit; i++) { const p = route[i], q = route[(i + 1) % route.length], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 8)); for (let k = 0; k <= n && !hit; k++) hit = within(p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n, 6); }
         if (!hit) continue; this.shut.push({ lane, turned: -9, held: false }); for (const a of lane) a.buried = within(a.pose[0], a.pose[2], a.kind === 'walker' ? 0 : 9);
       }
-      this.trim();
+      this.trim(); this.crew(areas.at(-1));
     }
     // The fire engine stops at the barrier too.
-    trim() {
+    trim(gap = 30) {
       const k = this.truck; if (!k?.path || !this.within || k.arrived) return; const out = [k.path[0]];
-      for (let i = 1; i < k.path.length; i++) { const p = k.path[i - 1], q = k.path[i], l = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.max(1, Math.ceil(l / 4)); for (let j = 1; j <= n; j++) { const x = p[0] + (q[0] - p[0]) * j / n, z = p[1] + (q[1] - p[1]) * j / n; if (this.within(x, z, 30) && !this.within(p[0], p[1], 30)) { out.push([p[0] + (q[0] - p[0]) * (j - 1) / n, p[1] + (q[1] - p[1]) * (j - 1) / n]); k.path = out; return; } } out.push(q); }
+      for (let i = 1; i < k.path.length; i++) { const p = k.path[i - 1], q = k.path[i], l = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.max(1, Math.ceil(l / 4)); for (let j = 1; j <= n; j++) { const x = p[0] + (q[0] - p[0]) * j / n, z = p[1] + (q[1] - p[1]) * j / n; if (this.within(x, z, gap) && !this.within(p[0], p[1], gap)) { out.push([p[0] + (q[0] - p[0]) * (j - 1) / n, p[1] + (q[1] - p[1]) * (j - 1) / n]); k.path = out; return; } } out.push(q); }
     }
-    dispatch(place) { const k = super.dispatch(place); this.trim(); if (k) this.patrol(place); return k; }
+    dispatch(place) { const k = super.dispatch(place); if (k) k.lane = -4.5; this.trim(); if (k) this.patrol(place); return k; }
     // Is the way ahead of this one blocked?
     blocked(a, reach) { const probe = { ...a, pose: [0, 0, 0], travel: a.travel + (a.backwards ? -reach : reach) }; this.place(probe); return this.within(probe.pose[0], probe.pose[2], a.kind === 'walker' ? 2 : 17); }
     update(clock, frozen) {
       const before = this.time, actors = super.update(clock, frozen), step = this.time - before; if (this.circus) this.round(); if (!step) return this.actors;
       for (const car of this.squad || []) if (car.path && !car.arrived) this.drive(car, step * .92); this.flee();
+      for (const k of this.gang || []) if (k.path && !k.arrived) { this.drive(k, step * .75); if (k.arrived) k.since = this.time; }
       for (const s of this.shut || []) {
         const free = s.lane.filter(a => !a.buried); if (!s.held && this.time - s.turned > .8 && free.some(a => !this.within(a.pose[0], a.pose[2], 17) && this.blocked(a, 9))) {
           // Blocked at both ends within moments: there is no way out, so everybody waits.
@@ -2334,9 +2479,9 @@
     }
     // Programs are built per surface family and only for the light and weather that need them.
     program(family) {
-      const night = (this.light?.artificial || 0) > .001, wet = family === 'surface' && this.light?.weather.wet > 0, pool = family === 'pool', key = family === 'plain' || pool ? family : family + (night ? '+night' : '') + (wet ? '+wet' : '');
+      const night = (this.light?.artificial || 0) > .001, wet = family === 'surface' && this.light?.weather.wet > 0, snow = this.light?.weather.snow > 0, pool = family === 'pool', key = family === 'plain' || pool ? family : family + (night ? '+night' : '') + (wet ? '+wet' : '') + (snow ? '+snow' : '');
       if (this.programs[key]) return this.programs[key];
-      const attributes = ['aPosition', 'aNormal', 'aColor', 'aUV', 'aExtra'], head = `${families[family] ? `#define ${families[family]}\n` : ''}${night ? '#define NIGHT\n' : ''}${wet ? '#define WET\n' : ''}${pool ? '#define POOL\n' : ''}`, sky = window.GorillaSky3D.skyFunction;
+      const attributes = ['aPosition', 'aNormal', 'aColor', 'aUV', 'aExtra'], head = `${families[family] ? `#define ${families[family]}\n` : ''}${night ? '#define NIGHT\n' : ''}${wet ? '#define WET\n' : ''}${snow ? '#define SNOW\n' : ''}${pool ? '#define POOL\n' : ''}`, sky = window.GorillaSky3D.skyFunction;
       const extension = '#ifdef GL_OES_standard_derivatives\n#extension GL_OES_standard_derivatives : enable\n#endif\n';
       const p = this.programs[key] = families[family] ? this.compile(head + cityVertex(sky), extension + head + cityFragment(sky), attributes) : this.compile(plainVertex, head + plainFragment, attributes);
       this.gl.useProgram(p.program); for (const [name, unit] of Object.entries(SAMPLERS)) if (p.uniforms[name] !== undefined) this.gl.uniform1i(p.uniforms[name], unit);
@@ -2350,7 +2495,7 @@
     }
     // Night, rain and noon programs are prepared one by one while nothing moves, so dusk never stutters.
     warm() {
-      const real = this.light, list = this.pendingPrograms ??= [0, 1].flatMap(artificial => [0, 1].flatMap(wet => Object.keys(families).map(family => ({ family, light: { artificial, weather: { wet } } })))), next = list.pop(); if (!next) return;
+      const real = this.light, list = this.pendingPrograms ??= [0, 1].flatMap(artificial => [0, 1].flatMap(wet => Object.keys(families).map(family => ({ family, light: { artificial, weather: { wet, snow: this.light.weather.snow } } })))), next = list.pop(); if (!next) return;
       this.light = next.light; this.program(next.family); this.light = real;
     }
     compile(vertex, fragment, attributes) {
@@ -2548,7 +2693,7 @@
     modelBuilding(game, b) {
       const model = new BuildingModel(this.scratch.clear(), b, game, this.windSites), m = model.build(), { bytes, parts } = m.bucketed(LAYERS, layer => layer), layers = [], lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
       for (const p of parts) { layers[p.bucket] = p; for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], p.lo[a]); hi[a] = Math.max(hi[a], p.hi[a]); } }
-      return { bytes, count: m.count, layers, lo, hi, vents: model.vents, crown: model.crown };
+      return { bytes, count: m.count, layers, lo, hi, vents: model.vents, crown: model.crown, terrace: model.terrace };
     }
     // One region per layer; every house has its place, with some room to grow, in each of them.
     layoutSlots() {
@@ -2771,10 +2916,10 @@
         m.surface(MAT.beacon, index * 40 + i * 90); const q = at(skew, a + .5, 6.1); m.blob(...q, .7, .7, .7, '#ffb02e', 6, 4);
       }
       this.police ??= vehicleModel('police'); const p = at(-10, g.wide ? half * .45 : half * .1, 1); m.surface(MAT.matte); m.appendMoved(this.police, p[0], p[1], p[2], Math.atan2(uz, -ux) + (index % 2 ? .35 : -.3)); g.light = [p[0], 7.6, p[2]];
-      // Onlookers press against the barrier for as long as the street is closed; big enough to be seen from the roofs.
-      this.onlookers ??= [0, 1, 2, 3, 4, 5].map(i => vehicleModel('walker', i)); for (let i = 0; i < 13; i++) {
+      // A few onlookers stand behind the barrier for as long as the street is closed.
+      this.onlookers ??= [0, 1, 2, 3, 4, 5].map(i => vehicleModel('walker', i)); for (let i = 0; i < 5; i++) {
         const h = hash(index * 13 + i * 3.7), k = hash(index * 7 + i * 5.3), w = (h - .5) * (half * 2 + 9), back = 4.5 + 12 * k * k;
-        const [X, , Z] = at(back, w, 0), y = Math.abs(w) > half ? 3 : 1.1; m.appendMoved(this.onlookers[(i + index) % 6], X, y, Z, Math.atan2(-ux, -uz) + (k - .5) * .9, 1.75 + .25 * h);
+        const [X, , Z] = at(back, w, 0), y = Math.abs(w) > half ? 3 : 1.1; m.appendMoved(this.onlookers[(i + index) % 6], X, y, Z, Math.atan2(-ux, -uz) + (k - .5) * .9, PERSON);
       }
       m.surface(MAT.matte);
     }
@@ -2950,13 +3095,29 @@
         batch.beam(from, to, 2, goal ? 15 : 40, view.eye, [.90, .95, 1], (goal ? .50 : goals ? .44 : .34) * dark); if (goal) batch.beam(from, to, .8, 6, view.eye, [1, 1, 1], .30 * dark); if (i < 4) batch.puff(...from, 9, [.95, .98, 1], .7 * dark, { add: 1, kind: fx.KIND.glow });
       });
     }
+    // Balloons fly by day and in good weather, the plane while its banner can be read; the zeppelin only stays down in fog.
+    airborne(game, a) {
+      // Nothing decorative may hang right in front of the lens.
+      if (this.lens && Math.hypot(...a.pose.map((v, i) => v - this.lens[i])) < (a.kind === 'skyship' ? 300 : 190)) return false;
+      const hour = game.dayHour ?? 12, sky = game.weather; if (a.kind === 'skyship') return sky !== 'fog'; if (['rain', 'fog', 'snow'].includes(sky)) return false; return a.kind === 'plane' ? hour > 7 && hour < 20 : hour > 5.5 && hour < 21;
+    }
+    /* Nobody just stands about on a roof: people are up there where there is a terrace, two at each of its tables and facing
+       each other. In rain, snow and late at night the tables are empty. */
+    seated(game, a) {
+      const slot = this.slots?.[a.building], spot = slot?.terrace, hour = game.dayHour ?? 12; if (!spot || a.seat > 3 || ['rain', 'snow', 'frost'].includes(game.weather) || hour < 8 || hour > 23) return false;
+      const key = spot.join('|'); if (a.table !== key) {
+        const [tx, tz] = a.seat < 2 ? [4, 4] : [11.5, 11], side = a.seat % 2 ? 1 : -1; a.table = key;
+        a.home = [spot[0] + tx + side * 2.7, a.house.height + .5, spot[1] + tz - side * .7]; a.pose = [...a.home]; a.rest = a.heading = Math.atan2(-side * 2.7, side * .7);
+      }
+      return game.terrainAt(a.pose[0], a.house.height - 2, a.pose[2]);
+    }
     applyLighting(game) {
       this.observeLight(game); const [uFire0, uFire1] = this.fireLight(game); this.set({ uFire0, uFire1 });
       const b = cityBounds(game), l = this.light, w = l.weather;
       this.center = [(b.left + b.right) / 2, 0, (b.back + b.front) / 2]; this.haze = [760 * w.haze, 3300 * w.haze, 1, w.mist]; this.setActorLights(game.gorillas, l);
       // Keep the actor readable at night without washing out the bright dusk transition.
       const dusk = clamp((l.windowRate - .25) / .75, 0, 1);
-      this.set({ uLightMatrix: this.lightMatrix, uSun: l.direction, uAmbient: l.ambient, uDirect: l.direct, uFog: l.fog, uSky: l.sky, uGlow: this.palette.glow, uCenter: this.center, uHaze: this.haze, uMist: this.mist = [w.mist, clamp(this.camera.pose.distance * .74, 130, 900), 62], uHeightMap: this.heightFrame, uArtificial: l.artificial, uWet: w.wet, uCloudShade: w.grey > .3 ? .25 : .8,
+      this.set({ uLightMatrix: this.lightMatrix, uSun: l.direction, uAmbient: l.ambient, uDirect: l.direct, uFog: l.fog, uSky: l.sky, uGlow: this.palette.glow, uCenter: this.center, uHaze: this.haze, uMist: this.mist = [w.mist, clamp(this.camera.pose.distance * .74, 130, 900), 62], uHeightMap: this.heightFrame, uArtificial: l.artificial, uWet: w.wet, uSnow: w.snow || 0, uCloudShade: w.grey > .3 ? .25 : .8,
         uDark: this.blackouts(game), uActorGlow: .06 + l.artificial * (.18 + .20 * (1 - dusk)), uTime: this.windowTime || 0, uWake: this.life?.wake(l.artificial) || [0, 0, 0, 0], uWindowRate: l.windowRate, uSeed: l.seed, uBreeze: [game.wind * .13 + .3, game.windZ * .13], uShadowEnabled: this.shadowsAvailable ? 1 : 0, uShadowSize: this.shadowSize || 1 });
     }
     bindTextures() {
@@ -2990,24 +3151,22 @@
         this.ambientGame = game; this.ambientRound = game.round; this.life = new StreetLife(game); this.ambientModels ??= new Map(); this.ambientTime = null; this.ambientMesh ??= new Mesh(16384);
       }
       if (this.life.closures?.key !== this.closures?.key) { this.life.close(this.closures); this.ambientTime = null; }
-      const actors = this.life.update(this.clock, reduced);
+      const actors = this.life.update(this.clock, reduced); this.clearRubble();
       if (this.ambientTime !== this.life.time) {
         this.ambientTime = this.life.time; const m = this.ambientMesh.clear();
         for (const a of actors) {
           if (a.kind === 'bird') { if (!this.lens || Math.hypot(...a.pose.map((v, i) => v - this.lens[i])) > 170) this.bird(m, a); continue; }
-          if (a.buried || a.inside) continue; let at = a.pose; if (a.kind === 'guest') { // On a mansard roof people stand on the flat part in the middle.
-            const crown = this.slots?.[a.building]?.crown, b = a.house; if (crown === null || !game.terrainAt(a.pose[0], a.pose[1] - 2, a.pose[2])) continue;
-            if (crown) { const [x, y, z] = a.pose; at = [clamp(x, b.x + 10, b.x + b.width - 10), y + crown, clamp(z, b.z + 10, b.z + b.depth - 10)]; } 
-          }
+          if (a.buried || a.inside || a.sky && !this.airborne(game, a)) continue; const at = a.pose; if (a.kind === 'guest' && !this.seated(game, a)) continue;
           // Under a bridge a launch cannot be seen.
           if (a.kind === 'launch' && !game.plots.some(p => p.kind === 'water' && a.pose[0] > p.x + 4 && a.pose[0] < p.x + 68 && a.pose[2] > p.z + 4 && a.pose[2] < p.z + 68)) continue;
-          const walker = a.kind === 'walker' || a.kind === 'guest' || a.kind === 'crowd', key = walker ? `walker${a.tone}` : a.kind === 'car' || a.kind === 'van' ? a.kind + Math.floor(a.phase * 7) % 5 : a.kind;
+          const walker = a.kind === 'walker' || a.kind === 'guest' || a.kind === 'crowd', key = walker ? `walker${a.tone}` : a.kind === 'car' || a.kind === 'van' ? a.kind + Math.floor(a.phase * 7) % 5 : a.sky ? a.kind + a.tone : a.kind;
           if (!this.ambientModels.has(key)) this.ambientModels.set(key, vehicleModel(walker ? 'walker' : a.kind, Number(key.slice(walker ? 6 : a.kind.length)) || 0));
-          const bob = ['boat', 'sailboat', 'ferry', 'launch'].includes(a.kind) ? Math.sin(this.life.time * .9 + a.phase) * (a.kind === 'launch' ? .2 : .5) : a.kind === 'walker' ? Math.abs(Math.sin(this.life.time * (4 + a.panic * 9) + a.phase * 9)) * (.18 + a.panic * .5) : a.kind === 'crowd' ? Math.abs(Math.sin(this.life.time * (a.running ? 13 : 3) + a.phase * 9)) * (a.running ? .9 : .25) : a.kind === 'guest' ? Math.max(0, Math.sin(this.life.time * 5 + a.phase)) * (.2 + a.panic) : 0;
-          m.appendMoved(this.ambientModels.get(key), at[0], at[1] + bob, at[2], a.heading, a.kind === 'crowd' ? 2.05 : walker ? 1.32 : 1);
+          const bob = ['boat', 'sailboat', 'ferry', 'launch'].includes(a.kind) ? Math.sin(this.life.time * .9 + a.phase) * (a.kind === 'launch' ? .2 : .5) : a.kind === 'walker' ? Math.abs(Math.sin(this.life.time * (4 + a.panic * 9) + a.phase * 9)) * (.18 + a.panic * .5) : a.kind === 'crowd' ? Math.abs(Math.sin(this.life.time * (a.running ? 13 : 3) + a.phase * 9)) * (a.running ? .9 : .25) : a.kind === 'guest' ? Math.max(0, Math.sin(this.life.time * 9 + a.phase)) * a.panic : 0;
+          m.appendMoved(this.ambientModels.get(key), at[0], at[1] + bob, at[2], a.heading, walker ? PERSON : { skyship: 1.9, plane: 1.5, balloon: 1.25 }[a.kind] || 1);
+          if (a.kind === 'digger') this.digger(m, a);
           if (a.kind === 'heli') { const w = this.life.time * 26, [x, y, z] = a.pose, c = Math.cos(a.heading), s = Math.sin(a.heading); m.surface(MAT.metal); for (const k of [0, Math.PI / 2]) m.line([x - Math.cos(w + k) * 13, y + 9.6, z - Math.sin(w + k) * 13], [x + Math.cos(w + k) * 13, y + 9.6, z + Math.sin(w + k) * 13], 1.2, '#dfe5e0'); m.line([x - s * 16 + c, y + 5 - Math.sin(w) * 3, z - c * 16 - s], [x - s * 16 + c, y + 5 + Math.sin(w) * 3, z - c * 16 - s], .6, '#39474a'); m.surface(MAT.matte); }
           if (a.braking && a.pace < .6 && a.kind !== 'tram') { m.surface(MAT.glow); const c = Math.cos(a.heading), s = Math.sin(a.heading), l = a.kind === 'bus' ? 11.8 : a.kind === 'van' ? 7.3 : 6.5; for (const w of [-2.2, 2.2]) m.box(a.pose[0] - s * l + c * w - .5, a.pose[1] + 2, a.pose[2] - c * l - s * w - .5, 1, 1, 1, '#ff5a3c', 63, 1); if (a.alarmed && Math.sin(this.life.time * 9 + a.phase * 5) > 0) for (const L of [-l + .4, l - .4]) for (const w of [-3.1, 3.1]) m.box(a.pose[0] + s * L + c * w - .65, a.pose[1] + 2.6, a.pose[2] + c * L - s * w - .65, 1.3, 1.1, 1.3, '#ffb02e', 63, 1); m.surface(MAT.matte); }
-          if ((a.panic > .3 && (a.kind === 'walker' || a.kind === 'crowd')) || (a.kind === 'guest' && (a.panic > .2 || Math.sin(this.life.time * .5 + a.phase * 3) > .5))) { const c = Math.cos(a.heading), s = Math.sin(a.heading), f = Math.sin(this.life.time * 14 + a.phase * 20) * .5, z = a.kind === 'crowd' ? 1.55 : 1; m.surface(MAT.matte); for (const w of [-1.2, 1.2]) m.line([at[0] + c * w * z, at[1] + 4.4 * z, at[2] - s * w * z], [at[0] + (c * w * 1.5 + s * f) * z, at[1] + 7.2 * z, at[2] + (c * f - s * w * 1.5) * z], .5 * z, '#dfb58d'); }
+          if ((a.panic > .3 && (a.kind === 'walker' || a.kind === 'crowd')) || (a.kind === 'guest' && a.panic > .2)) { const c = Math.cos(a.heading), s = Math.sin(a.heading), f = Math.sin(this.life.time * 14 + a.phase * 20) * .5, z = PERSON; m.surface(MAT.matte); for (const w of [-1.2, 1.2]) m.line([at[0] + c * w * z, at[1] + 4.4 * z, at[2] - s * w * z], [at[0] + (c * w * 1.5 + s * f) * z, at[1] + 7.2 * z, at[2] + (c * f - s * w * 1.5) * z], .5 * z, '#dfb58d'); }
         }
         for (const b of game.buildings) if (b.landmark === 'garden' && secondLandmark(b) && whole(b)) bigWheel(m, b.x + b.width / 2, b.height + 29, b.z + b.depth / 2, this.life.time * .16);
         for (const [x, y, z] of this.land?.turbines || []) for (let k = 0; k < 3; k++) { const a = this.life.time * .9 + k * 2.094 + x; m.surface(MAT.matte); m.line([x, y + 75, z + 5], [x + Math.sin(a) * 37, y + 75 + Math.cos(a) * 37, z + 5], 2.4, '#eeece2', .5); }
@@ -3015,6 +3174,21 @@
       }
       // Cars carry their own light, also through a dark block.
       const dark = this.globals.uDark; this.set({ uDark: NO_DARK }); this.drawMesh(this.buffers.ambient); this.set({ uDark: dark });
+    }
+    // Cab and arm of the digger: into the rubble, up, round to the lorry and back, one load every six seconds.
+    digger(m, a) {
+      const work = this.life.digging, k = work ? work / 6 % 1 : 0, face = Math.atan2(a.goal[0] - a.pose[0], a.goal[2] - a.pose[2]), away = smoothstep((k - .34) / .2) * (1 - smoothstep((k - .74) / .2)), turn = work ? face + away * 2.5 : a.heading, low = work ? smoothstep(k / .12) * (1 - smoothstep((k - .2) / .14)) : 0;
+      this.ambientModels.has('diggertop') || this.ambientModels.set('diggertop', vehicleModel('diggertop')); m.appendMoved(this.ambientModels.get('diggertop'), ...a.pose, turn, 1);
+      const s = Math.sin(turn), c = Math.cos(turn), at = (f, y) => [a.pose[0] + s * f + c * 1.3, a.pose[1] + y, a.pose[2] + c * f - s * 1.3], elbow = at(9 - low, 13 - low * 3), wrist = at(16.5 + low * 2.5, 7.5 - low * 5);
+      m.surface(MAT.metal); m.line(at(2.6, 4.6), elbow, 1.5, '#e3a62f'); m.line(elbow, wrist, 1.2, '#e3a62f'); m.chunk(wrist[0], wrist[1] - 1.4, wrist[2], 3.6, 2.6, 3, turn, .3, '#4b5557'); if (work && k > .14 && k < .62) { m.surface(MAT.matte); m.lump(wrist[0], wrist[1] + .3, wrist[2], 1.7, 1.2, 1.7, '#a49a87', '#8f8676', 7, 3); } m.surface(MAT.matte);
+    }
+    /* What the crew has carried off: piece by piece out of the fallen house, the nearest first. Only the picture changes. */
+    clearRubble() {
+      const loads = Math.floor((this.life?.digging || 0) / 6); if (!loads) return; const goal = this.life.gang[0], t = this.towers.filter(t => t.remains && !t.cleared).at(-1); if (!t || (t.loads || 0) >= loads) return;
+      const all = t.mesh.sections; t.order ??= all.map((g, i) => ({ i, d: g.rest ? Math.hypot(g.rest.to[0] - goal.pose[0], g.rest.to[2] - goal.pose[2]) : g.flight ? 40 + i : 1e9 })).filter(o => o.d < 1e9).sort((a, b) => a.d - b.d).map(o => o.i);
+      const per = Math.max(1, Math.ceil(t.order.length / 14)), gone = new Set(t.order.slice((t.loads || 0) * per, loads * per)); t.loads = loads; if (!gone.size) return;
+      const O = new Float32Array(t.remains.buffer, t.remains.byteOffset, t.mesh.count * 7), part = t.mesh.part; for (let i = 0; i < t.mesh.count; i++) if (gone.has(part[i])) O[i * 7] = O[i * 7 + 1] = O[i * 7 + 2] = 0;
+      const run = this.debrisRuns.find(r => r.tower === t); if (run) { const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers.debris.id); gl.bufferSubData(gl.ARRAY_BUFFER, run.start * STRIDE, t.remains); }
     }
     bird(m, a) {
       const [x, y, z] = a.pose, c = Math.cos(a.heading), s = Math.sin(a.heading), flap = Math.sin(a.flap) * (.35 + .65 * Math.max(a.panic, Math.sin(a.flap * .13) > 0 ? 1 : 0)), k = 1.25, color = a.tone ? '#f3efe2' : '#4c5558';
@@ -3040,7 +3214,7 @@
         else if (e.type === 'jump') this.blasts.push({ x: e.x, y: e.y, z: e.z, radius: 6, start: start + 180, type: 'landing', size: .5 });
         else if (e.type === 'landed') { this.touched[e.player] = start; this.camera.kick(.42); this.life?.react(e, 90); this.blasts.push({ x: e.x, y: e.y, z: e.z, radius: 9, start, type: 'landing' }); }
         else if (e.type === 'topple') { this.life?.react(e, 300); this.camera.kick(force * .5); }
-        else if (e.type === 'crash') { this.life?.react(e, 380); this.camera.kick(force * clamp((e.count || 60) / 90, .9, 1.6)); if (this.life) { this.life.dispatch(e); this.life.gather(e, 60); if ((e.count || 0) > 60) this.life.summon(e); } }
+        else if (e.type === 'crash') { this.life?.react(e, 380); this.camera.kick(force * clamp((e.count || 60) / 90, .9, 1.6)); if (this.life) { this.life.dispatch(e); this.life.gather(e, 40); if ((e.count || 0) > 60) this.life.summon(e); } }
         else if (e.type === 'bounce') this.blasts.push({ x: e.x, y: e.y, z: e.z, radius: 10, start, type: 'bounce' });
         if ((e.type === 'crane' || e.type === 'airship') && !reduced) this.fallen.set(e.prop, start);
       }
@@ -3239,7 +3413,7 @@
       // The rim of the sun melts into a corona and a wide veil of haze.
       if (sky.y > -30 && this.light.weather.grey <= .3) { const low = 1 - clamp(sky.y / 260, 0, 1), warm = [1, .84 - .16 * low, .56 - .20 * low]; const e = view.eye, d = Math.hypot(e[0] - sky.x, e[1] - sky.y, e[2] - sky.z) || 1, k = Math.min(.5, (SUN.radius + 4) / d), front = [sky.x + (e[0] - sky.x) * k, sky.y + (e[1] - sky.y) * k, sky.z + (e[2] - sky.z) * k]; batch.puff(sky.x, sky.y, sky.z, SUN.radius * 1.34, [1, .93, .68], .9, { kind: fx.KIND.dot }); batch.puff(...front, SUN.radius * 2.9, warm, .46 * clear, { add: 1, kind: fx.KIND.glow }); batch.puff(...front, SUN.radius * 8, warm, (.20 + .16 * low) * clear, { add: 1, kind: fx.KIND.glow }); }
       if (!reduced) {
-        for (const s of this.smoulder(game)) { fx.smokeColumn(batch, s, t, lit, { strength: s.strength, wind, windZ, tone: s.burning ? .13 : .24, height: s.burning ? 150 : 100, count: s.burning ? 17 : 10, glow: s.burning ? this.light.artificial * .8 : 0 }); if (s.burning) { fx.flames(batch, s, t, 1 + 1.3 * this.light.artificial); if (this.light.artificial > .3) batch.puff(s.x, s.y + 12, s.z, 74, [1, .40, .12], (.34 + .05 * Math.sin(t * 9 + s.x)) * this.light.artificial, { add: 1, kind: fx.KIND.glow }); } }
+        for (const spot of this.smoulder(game)) { const wet = this.doused(spot), s = wet ? { ...spot, strength: spot.strength * (1 - .7 * wet), burning: spot.burning && wet < .6 } : spot; fx.smokeColumn(batch, s, t, lit, { strength: s.strength, wind, windZ, tone: s.burning ? .13 : .24, height: s.burning ? 150 : 100, count: s.burning ? 17 : 10, glow: s.burning ? this.light.artificial * .8 : 0 }); if (s.burning) { fx.flames(batch, s, t, 1 + 1.3 * this.light.artificial); if (this.light.artificial > .3) batch.puff(s.x, s.y + 12, s.z, 74, [1, .40, .12], (.34 + .05 * Math.sin(t * 9 + s.x)) * this.light.artificial, { add: 1, kind: fx.KIND.glow }); } }
         for (const b of game.buildings) if (b.landmark === 'industrial' && !secondLandmark(b) && occupied(b, 1, b.ny - 1, 1)) for (const [dx, dz, h] of [[.3, .32, 27], [.7, .66, 20]]) fx.smokeColumn(batch, { x: b.x + b.width * dx, y: b.height + h, z: b.z + b.depth * dz }, t, lit, { strength: .75, wind, windZ, tone: .62, height: 120 });
         const vents = this.slots.flatMap(q => q.vents || []).filter(v => game.terrainAt(v[0], v[1] - 14, v[2])).map(v => ({ v, d: Math.hypot(v[0] - view.eye[0], v[2] - view.eye[2]) })).filter(q => q.d < 900).sort((a, b) => a.d - b.d).slice(0, 7);
         for (const { v: [x, y, z, k] } of vents) fx.smokeColumn(batch, { x, y, z }, t, lit, { strength: k * .42, wind, windZ, tone: .7, height: 46, count: 6 });
@@ -3274,8 +3448,18 @@
       if (this.land?.kind === 'island') { const v = this.land.volcano, y = this.land.height(v.x, v.z); fx.smokeColumn(batch, { x: v.x, y: y + 6, z: v.z }, t * .5, lit, { strength: reduced ? .4 : 1.5, wind, windZ, tone: .55, height: 150, count: 13 }); batch.puff(v.x, y + 14, v.z, 46, [1, .42, .16], .16 + .5 * this.light.artificial, { add: 1, kind: fx.KIND.glow }); }
       // Both players stand firmly on their roofs: a soft dark spot where feet meet the ground.
       for (const g of game.gorillas) if (g.alive !== false && !g.aloft) batch.flat(g.x, g.y + .5, g.z, 13, [.03, .035, .05], .42, { kind: fx.KIND.dot });
-      this.blueLights(batch, t, view, reduced); this.searchBeams(batch, game, view, reduced);
+      this.blueLights(batch, t, view, reduced); if (!reduced) this.rescue(batch, t, this.lit); this.searchBeams(batch, game, view, reduced);
     }
+    // The fire engine sprays in an arc at what burns; dust hangs where the digger bites.
+    rescue(batch, t, lit) {
+      const fx = window.GorillaEffects3D, k = this.life?.truck; if (k?.arrived && k.goal) {
+        k.wet ??= this.life.time; const since = this.life.time - k.wet, from = [k.pose[0], k.pose[1] + 9, k.pose[2]], to = [k.goal[0], Math.min(k.goal[1] || 6, 150), k.goal[2]], l = Math.hypot(to[0] - from[0], to[2] - from[2]);
+        if (since < 26 && l < 170) for (let i = 0; i < 34; i++) { const q = (i / 34 + t * .9) % 1, wob = (hash(i * 3) - .5) * 5 * q, y = from[1] + (to[1] - from[1]) * q + (18 + l * .16) * 4 * q * (1 - q); batch.puff(from[0] + (to[0] - from[0]) * q + wob, y, from[2] + (to[2] - from[2]) * q - wob, 1.3 + 4.2 * q, [.78, .88, .96].map((v, c) => Math.min(1, v * lit[c] * 1.5 + .08)), .5 * smoothstep(since) * (1 - smoothstep((since - 23) / 3)), { seed: hash(i) }); }
+      }
+      const d = this.life?.gang?.[0], work = this.life?.digging; if (!work) return; const phase = work / 6 % 1, face = Math.atan2(d.goal[0] - d.pose[0], d.goal[2] - d.pose[2]); if (phase < .4) for (let i = 0; i < 9; i++) { const a = i * 2.4, q = (phase * 2.5 + i * .11) % 1; batch.puff(d.pose[0] + Math.sin(face) * 19 + Math.cos(a) * 8 * q, 4 + 12 * q, d.pose[2] + Math.cos(face) * 19 + Math.sin(a) * 8 * q, 4 + 9 * q, lit.map((v, c) => v * [.76, .70, .60][c]), .38 * (1 - q), { seed: hash(i) }); }
+    }
+    // What the hoses have reached smokes less and no longer burns.
+    doused(s) { const k = this.life?.truck; return k?.wet != null && Math.hypot(s.x - k.goal[0], s.z - k.goal[2]) < 45 ? smoothstep((this.life.time - k.wet - 6) / 16) : 0; }
     // Blue light sweeps over the closed street.
     blueLights(batch, t, view, reduced) {
       const fx = window.GorillaEffects3D, dark = this.light.artificial; (this.closures?.gates || []).forEach((g, i) => { const on = Math.sin(t * 7 + i * 1.7), [x, y, z] = g.light; batch.puff(x, y, z, 15 + 7 * Math.abs(on), on > 0 ? [.22, .48, 1] : [.42, .66, 1], .30 + .34 * dark, { add: 1, kind: fx.KIND.glow }); if (dark > .2) batch.flat(x, 1.6, z, 26, [.16, .34, .9], (.10 + .22 * Math.max(0, on)) * dark, { add: 1, kind: fx.KIND.dot }); });
@@ -3456,6 +3640,7 @@
       if (ship) rocket.effects(batch, reel.stage, ship, reel.aloft, this.lit, window.GorillaEffects3D.KIND); else if (reel) this.filmLines(batch, reel, view); else this.trails(batch, shots); if (!reel) this.guides(batch, game, view, reduced); this.particles = this.effects.flush(view.matrix, this.sky.noise); this.drawCalls++;
       // Dissolved houses come last: their depth would wipe out rings, trails and explosions behind the glass.
       if (this.fades?.size) { this.useCity(view); this.drawFaded(view); }
+      if (!reduced && this.light.weather.flakes) { this.sky.drawSnow(view, game.wind, game.windZ); this.drawCalls++; }
       if (!reduced && this.light.weather.rain) { this.sky.drawRain(view, game.wind, game.windZ); this.drawCalls++; }
       if (this.fancy) this.drawCalls += this.lens2.glow(this.sky.quad, this.canvas.width, this.canvas.height, .12 + .34 * this.light.artificial, .90 - .22 * this.light.artificial);
       if (reel) { this.tabs.hidden = this.grip.hidden = true; this.grip.style.display = 'none'; this.tabs.style.display = 'none'; this.foldedAt = null; this.drawTitles(reel, real); if (reel.done) this.endFilm('done'); return; }
@@ -3467,9 +3652,11 @@
     setCinema(on) { this.camera.cinematic = Boolean(on); if (!on) this.camera.skip(); }
     skipCinema() { return this.camera.skip(); }
     get film() { const r = this.reel; return r ? { progress: r.progress, chapter: r.rounds[r.round]?.round ?? r.round + 1, hour: (r.hour ?? r.first) % 24 } : null; }
-    playFilm(game, { onEnd = null, duration = 15, launch = 0 } = {}) {
+    // Sloping and stepped roofs, on which nobody can stand without sinking in.
+    bulkyRoof() { return i => this.slots?.[i] ? this.slots[i].crown !== 0 : false; }
+    playFilm(game, { onEnd = null, duration = 15, launch = 0, only = false, winner = null } = {}) {
       const { Film } = window.GorillaView3D; if (this.lost || !Film.can(game) || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return false;
-      if (this.reel) this.endFilm('stopped'); this.stopDawn(); this.closeReplay(); this.camera.skip(); const reel = this.reel = new Film(game, { duration, launch }); reel.onEnd = onEnd; reel.before = { showHour: this.showHour ?? null, searchlights: this.searchlights ?? null };
+      if (this.reel) this.endFilm('stopped'); this.stopDawn(); this.closeReplay(); this.camera.skip(); const reel = this.reel = new Film(game, { duration, launch, only, winner, bulky: this.bulkyRoof() }); reel.onEnd = onEnd; reel.before = { showHour: this.showHour ?? null, searchlights: this.searchlights ?? null };
       // Same streets, same houses: only the wounds have to be modelled anew.
       if (this.cachedGame === game && this.cityPlots === game.plots) this.cachedGame = reel.shadow; return true;
     }
@@ -3515,7 +3702,7 @@
       // After the film the picture is its last one: the winner on the highest roof, at night. The renderer goes back to the match by itself.
       // Without a film (reduced motion, quick mode) its last scene is set up for the picture alone: never the winner from afar or behind a wall.
       if (!running && game?.phase === 'matchOver' && Number.isInteger(game.winner) && this.lastAim) {
-        if (last?.game !== game && Film.can(game)) { last = new Film(game, { launch: window.GorillaRocket3D.LENGTH }); last.before = { showHour: this.showHour ?? null, searchlights: this.searchlights ?? null }; }
+        if (last?.game !== game && Film.can(game)) { last = new Film(game, { launch: window.GorillaRocket3D.LENGTH, bulky: this.bulkyRoof() }); last.before = { showHour: this.showHour ?? null, searchlights: this.searchlights ?? null }; }
         if (last?.game === game) { for (let n = 0; !last.done && n < 800; n++) last.step(.05); last.onEnd = null; last.loop = false; last.time = last.total - .001; this.reel = last; this.draw(game, this.lastTime, this.lastAim, false, true); }
       }
       if (game && this.lastAim) this.draw(game, this.lastTime, this.lastAim, false, true); c.drawImage(this.canvas, 0, 0); if (!running && this.reel) this.endFilm('done'); if (running && this.reel) c.drawImage(this.hud, 0, 0, W, H);
@@ -3766,6 +3953,6 @@
       this.cardHead(mx, my - bar, mw, bar, 'STADTPLAN · N ↑', '');
     }
   }
-  City3D.parts = { Mesh, BuildingModel, Landscape, StreetLife, vehicleModel, propModel, craneModel, MAT, STRIDE };
+  City3D.parts = { Mesh, BuildingModel, Landscape, StreetLife, vehicleModel, propModel, craneModel, MAT, STRIDE, PERSON };
   window.GorillaCity3D = City3D;
 })();

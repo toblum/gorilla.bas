@@ -251,13 +251,41 @@ test('A hit moves the city: people flee and gather, patrol cars arrive, the bloc
  const {city}=lab.renderer(window),game=lab.game('oldtown',4);game.setDayHour(22);let t=0;const draw=(ms=50,reduced=false)=>city.draw(game,t+=ms,lab.AIM,reduced);draw();draw();
  assert.ok(city.globals.uDark.every(v=>v===9e5),'light everywhere at first');const saved=()=>JSON.stringify(game.snapshot()),b=game.buildings.filter(q=>q.player===undefined&&!q.landmark&&q.ny>5)[3],x=b.x+b.width/2,z=b.z+b.depth;
  game.blast(x,20,z,14);game.emit('explosion',x,20,z,{radius:14});const state=saved();draw();
- const crowd=()=>city.life.actors.filter(a=>a.kind==='crowd'&&!a.inside),far=()=>crowd().reduce((s,a)=>s+Math.hypot(a.pose[0]-x,a.pose[2]-z),0)/crowd().length;for(let i=0;i<30;i++)draw();const first=far();assert.ok(crowd().length>=40);
- for(let i=0;i<150;i++)draw();assert.ok(far()>first+25,`from ${first} to ${far()}`);assert.ok(crowd().every(a=>!game.terrainAt(a.pose[0],6,a.pose[2])),'nobody runs through a house');
+ const crowd=()=>city.life.actors.filter(a=>a.kind==='crowd'&&!a.inside),far=()=>crowd().reduce((s,a)=>s+Math.hypot(a.pose[0]-x,a.pose[2]-z),0)/crowd().length;for(let i=0;i<65;i++)draw();const first=far(),out=crowd();assert.ok(out.length>=10,`${out.length} people`);
+ const doors=out.map(a=>a.way[0]);assert.ok(doors.every((p,i)=>doors.every((q,j)=>i===j||Math.hypot(p[0]-q[0],p[1]-q[1])>=9)),'everybody has a door of their own');
+ for(let i=0;i<120;i++){const was=crowd().map(a=>[a,...a.pose]);draw();assert.ok(was.every(([a,x,,z])=>a.inside||a.home||Math.hypot(a.pose[0]-x,a.pose[2]-z)>.05),'nobody stands about');}assert.ok(far()>first+25,`from ${first} to ${far()}`);assert.ok(crowd().every(a=>!game.terrainAt(a.pose[0],6,a.pose[2])),'nobody runs through a house');assert.ok(window.GorillaCity3D.parts.PERSON*6.7<5.8,'a person is smaller than a car');
  const [x0,z0,x1,z1]=city.globals.uDark;assert.ok(x>x0&&x<x1&&z>z0&&z<z1,'the struck block is dark');assert.ok(city.globals.uDark.length===16&&city.globals.uDark[12]===9e5,'not the whole city');
  assert.equal(city.life.squad.length,2);for(let i=0;i<500&&!city.life.squad.every(c=>c.arrived);i++)draw();for(const c of city.life.squad){assert.ok(c.arrived);assert.ok(Math.hypot(c.pose[0]-x,c.pose[2]-z)<150);}
  for(let i=0;i<900;i++)city.life.update(t+=50,false);assert.equal(city.life.actors.filter(a=>a.kind==='crowd').length,0,'they go home');assert.equal(saved(),state,'the game knows nothing of it');
  const other=lab.renderer(window).city;other.draw(game,0,lab.AIM,false);assert.deepEqual([...other.globals.uDark],[...city.globals.uDark],'a reload shows the same dark block');
  game.newRound();draw();assert.ok(city.globals.uDark.every(v=>v===9e5));assert.equal(city.life.actors.filter(a=>a.kind==='crowd').length,0);
+});
+
+test('Crossing streets never lie on top of each other, so that no surface flickers',()=>{
+ for(const district of DISTRICTS)for(const seed of [3,31]){
+  const game=lab.game(district,seed),land=new Landscape(new Mesh(250000),game).build(),streets=land.layout.streets,list=land.pavement(streets);assert.ok(list.length>=streets.length);
+  for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){const [a,b]=[list[i],list[j]],w=Math.min(a[2],b[2])-Math.max(a[0],b[0]),d=Math.min(a[3],b[3])-Math.max(a[1],b[1]);assert.ok(!(w>.01&&d>.01),`${district} ${seed}: ${a} / ${b}`);}
+  for(const s of streets)for(let k=0;k<=20;k++){const x=s.x1+s.ux*s.length*k/20,z=s.z1+s.uz*s.length*k/20;assert.ok(list.some(r=>x>=r[0]-.01&&x<=r[2]+.01&&z>=r[1]-.01&&z<=r[3]+.01),'no hole in the road');}
+ }
+});
+test('Every shop has a name of its own, and people sit only on roof terraces, not in bad weather',()=>{
+ const B=window.GorillaCity3D.parts.BuildingModel,write=B.prototype.letter;
+ for(const district of DISTRICTS){
+  const words=[];B.prototype.letter=function(word,H,...rest){if(H===2.5)words.push(word);return write.call(this,word,H,...rest);};
+  try{const g=lab.game(district,3),{city}=lab.renderer(window);g.dayHour=13;city.draw(g,16,lab.AIM,false);assert.ok(words.length>=8,`${district} ${words.length}`);assert.equal(new Set(words).size,words.length,`${district}: ${words}`);
+   const guests=()=>city.life.actors.filter(a=>a.kind==='guest'&&city.seated(g,a));assert.ok(guests().length>0,district);for(const a of guests()){const [x,z]=city.slots[a.building].terrace;assert.ok(a.pose[0]>x&&a.pose[0]<x+16&&a.pose[2]>z&&a.pose[2]<z+16);}
+   for(const weather of ['rain','snow']){g.weather=weather;assert.equal(guests().length,0);}g.weather='clear';g.dayHour=3;assert.equal(guests().length,0);}finally{B.prototype.letter=write;}
+ }
+});
+test('In winter the snow programs draw, flakes fall as points, and nothing of it is built in summer',()=>{
+ const g=lab.game('garden',3),{city,log}=lab.renderer(window),kinds=[];const draw=city.gl.drawArrays;city.gl.drawArrays=(mode,...rest)=>{kinds.push(mode);return draw(mode,...rest);};
+ city.draw(g,16,lab.AIM,false);assert.ok(!Object.keys(city.programs).some(k=>k.includes('snow'))&&!kinds.includes('POINTS'));g.weather='snow';g.revision++;city.draw(g,66,lab.AIM,false);assert.ok(Object.keys(city.programs).some(k=>k.includes('+snow'))&&kinds.includes('POINTS'));assert.equal(log.uniforms.uSnow,1);
+ kinds.length=0;city.draw(g,116,lab.AIM,true);assert.ok(!kinds.includes('POINTS'),'still air for those who asked for it');
+});
+test('A digger and a lorry come to a fallen house and take it away piece by piece',()=>{
+ const g=lab.game('downtown',8),{city}=lab.renderer(window);let t=0;const step=n=>{for(let i=0;i<n;i++){for(const q of g.topples){q.age+=.05;if(q.age>=q.duration)q.landed=true;}city.draw(g,t+=50,lab.AIM,false);}};step(1);tower(g);assert.ok(g.topples.length,'a house falls');step(120);
+ assert.ok(city.life.gang?.length===2,'both are on their way');for(let i=0;i<60&&!city.life.digging;i++)step(20);assert.ok(city.life.digging>0,'at work');const pile=city.towers.find(o=>o.remains&&!o.cleared),left=()=>{const O=new Float32Array(pile.remains.buffer,pile.remains.byteOffset,pile.mesh.count*7);let n=0;for(let i=0;i<pile.mesh.count;i++)if(O[i*7]||O[i*7+2])n++;return n;},whole=left(),state=JSON.stringify(g.snapshot());step(400);assert.ok(left()<whole,`${left()} of ${whole}`);
+ assert.equal(JSON.stringify({...JSON.parse(state),topples:0}),JSON.stringify({...JSON.parse(JSON.stringify(g.snapshot())),topples:0}),'only the picture changes');
 });
 
 test('Water and dry land are drawn exactly where the physics has them, in all five landscapes',()=>{

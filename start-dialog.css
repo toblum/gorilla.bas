@@ -33,7 +33,7 @@ dialog#settings[open] { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr
 #settings .aim-option small { font-size: 11px; }
 #settings .settings-help { margin: 18px 0 22px; font-size: 12px; }
 #settings .settings-help summary { cursor: pointer; padding: 8px 0; }
-#settings .settings-help summary:focus-visible { outline: 3px solid #c84621; outline-offset: 3px; }
+#settings .settings-help summary:focus-visible { outline: 2px solid #263f47; outline-offset: 3px; }
 #settings .settings-note { font-size: 12px; margin: 8px 0; }
 #settings .welcome-start { min-height: 54px; font-size: 15px; }
 @keyframes welcome-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
@@ -77,7 +77,7 @@ dialog#settings[open] { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr
 #settings #code-option { grid-column: 1 / -1; }
 @media (max-width: 560px) { #settings .cpu-option { grid-column: 1 / -1; } }
 #settings .cpu-option select { display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 10px 12px; border: 1px solid #a9afa3; border-radius: 0; background: #fffaf0; color: var(--ink); font: inherit; font-size: 16px; }
-#settings .cpu-option select:focus-visible { outline: 3px solid #c84621; outline-offset: 2px; }
+#settings .cpu-option select:focus-visible { outline: 2px solid #263f47; outline-offset: 2px; }
 #settings .rules-3d { margin: 6px 0 12px; padding-left: 18px; line-height: 1.55; color: #3a423d; }
 #settings .rules-3d li { margin: 5px 0; }
 /* The start button stays reachable while longer 3D options scroll underneath. */
@@ -126,3 +126,11 @@ dialog#duel { width: min(620px, calc(100% - 24px)); }
 .duel-error { padding: 10px 12px; border-left: 4px solid #c84621; background: #fbe3c6; }
 @media (max-width: 560px) { .duel-body { padding: 14px 14px 18px; font-size: 14px; } .missions-top p:empty { flex: 1; } }
 @media(max-width:360px){.mode-select b{font-size:18px}}
+
+/* Who plays: the first question in Bananapolis, answered with one tap. */
+#settings .foe-select { margin-top: 14px; }
+#settings .foe-select b { font-size: 21px; }
+#settings .foe-select label > span { min-height: 62px; }
+#settings .cpu-skill { display: block; margin-top: 10px; font-size: 12px; }
+#settings .cpu-skill[hidden] { display: none; }
+@media (max-width: 480px) { #settings .foe-select b { font-size: 17px; } }

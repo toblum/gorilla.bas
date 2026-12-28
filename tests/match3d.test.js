@@ -57,6 +57,23 @@ test('When both have hit, a shootout decides in the same city, and draws become 
   }
   assert.ok(seen >= 6 && draws <= 1, `${seen} ${draws}`); assert.ok(kinds.has(false), 'the nearer miss wins too');
 });
+test('Whoever only repeats the throw that has just hit misses in the shootout', () => {
+  let duels = 0, repeated = 0;
+  for (let n = 0; n < 24; n++) {
+    const g = new Game3D({ seed: 'S' + n, target: 1 }, () => .5), shot = [0, 1].map(p => { const a = [50, 60, 40].find(angle => { const s = g.solve(p, angle), r = s && g.simulate(angle, Math.round(s.power), Math.round(s.direction), 'normal', p); return r?.type === 'gorilla' && r.player !== p; }), s = a && g.solve(p, a); return s && [a, Math.round(s.power), Math.round(s.direction)]; });
+    if (!shot[0] || !shot[1]) continue; g.turns = [1, 1]; g.turn = 1; g.callShootout(1, 1);
+    for (const p of [0, 1]) { duels++; const r = g.simulate(...shot[p], 'normal', p); if (r.type === 'gorilla' && r.player !== p) repeated++; }
+  }
+  assert.ok(duels > 14 && repeated / duels < .2, `${repeated} of ${duels} hit again`);
+});
+test('Weather can be chosen, winter comes by itself, and neither changes the houses or the winds of a code', () => {
+  const plan = g => [g.district.id, g.wind, g.windZ, g.gorillas.map(o => [o.x, o.y, o.z]), g.buildings.map(b => [b.x, b.z, b.ny])]; let winters = 0;
+  for (let n = 0; n < 30; n++) { const g = new Game3D({ seed: 'W' + n }, () => .5); if (g.weather === 'snow') { winters++; g.winner = 0; g.phase = 'roundOver'; g.continue(); if (!g.moved) assert.equal(g.weather, 'snow', 'winter lasts the whole match'); } }
+  assert.ok(winters >= 1 && winters <= 12, `${winters}`);
+  for (const weather of ['clear', 'rain', 'fog', 'snow']) { const g = new Game3D({ seed: 'W1', weather, target: 2 }, () => .5); assert.equal(g.weather, weather); if (g.district.id !== 'harbor') assert.deepEqual(plan(g), plan(new Game3D({ seed: 'W1' }, () => .5))); assert.equal(Game3D.unpack(Game3D.pack(g)).options.weather, weather); assert.equal(Game3D.open(Game3D.pack(g)).game.weather, weather); }
+  assert.equal(new Game3D({ seed: 'W1', weather: 'hail' }, () => .5).options.weather, null); assert.equal(Game3D.unpack(Game3D.pack(new Game3D({ seed: 'W1', cpu: 'hard' }, () => .5))).options.cpu, 'hard');
+  assert.match(new Game3D({ seed: 'W1', weather: 'snow' }, () => .5).weatherRule, /Flummi/);
+});
 test('A match fits into a short text that leads to exactly the same state', () => {
   assert.equal(match.phase, 'matchOver'); const text = Game3D.pack(match); assert.match(text, /^[\w-]+$/); assert.ok(text.length < 600, `${text.length}`);
   const o = Game3D.unpack(text); assert.deepEqual(o.moves, match.moves); assert.deepEqual([o.options.names, o.options.seed, o.options.target], [match.options.names, match.seed, 3]);
@@ -156,7 +173,7 @@ test('Later rounds have a real task again, and the offered roofs tell honestly w
 });
 test('In a shootout a banana that leaves the field has no distance: any impact beats it, two are equal', () => {
   const duel = throws => { const g = new Game3D({ seed: 'TEST1', target: 3 }, () => .5); g.turns = [1, 1]; g.turn = 1; g.callShootout(1, 1); const wind = [g.wind, g.windZ]; for (const t of throws) { assert.ok(g.fire(...t)); end(g); } return { g, wind }; };
-  const { g, wind } = duel([[45, 360, 0], [45, 360, 0]]); assert.deepEqual([g.shootout.round, g.winner, g.phase], [2, null, 'aiming']); assert.ok(g.shootout.throws.every(t => t.out && !t.hit)); assert.ok(Math.abs(g.wind - wind[0]) <= 1 && Math.abs(g.windZ - wind[1]) <= .5);
+  const { g, wind } = duel([[45, 360, 0], [45, 360, 0]]); assert.deepEqual([g.shootout.round, g.winner, g.phase], [2, null, 'aiming']); assert.ok(g.shootout.throws.every(t => t.out && !t.hit)); assert.ok(Math.hypot(g.wind - wind[0], g.windZ - wind[1]) >= 7, 'the wind turns before it goes on');
   assert.equal(duel([[45, 360, 0], [45, 30, 0]]).g.winner, 0); assert.equal(duel([[45, 30, 0], [45, 360, 0]]).g.winner, 1);
-  const last = duel(Array(6).fill([45, 360, 0])).g; assert.equal(last.draw, true); const start = new Game3D({ seed: 'TEST1' }, () => .5), before = [start.wind, start.windZ]; start.callShootout(1, 1); assert.deepEqual([start.wind, start.windZ], before, 'the wind stays');
+  const last = duel(Array(6).fill([45, 360, 0])).g; assert.equal(last.draw, true); const start = new Game3D({ seed: 'TEST1' }, () => .5), before = [start.wind, start.windZ]; start.callShootout(1, 1); assert.ok(Math.hypot(start.wind - before[0], start.windZ - before[1]) >= 7, 'and before it begins'); const again = new Game3D({ seed: 'TEST1' }, () => .5); again.callShootout(1, 1); assert.deepEqual([again.wind, again.windZ], [start.wind, start.windZ], 'the same for everybody who replays the match');
 });
