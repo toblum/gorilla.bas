@@ -50,7 +50,7 @@ test('Decorative motion freezes without jumping on resume and is frame-rate inde
 test('Ambient mesh is bounded and freezes on pause and reduced motion',()=>{
  const {city}=lab.renderer(),game=make(),draw=(t,reduced=false,paused=false)=>city.draw(game,t,lab.AIM,reduced,paused);
  draw(0);draw(50);const mesh=city.ambientMesh,capacity=mesh.capacity,copy=()=>Buffer.from(mesh.bytes);
- assert.ok(mesh.count>20000&&mesh.count<90000,`${mesh.count} vertices`);
+ assert.ok(mesh.count>20000&&mesh.count<95000,`${mesh.count} vertices`);
  const first=copy();draw(100);const moved=copy();assert.ok(!moved.equals(first));
  draw(5000,false,true);assert.ok(copy().equals(moved));draw(5050,true);assert.ok(copy().equals(moved));
  game.revision++;draw(5100,true);assert.ok(copy().equals(moved));

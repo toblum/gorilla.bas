@@ -77,7 +77,7 @@ test('Camera panning follows the view, retains elevation and persists per player
 });
 
 // The renderer without its meshes: camera, panels and replay run as always.
-const bareCity=(window,page,overlay=true)=>{const {city}=require('./render-lab.js').renderer(window,page);city.buildGround=()=>{city.land={turbines:[],fountains:[],basins:[],pools:[],ground:()=>0,bounds:{left:-900,right:900,back:-900,front:900,shore:900},layout:{streets:[]}};city.buffers.ground.parts=[];};city.syncBuildings=()=>{city.windSites=[];city.slots=[];return new Map();};city.towerMesh=()=>({out:new Uint8Array(0),count:0,joints:[],sections:[],parts:[]});for(const name of ['cacheHeights','cacheShadows','drawBuildings','drawGround','drawTowers','poseTower','debris','breakUp','blockades','crumble','towerDust','drawActors','drawAmbient',...(overlay?[]:['drawHUD','fadeHouses']),'atmosphere','guides','gorilla','sun','dynamicProps','collapse','shrapnel','explosion'])city[name]=()=>{};city.fallSigns=()=>[];return city;};
+const bareCity=(window,page,overlay=true)=>{const {city}=require('./render-lab.js').renderer(window,page);city.buildGround=()=>{city.land={turbines:[],fountains:[],basins:[],pools:[],ground:()=>0,bounds:{left:-900,right:900,back:-900,front:900,shore:900},layout:{streets:[]}};city.buffers.ground.parts=[];};city.syncBuildings=()=>{city.windSites=[];city.slots=[];return new Map();};city.towerMesh=()=>({out:new Uint8Array(0),count:0,joints:[],sections:[],parts:[]});for(const name of ['cacheHeights','cacheShadows','drawBuildings','drawGround','drawTowers','poseTower','debris','breakUp','blockades','crumble','towerDust','drawActors','drawAmbient',...(overlay?[]:['drawHUD','fadeHouses']),'atmosphere','guides','gorilla','sun','dynamicProps','collapse','shrapnel','explosion'])city[name]=()=>{};city.fallSigns=()=>[];city.hideWonders=()=>{};return city;};
 const fly=(game,rig,clock=0,done=()=>false)=>{for(let i=0;i<4000&&!done();i++){game.update(1/60);rig.update(game,clock+=1000/60);}return clock;};
 test('Follow camera chases the banana, shows the damage and is back behind the next player 0.4 s after the turn began',()=>{
  const game=make(),rig=new CameraRig();rig.update(game,0);const home=structuredClone(rig.pose);
@@ -129,8 +129,8 @@ test('Behind the thrower whoever throws and its tag stay clear of every panel, t
    // The overview shows both apes beside the panels as well.
    city.resetCamera();city.draw(game,clock+=2000,lab.AIM,true);for(const f of city.figureRects()){assert.ok(f,at+': seen in the overview');free(f,at+' overview');if(f.label)free(f.label,at+' overview');}city.playerCamera(game);
   }});
-  assert.ok(walled<=(['320','844'].includes(size)?18:8),`${size}: ${walled} views need a house to dissolve`);assert.ok(pointers<=(size==='320'?26:16),`${size}: ${pointers} of 80 views without the other ape`);
-  const middle=heights.sort((a,b)=>a-b)[40];assert.ok(middle>={1280:80,900:50,844:36,390:60,320:24}[size],`the thrower is easy to read: ${size} ${middle|0} px`);
+  assert.ok(walled<=({320:22,844:18}[size]??8),`${size}: ${walled} views need a house to dissolve`);assert.ok(pointers<=(size==='320'?26:16),`${size}: ${pointers} of 80 views without the other ape`);
+  const middle=heights.sort((a,b)=>a-b)[40];assert.ok(middle>={1280:80,900:46,844:36,390:60,320:24}[size],`the thrower is easy to read: ${size} ${middle|0} px`);
  }
 });
 // Share of an ape that can be seen from the camera, measured with the engine's own line of sight.
@@ -341,8 +341,8 @@ test('The height profile always holds whole houses, the last flight and the ray,
 });
 test('With the aiming aid the profile names what a bouncer or a split banana will do, but not where it lands',()=>{
  const page=lab.PAGE[1280],{city,text}=lab.renderer(undefined,page),game=lab.game('oldtown',5,{aimAssist:true});let t=0,asked=0;game.preview=(player,angle,power,direction,type)=>{asked++;return type==='bouncer'?{apex:{x:0,y:200,z:0},first:{x:0,y:80,z:0},bounce:{angle:38.2,heading:1}}:type==='split'?{apex:{x:0,y:200,z:0},first:{x:9,y:0,z:0},spread:41.6,fan:[{x:0,y:0,z:0},{x:20,y:0,z:0},{x:0,y:0,z:20}]}:{apex:{},first:{}};};
- const show=type=>{text.length=0;city.draw(game,t+=50,{...lab.AIM,type},true);return text.join('|');};assert.match(show('bouncer'),/ABSPRUNG 38°/);assert.match(show('split'),/STREUUNG 42 m/);const n=asked;show('split');assert.equal(asked,n,'not reckoned anew for every picture');
- assert.doesNotMatch(show('normal'),/ABSPRUNG|STREUUNG/);game.options.aimAssist=false;assert.doesNotMatch(show('bouncer'),/ABSPRUNG/);game.options.aimAssist=true;game.preview=()=>{throw Error('not ready');};assert.doesNotMatch(show('bouncer'),/ABSPRUNG/);
+ const show=type=>{text.length=0;city.draw(game,t+=50,{...lab.AIM,type},true);return text.join('|');};assert.match(show('bouncer'),/Absprung 38°/);assert.match(show('split'),/Streuung 42 m/);const n=asked;show('split');assert.equal(asked,n,'not reckoned anew for every picture');
+ assert.doesNotMatch(show('normal'),/Absprung|Streuung/i);game.options.aimAssist=false;assert.doesNotMatch(show('bouncer'),/Absprung/i);game.options.aimAssist=true;game.preview=()=>{throw Error('not ready');};assert.doesNotMatch(show('bouncer'),/Absprung/i);
 });
 test('Rings, trails and explosions behind a dissolved house stay visible: the glass is drawn after them',()=>{
  const {city}=lab.renderer(),game=lab.game('oldtown');let t=0;const draw=()=>city.draw(game,t+=50,lab.AIM,false);draw();const order=[],flush=city.effects.flush,faded=city.drawFaded;

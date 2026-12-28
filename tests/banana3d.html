@@ -1,7 +1,7 @@
 <!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>3D-Banane prüfen</title>
 <link rel="stylesheet" href="../style.css"><style>body{padding:20px}main{max-width:1000px;margin:auto}nav{display:flex;gap:12px;margin:12px 0}button{padding:10px}.scene{position:relative}#game3d{height:560px}#report{font:13px monospace}</style>
 <main><h1>3D-Banane: Form und Glühen</h1><nav><button id="night">Nacht / Tag</button><button id="charged">Aufladung an / aus</button><button id="pause">Pause / Fortsetzen</button></nav><pre id="report"></pre><div class="scene"><canvas id="game3d"></canvas><canvas id="hud3d"></canvas></div></main>
-<script src="../engine.js"></script><script src="../engine3d.js"></script><script src="../rocket3d.js"></script><script src="../view3d.js"></script><script src="../gorilla3d.js"></script><script src="../sky3d.js"></script><script src="../effects3d.js"></script><script src="../city3d.js"></script><script>
+<script src="../engine.js"></script><script src="../engine3d.js"></script><script src="../rocket3d.js"></script><script src="../lands3d.js"></script><script src="../view3d.js"></script><script src="../gorilla3d.js"></script><script src="../sky3d.js"></script><script src="../effects3d.js"></script><script src="../wonders3d.js"></script><script src="../city3d.js"></script><script>
 const $=id=>document.getElementById(id),game=new Gorillas3D.Game3D({},()=>.5),renderer=new GorillaCity3D($('game3d'),$('hud3d'));
 game.setDayHour(15);game.fire(45,80,0);game.options.replay=false;
 const shot=game.shot;shot.x=(game.gorillas[0].x+game.gorillas[1].x)/2;shot.y=150;shot.z=(game.gorillas[0].z+game.gorillas[1].z)/2;

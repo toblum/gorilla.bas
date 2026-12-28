@@ -102,7 +102,7 @@ test('Tasks and the city of the day: stars, progress and records survive bad sto
   const today = { code: '2026-12-26', best: 3 }; assert.deepEqual(report.dailyRecord(today, '2026-12-26', 2), { code: '2026-12-26', best: 2 }); assert.equal(report.dailyRecord(today, '2026-12-26', 3), null);
   assert.equal(report.dailyRecord(today, '2026-12-25', 1), null, 'An old tab leaves the record of today alone'); assert.deepEqual(report.dailyRecord(today, '2026-12-27', 5), { code: '2026-12-27', best: 5 }); assert.deepEqual(report.dailyRecord({}, 'x', 5), { code: 'x', best: 5 });
   assert.equal(report.throwCount(1), '1 Wurf'); assert.equal(report.throwCount(4), '4 Würfe');
-  const missions = require('../missions3d.js'); assert.equal(missions.list.length, 12); assert.equal(new Set(missions.list.map(m => m.id)).size, 12);
+  const missions = require('../missions3d.js'); assert.equal(missions.list.length, 24); assert.equal(new Set(missions.list.map(m => m.id)).size, 24);
   for (const m of missions.list) assert.ok(m.title && m.goal.length <= 80 && m.hint.length <= 90 && m.limit > 0, m.id);
 });
 test('The last miss is drawn as a sight: up is too far, right is right, blocked throws have none', () => {
@@ -287,7 +287,7 @@ test('City codes are forgiving and different from day to day', () => {
   assert.equal(report.dailyCode(new Date(2026, 11, 26, 23, 59)), '2026-12-26');
   assert.equal(report.dailyCode(new Date(2027, 0, 5)), '2027-01-05');
   assert.equal(report.cleanCode(' k7qf2m '), 'K7QF2M');
-  assert.equal(report.cleanCode('<b>ab c!</b>0123456789'), 'BABCB0123456');
+  assert.equal(report.cleanCode('<b>ab c!</b>0123456789'), 'BABCB0123456789');
   const { Game3D } = require('../engine3d.js');
   const city = seed => JSON.stringify(new Game3D({ seed }).snapshot().buildings);
   assert.equal(city('2026-12-26'), city('2026-12-26')); assert.notEqual(city('2026-12-26'), city('2026-12-27'));

@@ -4,8 +4,10 @@
   'use strict';
   const CLOSE = 15;
   const meters = value => Math.round(Math.abs(value));
-  const DISTRICTS = { downtown: 'Innenstadt', harbor: 'Hafenviertel', oldtown: 'Altstadt', garden: 'Gartenstadt', industrial: 'Industriegebiet' };
-  const WEATHER = { clear: 'klar', cloudy: 'bewölkt', rain: 'Regen', fog: 'Nebel', snow: 'Schnee' };
+  const DISTRICTS = { downtown: 'Innenstadt', harbor: 'Hafenviertel', oldtown: 'Altstadt', garden: 'Gartenstadt', industrial: 'Industriegebiet', desert: 'Wüstenstadt', jungle: 'Urwaldstadt', alpine: 'Bergstadt', arctic: 'Polarstadt', volcano: 'Vulkaninsel' };
+  const WEATHER = { clear: 'klar', cloudy: 'bewölkt', rain: 'Regen', fog: 'Nebel', snow: 'Schnee', storm: 'Gewitter', sand: 'Sandsturm' };
+  // What a player may ask for: any city, today's, one by its code, or a kind of city.
+  const CITY_KINDS = ['random', 'daily', 'code', ...Object.keys(DISTRICTS)];
   const BANANAS = { normal: 'Normal', heavy: 'Schwer', split: 'Split', bouncer: 'Flummi' };
   const BANANA_NAMES = { normal: 'Banane', heavy: 'schweren Banane', split: 'Splitbanane', bouncer: 'Flummibanane' };
   const BANANA_INFO = {
@@ -282,7 +284,7 @@
     return { label: own ? 'Letzter Wurf' : 'Siegwurf', shot: shot(own ? 1 - winner : winner) };
   }
   // City codes: the engine builds the same cities from the same text; today's date is everybody's daily city.
-  const cleanCode = text => String(text ?? '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12);
+  const cleanCode = text => String(text ?? '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20);
   const dailyCode = (date = new Date()) => [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(part => String(part).padStart(2, '0')).join('-');
   /* Single-player tasks. Progress is a plain object { taskId: stars }; the city of the day keeps the fewest throws. */
   const starText = count => '★'.repeat(count) + '☆'.repeat(3 - count);
@@ -336,6 +338,12 @@
     return found.length ? `${[...new Set(found)].map(name => { const count = found.filter(other => other === name).length; return count > 1 ? `${count}× ${name}` : name; }).join(', ')}. Ein Einschlag dicht daneben oder ein Sprung aufs Dach holt sie.` : '';
   }
   // Field notes: one short line per event kind; higher priority wins when several happen at once.
+  /* Bananapolis speaks in sentences, the other modes keep the capitals of 1990. Nouns stay capital, names stay as they are. */
+  const NOUNS = new Set('absturz etage etagen kettenreaktion gastank domino turm dach vulkan abpraller kiste banane splitbanane flummibanane spezialbanane spezialbananen luftschiff einsturz stechen doppelrunde wassertank kran sonnenladung volltreffer runde uhr punkt punkte match wurf champion dächer tiefe eigentor gasexplosion stadt auftrag wind tages'.split(' '));
+  function soften(text, names = []) {
+    let first = true;
+    return String(text).replace(/\p{L}+/gu, word => { const start = first; first = false; if (word.length < 2 || word !== word.toLocaleUpperCase('de-DE') || names.some(name => name.includes(word))) return word; const low = word.toLocaleLowerCase('de-DE'); return start || NOUNS.has(low) ? low[0].toLocaleUpperCase('de-DE') + low.slice(1) : low; });
+  }
   function eventNote(event, count = 1) {
     switch (event.type) {
       case 'fall': {
@@ -346,8 +354,9 @@
       case 'topple': return event.big === false ? null : { text: count > 1 ? `DOMINO ×${count}!` : 'DER TURM KIPPT!', priority: 8 };
       case 'crushed': return { text: 'ZERQUETSCHT!', priority: 9 };
       case 'creak': return { text: 'DER TURM WACKELT!', priority: 2 };
-      case 'push': return { text: 'VOM DACH GEFEGT!', priority: 7 };
-      case 'bounce': return { text: 'ABPRALLER!', priority: 3 };
+      case 'push': return { text: event.slide ? 'AUSGERUTSCHT!' : 'VOM DACH GEFEGT!', priority: 7 };
+      case 'eruption': return { text: 'DER VULKAN SPUCKT!', priority: 8 };
+      case 'bounce': return { text: event.surface === 'leaves' ? 'ABGEFEDERT!' : 'ABPRALLER!', priority: 3 };
       case 'crate': return { text: `KISTE! ${{ heavy: 'SCHWERE BANANE', split: 'SPLITBANANE', bouncer: 'FLUMMIBANANE' }[event.banana] || 'SPEZIALBANANE'} +${event.count || 1}`, priority: 7 };
       case 'airship': return { text: 'LUFTSCHIFF GETROFFEN! SPEZIALBANANEN', priority: 8 };
       // A handful of loose bricks is no news.
@@ -364,7 +373,7 @@
   }
   // Seconds the computer thinks, dials and holds. Its pause overlaps a running replay.
   const cpuPace = (level, fast, still) => { const pace = fast ? [.2, .4, .1] : level === 'easy' ? [.5, .9, .3] : [.25, .6, .2]; return still ? [pace[0], 0, pace[2]] : pace; };
-  const api = { cpuPace, whom, says, DISTRICTS, WEATHER, BANANAS, BANANA_INFO, AWARDS, isBigCollapse, half, number, shotLabel, capital, missText, missNote, closeCall, missDistance, shortMiss, sightDot, worthReplay, impactText, blockText, correctionText, windAdvice, shiftText, highText, advisedThrow, wayAhead, placeText, shortTask, tipText, fallText, hindered, sinceThrow, unsettled, jumpText, orderJumps, overlapArea, placeNote, windParts, windText, windRotation, emptyStats, validStats, throwFacts, recordThrow, roundAwards, grantAwards, statRows, finisherText, decidingThrow, cleanCode, dailyCode, starText, cleanProgress, progressText, dailyBest, dailyRecord, throwCount, STOCK, shootoutThrow, shootoutText, crateText, clock, homeText, roofTitle, readDuel, duelUrl, cleanName, fairDuel, duelActor, eventNote };
+  const api = { soften, cpuPace, whom, says, DISTRICTS, WEATHER, CITY_KINDS, BANANAS, BANANA_INFO, AWARDS, isBigCollapse, half, number, shotLabel, capital, missText, missNote, closeCall, missDistance, shortMiss, sightDot, worthReplay, impactText, blockText, correctionText, windAdvice, shiftText, highText, advisedThrow, wayAhead, placeText, shortTask, tipText, fallText, hindered, sinceThrow, unsettled, jumpText, orderJumps, overlapArea, placeNote, windParts, windText, windRotation, emptyStats, validStats, throwFacts, recordThrow, roundAwards, grantAwards, statRows, finisherText, decidingThrow, cleanCode, dailyCode, starText, cleanProgress, progressText, dailyBest, dailyRecord, throwCount, STOCK, shootoutThrow, shootoutText, crateText, clock, homeText, roofTitle, readDuel, duelUrl, cleanName, fairDuel, duelActor, eventNote };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GorillaReport = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 if (typeof window !== 'undefined' && window.document) (() => {
@@ -432,7 +441,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
       // The hit that waits for the last banana's answer keeps its awards.
       const blow = saved.firstBlow; if (mode === '3d' && game.lastChance && [0, 1].includes(blow?.player) && blow.facts && typeof blow.facts === 'object') firstBlow = { player: blow.player, facts: blow.facts, throws: Number.isInteger(blow.throws) ? blow.throws : undefined };
       if (saved.prefs) { prefs.trace = saved.prefs.trace !== false; prefs.follow = saved.prefs.follow === true; prefs.profile = saved.prefs.profile !== false; prefs.panel = saved.prefs.panel === true; prefs.fast = saved.prefs.fast === true; prefs.fine = saved.prefs.fine === true; prefs.newCities = saved.prefs.newCities === true; if (Object.hasOwn(report.WEATHER, saved.prefs.weather)) prefs.weather = saved.prefs.weather; if (Object.hasOwn(CARDS, saved.prefs.cards)) prefs.cards = saved.prefs.cards; prefs.replay = saved.prefs.replay ?? game.options.replay !== false; }
-      if (['random', 'daily', 'code'].includes(saved.city3d?.kind)) city3d = { kind: saved.city3d.kind, code: report.cleanCode(saved.city3d.code) };
+      if (report.CITY_KINDS.includes(saved.city3d?.kind)) city3d = { kind: saved.city3d.kind, code: report.cleanCode(saved.city3d.code) };
       if (Object.hasOwn(report.BANANAS, saved.banana)) bananaType = saved.banana;
       // A reload must not hand the computer a second look at its throw.
       const plan = saved.cpuPlan?.to;
@@ -471,7 +480,11 @@ if (typeof window !== 'undefined' && window.document) (() => {
   function introSeen() { try { return localStorage.getItem(introKey) === '1'; } catch { return false; } }
   function isCpuTurn() { return mode === '3d' && game.phase === 'aiming' && game.turn === 1 && Boolean(game.options.cpu); }
   // Inputs belong to a person who is actually on turn.
-  function canAim() { return mode !== 'classic' && !dawning && !filming && !(link && (link.watching || game.turn !== link.me)) && !missionEnd && !$('missions').open && !$('duel').open && game.phase === 'aiming' && !isCpuTurn() && !jumpChoice && !menuOpen(); }
+  function said(text) { return mode === '3d' ? report.soften(text, game.options.names) : text; }
+  // Behind a name the sentence goes on: no capital there.
+  function mid(text) { return mode === '3d' ? report.soften(`X ${text}`).slice(2) : text; }
+  function loud(name) { return mode === '3d' ? name : name.toLocaleUpperCase('de-DE'); }
+  function canAim() { return mode !== 'classic' && !dawning && !filming && !(link && (link.watching || game.turn !== link.me)) && !missionEnd && !$('missions').open && !$('duel').open && !$('album').open && game.phase === 'aiming' && !isCpuTurn() && !jumpChoice && !menuOpen(); }
   function updateModeDescription() {
     const original = $('mode-classic').checked, simple = $('mode-simple').checked;
     const previewMode = original ? 'classic' : simple ? 'simple' : $('mode-3d').checked ? '3d' : '2d';
@@ -503,7 +516,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
   }
   function applyMode() {
     const spatial = mode === '3d';
-    document.body.classList.toggle('mode-3d', spatial); if (sound.studio !== spatial) { sound.stop(); sound.studio = spatial; }
+    document.body.classList.toggle('mode-3d', spatial); if (spatial) for (const face of ['700 12px Figtree', '500 12px Figtree', '800 30px "Bricolage Grotesque"']) document.fonts?.load?.(face)?.catch?.(() => {}); if (sound.studio !== spatial) { sound.stop(); sound.studio = spatial; }
     document.body.classList.toggle('mode-classic', mode === 'classic');
     $('classic-game').hidden = $('classic-controls').hidden = mode !== 'classic';
     for (const id of ['game3d', 'hud3d', 'view-tools', 'direction-field', 'direction-help', 'ammo', 'wind-3d', 'briefing', 'field-notes']) $(id).hidden = !spatial;
@@ -613,7 +626,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     const spatial = mode === '3d';
     if (spatial && !filmShown) { filmShown = true; if (playFilm()) return; }
     $('finale-title').textContent = report.says(game.options.names[game.winner], 'hebt ab!', 'hebst ab!');
-    $('finale-score').textContent = `MATCH GEWONNEN · ${game.scores[0]} : ${game.scores[1]}`;
+    $('finale-score').textContent = `${spatial ? 'Match gewonnen' : 'MATCH GEWONNEN'} · ${game.scores[0]} : ${game.scores[1]}`;
     $('finale').classList.toggle('finale-3d', spatial);
     $('finale-report').hidden = $('finale-rematch').hidden = $('finale-same').hidden = !spatial; $('finale').classList.toggle('pictured', spatial && Boolean(still)); $('finale-extras').hidden = !spatial; $('finale-film').hidden = typeof renderer3d?.playFilm !== 'function' || reducedMotion; $('finale-save').hidden = !still; $('finale-link').hidden = !link;
     if (link) $('finale-rematch').hidden = $('finale-same').hidden = true;
@@ -785,13 +798,13 @@ if (typeof window !== 'undefined' && window.document) (() => {
     for (let p = 0; p < 2; p++) {
       $(`name-${p}`).textContent = game.options.names[p]; $(`score-${p}`).textContent = game.scores[p];
       $(`player-${p}`).classList.toggle('active', !ended && p === (jumpChoice?.home ?? game.turn));
-      $(`state-${p}`).textContent = jumpChoice?.home !== undefined ? p === jumpChoice.home ? 'WÄHLT' : 'WARTET' : tie ? 'ERWISCHT' : duel() && !ended && aiming ? p === game.turn ? 'AM WURF' : 'WARTET' : last === 1 - p && aiming ? 'ZITTERT' : last === p && aiming ? 'LETZTER WURF' : game.phase === 'jumping' && p === game.turn ? 'SPRINGT' : ended ? (game.winner === p ? 'GEWONNEN' : spatial && { fall: 'ABGESTÜRZT', crushed: 'ZERQUETSCHT' }[game.winReason] || 'GETROFFEN') : p === game.turn ? (cpuTurn ? 'ZIELT …' : aiming ? 'AM WURF' : 'WIRFT') : 'WARTET';
+      $(`state-${p}`).textContent = said(jumpChoice?.home !== undefined ? p === jumpChoice.home ? 'WÄHLT' : 'WARTET' : tie ? 'ERWISCHT' : duel() && !ended && aiming ? p === game.turn ? 'AM WURF' : 'WARTET' : last === 1 - p && aiming ? 'ZITTERT' : last === p && aiming ? 'LETZTER WURF' : game.phase === 'jumping' && p === game.turn ? 'SPRINGT' : ended ? (game.winner === p ? 'GEWONNEN' : spatial && { fall: 'ABGESTÜRZT', crushed: 'ZERQUETSCHT' }[game.winReason] || 'GETROFFEN') : p === game.turn ? (cpuTurn ? 'ZIELT …' : aiming ? 'AM WURF' : 'WIRFT') : 'WARTET');
     }
-    const chapter = spatial && !mission ? game.chapter : null; $('round').textContent = chapter && Number.isFinite(chapter.hour) ? `RUNDE ${game.round} · ${report.clock(chapter.hour)}` : `RUNDE ${String(game.round).padStart(2, '0')}`;
+    const chapter = spatial && !mission ? game.chapter : null; $('round').textContent = said(chapter && Number.isFinite(chapter.hour) ? `RUNDE ${game.round} · ${report.clock(chapter.hour)}` : `RUNDE ${String(game.round).padStart(2, '0')}`);
     // After a draw the next point counts twice, until somebody scores.
     const double = spatial && game.roundValue === 2 && !tie && !ended;
     const sudden = spatial && duel() && !tie && !ended;
-    $('target-label').textContent = sudden ? 'STECHEN' : double ? 'DOPPELT ×2' : `ZUERST ${game.options.target} ${game.options.target === 1 ? 'PUNKT' : 'PUNKTE'}`;
+    $('target-label').textContent = said(sudden ? 'STECHEN' : double ? 'DOPPELT ×2' : `ZUERST ${game.options.target} ${game.options.target === 1 ? 'PUNKT' : 'PUNKTE'}`);
     $('target-label').classList.toggle('double', double || Boolean(sudden));
     $('wind-label').textContent = game.wind === 0 ? 'WINDSTILLE' : `WIND ${Math.abs(game.wind)}`;
     $('wind').setAttribute('aria-label', `Wind: ${Math.abs(game.wind)}, ${game.wind < 0 ? 'nach links' : game.wind > 0 ? 'nach rechts' : 'windstill'}`);
@@ -810,7 +823,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     // The card says it all; nothing hovers above it.
     if (spatial && !$('result').hidden) clearNotes();
     $('result-card').classList.toggle('tie', tie);
-    $('turn-label').textContent = jumpChoice?.home !== undefined && game.phase === 'aiming' ? `${game.options.names[jumpChoice.home].toLocaleUpperCase('de-DE')} WÄHLT` : tie ? 'UNENTSCHIEDEN' : ended ? (game.phase === 'matchOver' ? 'MATCH ENTSCHIEDEN' : 'RUNDE ENTSCHIEDEN') : `${game.options.names[game.turn].toLocaleUpperCase('de-DE')} ${cpuTurn ? last === game.turn ? 'HAT DIE LETZTE BANANE' : 'DENKT NACH' : aiming ? last === game.turn ? '· LETZTE BANANE' : 'IST DRAN' : game.phase === 'jumping' ? 'SPRINGT' : 'WIRFT'}`;
+    $('turn-label').textContent = jumpChoice?.home !== undefined && game.phase === 'aiming' ? `${loud(game.options.names[jumpChoice.home])} ${mid('WÄHLT')}` : tie ? said('UNENTSCHIEDEN') : ended ? said(game.phase === 'matchOver' ? 'MATCH ENTSCHIEDEN' : 'RUNDE ENTSCHIEDEN') : `${loud(game.options.names[game.turn])} ${mid(cpuTurn ? last === game.turn ? 'HAT DIE LETZTE BANANE' : 'DENKT NACH' : aiming ? last === game.turn ? '· LETZTE BANANE' : 'IST DRAN' : game.phase === 'jumping' ? 'SPRINGT' : 'WIRFT')}`;
     if (aiming) {
       touched = false;
       const last = dialSeat(game.turn);
@@ -820,18 +833,18 @@ if (typeof window !== 'undefined' && window.document) (() => {
       if (focus && !cpuTurn && !(spatial && coarsePointer) && !menuOpen()) { $('angle').focus({ preventScroll: true }); $('angle').select(); }
     } else if (tie) {
       const names = game.options.names;
-      $('result-duel').textContent = lastDuel ? `Auch im Stechen gleichauf. ${report.shootoutText(lastDuel, names)}` : ''; $('result-duel').hidden = !lastDuel; $('result-eyebrow').textContent = 'BEIDE ERWISCHT'; $('result-title').textContent = 'Unentschieden!';
+      $('result-duel').textContent = lastDuel ? `Auch im Stechen gleichauf. ${report.shootoutText(lastDuel, names)}` : ''; $('result-duel').hidden = !lastDuel; $('result-eyebrow').textContent = said('BEIDE ERWISCHT'); $('result-title').textContent = 'Unentschieden!';
       $('result-description').textContent = `${names[0]} und ${names[1]} haben sich in derselben Runde getroffen. ${game.roundValue ? 'Die nächste Runde zählt doppelt.' : 'Niemand bekommt einen Punkt.'}`;
       $('result-awards').replaceChildren(); $('result-awards').hidden = true; $('match-stats').hidden = false; fillStats('match-stats');
       $('continue').textContent = game.roundValue ? 'Zur Doppelrunde →' : 'Neue Stadt →'; $('message').textContent = `Unentschieden! ${game.roundValue ? 'Die nächste Runde zählt doppelt.' : 'Niemand bekommt einen Punkt.'}`; tellShot(`Es bleibt beim ${game.scores[0]} : ${game.scores[1]}.`);
       if (!$('result').hidden && !menuOpen()) $('continue').focus({ preventScroll: true });
     } else if (ended) {
       const name = game.options.names[game.winner], matchOver = game.phase === 'matchOver';
-      $('result-eyebrow').textContent = matchOver ? 'DIE DÄCHER HABEN EINEN CHAMPION' : 'VOLLTREFFER';
+      $('result-eyebrow').textContent = said(matchOver ? 'DIE DÄCHER HABEN EINEN CHAMPION' : 'VOLLTREFFER');
       $('result-title').textContent = matchOver ? report.says(name, 'gewinnt!', 'gewinnst!') : `${spatial && game.scored === 2 ? '2 Punkte' : 'Punkt'} für ${report.whom(name)}!`;
       const selfHit = spatial ? finisher().reason === 'self' : game.impact?.player === 1 - game.turn, decided = spatial ? finisher() : null;
       if (spatial) {
-        $('result-eyebrow').textContent = matchOver ? 'DIE DÄCHER HABEN EINEN CHAMPION' : { shootout: 'STECHEN GEWONNEN', fall: 'IN DIE TIEFE GESTÜRZT', self: 'EIGENTOR', gas: 'GASEXPLOSION', crushed: 'VOM TURM BEGRABEN' }[decided.reason] || 'VOLLTREFFER';
+        $('result-eyebrow').textContent = said(matchOver ? 'DIE DÄCHER HABEN EINEN CHAMPION' : { shootout: 'STECHEN GEWONNEN', fall: 'IN DIE TIEFE GESTÜRZT', self: 'EIGENTOR', gas: 'GASEXPLOSION', crushed: 'VOM TURM BEGRABEN' }[decided.reason] || 'VOLLTREFFER');
         fillStats('match-stats'); $('result-duel').textContent = decided.reason === 'shootout' ? report.shootoutText(duel() ?? lastDuel, game.options.names) : ''; $('result-duel').hidden = !$('result-duel').textContent;
         $('result-awards').replaceChildren(...stats.awards.map(id => badge(report.AWARDS[id][0], game.winner, report.AWARDS[id][1], true)));
         const deciding = report.decidingThrow(selfHit ? { ...decided, reason: 'self' } : decided, game.winner, game.history, game.lastShots);
@@ -929,7 +942,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     arena.parentElement.classList.toggle('on-mission', Boolean(mission)); $('mission-bar').hidden = !mission; if (!mission) return;
     const run = window.Missions3D.track(game, mission), number = missions().indexOf(mission) + 1, best = mission.id === 'daily' ? report.dailyBest(readStore(dailyKey), mission.code) : null, next = Math.min(run?.limit ?? mission.limit, (run?.throws ?? 0) + (run?.status === 'open' ? 1 : 0));
     $('mission-title').textContent = number ? `${number} · ${mission.title}` : mission.title; $('mission-goal').textContent = mission.goal;
-    $('mission-count').textContent = mission.id === 'daily' ? `Wurf ${next}` : `Wurf ${next} von ${mission.limit}`; $('mission-best').textContent = mission.id === 'daily' ? best ? `Bestwert ${best}` : '' : run?.left === 1 && run.status === 'open' ? 'letzter Wurf' : '';
+    $('mission-count').textContent = mission.id === 'daily' ? `Wurf ${next}` : `Wurf ${next} von ${mission.limit}`; $('mission-best').textContent = mission.id === 'daily' ? best ? `Bestwert ${best}` : '' : run?.left === 1 && run.status === 'open' ? 'letzter Wurf' : run?.progress ?? '';
   }
   // Called with every update of the interface; the verdict is read once, the card waits for the cheers or a short breath.
   let missionAge = 0;
@@ -958,7 +971,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     const done = missionEnd.status === 'done', daily = mission.id === 'daily', ready = !['celebrating'].includes(game.phase) && missionAge > (done ? .3 : 1.1), opening = ready && $('result').hidden;
     $('result').hidden = !ready; if (!ready) return; if (opening && launchMission()) { $('result').hidden = true; return; } clearNotes();
     const next = missions()[missions().indexOf(mission) + 1], best = daily ? report.dailyBest(readStore(dailyKey), mission.code) : null;
-    $('result-card').classList.toggle('tie', !done); $('result-eyebrow').textContent = daily ? `STADT DES TAGES · ${mission.code}` : `AUFTRAG ${missions().indexOf(mission) + 1} · ${mission.title.toLocaleUpperCase('de-DE')}`;
+    $('result-card').classList.toggle('tie', !done); $('result-eyebrow').textContent = daily ? `Stadt des Tages · ${mission.code}` : `Auftrag ${missions().indexOf(mission) + 1} · ${mission.title}`;
     $('result-title').textContent = done ? 'Geschafft!' : 'Nicht geschafft'; $('result-stars').hidden = !done; $('result-stars').textContent = done ? report.starText(missionEnd.stars) : ''; $('result-stars').setAttribute('aria-label', `${missionEnd.stars} von 3 Sternen`);
     $('result-description').textContent = done ? `${report.throwCount(missionEnd.throws)}.${daily ? mission.code !== report.dailyCode() ? ' Heute wartet schon eine neue Stadt.' : missionEnd.record ? ' Neuer Bestwert für heute!' : !best ? '' : ` Bestwert heute: ${best}.` : missionEnd.record && missionEnd.stars === 3 ? ' Besser geht es nicht.' : missionEnd.stars < 3 ? ' Mit weniger Würfen gibt es mehr Sterne.' : ''}` : `${missionEnd.text}${mission.hint ? ` Tipp: ${mission.hint}` : ''}`;
     $('match-stats').hidden = $('result-awards').hidden = $('result-stock').hidden = true; $('message').textContent = done ? 'Geschafft!' : missionEnd.text;
@@ -979,11 +992,13 @@ if (typeof window !== 'undefined' && window.document) (() => {
   function openMissions() {
     const saved = progress(), first = missions().find(m => !saved[m.id]);
     $('missions-progress').textContent = report.progressText(saved, missions().length);
-    $('missions-list').replaceChildren(...missions().map((m, index) => {
+    const chapters = { 0: 'Lehrzeit in Bananapolis', 12: 'Rund um die Welt' };
+    $('missions-list').replaceChildren(...missions().flatMap((m, index) => {
+      const title = chapters[index] && document.createElement('li'); if (title) { title.className = 'chapter'; title.textContent = chapters[index]; }
       const item = document.createElement('li'), card = document.createElement('button'), part = (tag, text) => { const node = document.createElement(tag); node.textContent = text; card.append(node); return node; };
       card.type = 'button'; card.dataset.mission = m.id; card.classList.toggle('done', Boolean(saved[m.id])); card.classList.toggle('next', m === first);
       part('i', index + 1); part('b', m.title); part('span', m.goal); part('small', `${report.starText(saved[m.id] ?? 0)} · ${report.throwCount(m.limit)}`).setAttribute('aria-label', `${saved[m.id] ?? 0} von 3 Sternen, ${report.throwCount(m.limit)}`);
-      item.append(card); return item;
+      item.append(card); return title ? [title, item] : item;
     }));
     $('missions-home').hidden = $('settings').open; if (!$('missions').open) $('missions').showModal(); const start = $('missions-list').querySelector('.next') ?? $('missions-list').querySelector('button'); start?.focus({ preventScroll: true }); start?.scrollIntoView({ block: 'nearest' });
   }
@@ -1249,7 +1264,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     line('brief-task', own, own?.hint); line('brief-rule', rule, rule?.text);
     const weather = game.weatherRule, tip = report.tipText(own?.tip); $('brief-weather').textContent = weather || ''; $('brief-weather').hidden = !weather; $('brief-tip').textContent = tip; $('brief-tip').hidden = !tip;
     $('brief-stock').hidden = Boolean(mission); const boxes = report.crateText(game.props); $('brief-crates').hidden = !boxes; if (boxes) line('brief-crates', { name: 'Kisten' }, boxes);
-    $('brief-duel').hidden = Boolean(mission) || !duels(); $('brief-aloft').hidden = Boolean(mission);
+    $('brief-duel').hidden = Boolean(mission) || !duels(); $('brief-aloft').hidden = Boolean(mission) || !game.aloft; const lofty = game.aloft?.from; if (game.aloft) $('brief-aloft').lastChild.textContent = lofty ? ` Schon über ${lofty} m weht ein zweiter Wind, der nach jedem Wurf dreht. Unter etwa 45° bleibt es ruhig.` : ' Über 380 m weht ein zweiter Wind, der nach jedem Wurf dreht. Steile Würfe steigen hinein, unter etwa 60° bleibt es ruhig.';
     $('brief-code').hidden = !game.seed; if (!$('brief-code').dataset.copied) $('brief-code').textContent = `Stadt-Code ${game.seed}`;
   }
   function showBriefing(open) {
@@ -1408,19 +1423,45 @@ if (typeof window !== 'undefined' && window.document) (() => {
   $('jump-cancel').addEventListener('click', () => { if (jumpChoice?.home === undefined) closeJump(); }); $('jump-go').addEventListener('click', confirmJump);
   // A click on a marked roof chooses it; dragging still turns the camera.
   let pressed = null;
-  $('game3d').addEventListener('pointerdown', event => { pressed = jumpChoice && event.button === 0 ? { x: event.clientX, y: event.clientY } : null; });
+  $('game3d').addEventListener('pointerdown', event => { pressed = event.isPrimary && event.button === 0 ? { x: event.clientX, y: event.clientY } : null; });
   $('game3d').addEventListener('pointerup', event => {
     const start = pressed; pressed = null;
-    if (!start || !jumpChoice || !renderer3d?.mvp || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6) return;
+    if (!start || !renderer3d?.mvp || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6) return;
     const box = $('game3d').getBoundingClientRect(), reach = coarsePointer ? 44 : 32;
+    if (!jumpChoice) { const id = canDiscover() && renderer3d.wonderAt(event.clientX - box.left, event.clientY - box.top); if (id) discover(id); return; }
     const marked = renderer3d.pickJump?.(event.clientX - box.left, event.clientY - box.top) ?? -1;
     if (marked >= 0) { selectJump(marked - jumpChoice.index); return; }
     const near = jumpChoice.targets.map((t, index) => { const p = renderer3d.project(t.x, t.y + 6, t.z); return { index, d: p.visible ? Math.hypot(p.x - event.clientX + box.left, p.y - event.clientY + box.top) : Infinity }; }).sort((a, b) => a.d - b.d)[0];
     if (near?.d <= reach) selectJump(near.index - jumpChoice.index);
   });
+  /* Finds: small stories in the city. Whoever comes close enough and clicks one keeps it for good. */
+  const findsKey = 'gorillas-wonders-v1', finds = window.GorillaWonders3D?.album ?? [];
+  let foundAge = Infinity, spied = 0;
+  function collected() { const store = readStore(findsKey); return finds.filter(find => store[find.id]); }
+  function canDiscover() { return mode === '3d' && started && !dawning && !filming && !finale && !menuOpen(); }
+  function syncAlbum() { $('album-count').textContent = `${collected().length}/${finds.length}`; }
+  function discover(id) {
+    const find = finds.find(entry => entry.id === id); if (!find || !renderer3d.touchWonder(id)) return;
+    const store = readStore(findsKey), fresh = !store[id]; if (fresh) { store[id] = 1; writeStore(findsKey, store); syncAlbum(); }
+    $('found-kicker').textContent = fresh ? 'Neu entdeckt' : 'Alte Bekannte'; $('found-name').textContent = find.name; $('found-text').textContent = find.text; $('found-count').textContent = `${collected().length} von ${finds.length}`;
+    const note = $('found-note'); note.hidden = true; void note.offsetWidth; note.hidden = false; foundAge = 0; sound.play(fresh ? 'found' : 'landed');
+  }
+  function updateFound(dt) { if (foundAge === Infinity) return; foundAge += dt; if (foundAge > 6.5 || !canDiscover()) { foundAge = Infinity; $('found-note').hidden = true; } }
+  function openAlbum() {
+    const store = readStore(findsKey), got = collected().length; $('album-progress').textContent = got === finds.length ? `Alle ${got} gefunden. Du kennst Bananapolis besser als die Verwaltung.` : `${got} von ${finds.length} entdeckt`;
+    $('album-list').replaceChildren(...finds.map(find => { const item = document.createElement('li'), name = document.createElement('b'), text = document.createElement('span'), has = Boolean(store[find.id]); item.classList.toggle('found', has); name.textContent = has ? find.name : 'Noch unentdeckt'; text.textContent = has ? find.text : find.hint; item.append(name, text); return item; }));
+    $('found-note').hidden = true; foundAge = Infinity; if (!$('album').open) $('album').showModal();
+  }
+  syncAlbum(); $('album-open').addEventListener('click', openAlbum); $('found-note').addEventListener('click', openAlbum);
+  $('album-close').addEventListener('click', () => $('album').close()); $('album').addEventListener('click', event => { if (event.target === $('album')) $('album').close(); });
+  // The hand gives a hint, but only at rest and not at every pixel.
+  $('game3d').addEventListener('pointermove', event => {
+    if (event.pointerType !== 'mouse' || event.buttons || event.timeStamp - spied < 90) return; spied = event.timeStamp;
+    const box = $('game3d').getBoundingClientRect(); $('game3d').classList.toggle('curious', Boolean(!jumpChoice && canDiscover() && renderer3d?.mvp && renderer3d.wonderAt(event.clientX - box.left, event.clientY - box.top)));
+  });
   // Capture phase: J, arrows and Escape belong to the jump before the camera or the number fields see them.
   document.addEventListener('keydown', event => {
-    if (mode !== '3d' || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || menuOpen() || $('missions').open || $('duel').open || filming || finale) return;
+    if (mode !== '3d' || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || menuOpen() || $('missions').open || $('duel').open || $('album').open || filming || finale) return;
     if (event.key === 'j' && !event.repeat && (jumpChoice || canJump())) { event.preventDefault(); event.stopPropagation(); openJump(); return; }
     if (!jumpChoice) return;
     if (jumpChoice.home !== undefined && /^[1-3]$/.test(event.key) && jumpChoice.targets[event.key - 1]) { event.preventDefault(); event.stopPropagation(); selectJump(event.key - 1 - jumpChoice.index); return; }
@@ -1437,7 +1478,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
   const DRAW_PAUSE = 1.9;
   function isDraw() { return game.phase === 'roundOver' && game.winner === null; }
   function skippable() {
-    if (mode !== '3d' || !started || menuOpen() || $('missions').open || $('duel').open || finale) return false;
+    if (mode !== '3d' || !started || menuOpen() || $('missions').open || $('duel').open || $('album').open || finale) return false;
     if (dawning || filming || cinema().active) return true; if (jumpChoice) return false;
     if (link && game.phase === 'aiming' && !link.watching && game.turn !== link.me) return false;
     if (isCpuTurn() || game.phase === 'celebrating' || isDraw() && drawAge < DRAW_PAUSE) return true;
@@ -1514,13 +1555,14 @@ if (typeof window !== 'undefined' && window.document) (() => {
     const next = windAhead(), nextSpeed = next ? Math.hypot(next.x, next.z) : 0;
     const turned = nextSpeed < .5 ? null : report.windRotation(next.x, next.z, renderer3d?.camera.pose.yaw ?? 0);
     if (turned !== nextAngle) { nextAngle = turned; $('wind-next').style.display = turned === null ? 'none' : 'block'; if (turned !== null) $('wind-next').setAttribute('transform', `rotate(${turned})`); }
-    const high = highWind(), label = `${high}${speed}${text}${next ? `${Math.round(nextSpeed)}|${game.windHolds ?? ''}` : ''}`;
+    const lava = game.eruptsIn; $('lava-note').hidden = !lava; if (lava) $('lava-note').textContent = lava === 1 ? 'Ausbruch nach diesem Wurf' : `Ausbruch in ${lava} Zügen`;
+    const high = highWind(), label = `${high}${speed}${text}${next ? `${Math.round(nextSpeed)}|${game.windHolds ?? ''}` : ''}|${game.eruptsIn ?? ''}`;
     if (windLabel === label) return;
     windLabel = label;
     $('wind-then').hidden = !next; $('wind-then').textContent = next ? (game.windHolds > 1 ? `bleibt noch ${game.windHolds} Züge` : `danach ${Math.round(nextSpeed) || 'windstill'}`) : '';
     $('wind-high').hidden = !high; $('wind-high').textContent = high;
     $('wind-needle').style.display = calm ? 'none' : ''; $('wind-calm').style.display = calm ? '' : 'none';
-    $('wind-speed').textContent = `WIND ${speed}`; $('wind-detail').textContent = text;
+    $('wind-speed').textContent = said(`WIND ${speed}`); $('wind-detail').textContent = text;
     $('wind-3d').setAttribute('aria-label', calm ? 'Windstille' : `Wind ${speed}, zum Gegner gesehen: ${text}`);
     if (high) $('wind-3d').setAttribute('aria-label', `${$('wind-3d').getAttribute('aria-label')}. ${high}`);
     if (next) $('wind-3d').setAttribute('aria-label', `${$('wind-3d').getAttribute('aria-label')}. Beim nächsten Wurf: ${Math.round(nextSpeed)}`);
@@ -1535,7 +1577,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
   function notesVisible() { return toastDuration > 0 || missNoteAge < Infinity; }
   function pushToast(text, priority, { duration = prefs.fast ? 1.2 : 1.7, grand = false } = {}) {
     if (priority < 5 && missNoteAge < Infinity) return;
-    const running = toastDuration > 0 ? toasts[0] : null, note = { text, priority, duration: grand ? 2.6 : duration, grand };
+    const running = toastDuration > 0 ? toasts[0] : null, note = { text: said(text), priority, duration: grand ? 2.6 : duration, grand };
     if (running && priority > running.priority) { toasts = [note]; toastDuration = 0; return; }
     toasts.push(note);
     // Keep the field quiet: the running note plus the most important one after it.
@@ -1620,7 +1662,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     const { x, visible } = renderer3d.project(point.x, point.y, point.z);
     return visible && Number.isFinite(x) ? { pan: Math.max(-.85, Math.min(.85, (x / renderer3d.width * 2 - 1) * .8)) } : { volume: .75 };
   }
-  const EVENT_SOUNDS = { explosion: 'blast', ground: 'thud', water: 'splash', gastank: 'gas', watertank: 'watertank', collapse: 'collapse', crash: 'crash', crane: 'crane', crate: 'crate', airship: 'airship', split: 'split', sun: 'sun', nearmiss: 'nearmiss', topple: 'topple', bounce: 'bounce', push: 'push', fall: 'fall', land: 'thud', jump: 'jump', landed: 'landed', lastchance: 'lastchance', shootout: 'lastchance', draw: 'draw' };
+  const EVENT_SOUNDS = { explosion: 'blast', ground: 'thud', water: 'splash', gastank: 'gas', watertank: 'watertank', collapse: 'collapse', crash: 'crash', crane: 'crane', crate: 'crate', airship: 'airship', split: 'split', sun: 'sun', nearmiss: 'nearmiss', topple: 'topple', bounce: 'bounce', push: 'push', fall: 'fall', land: 'thud', jump: 'jump', landed: 'landed', lastchance: 'lastchance', shootout: 'lastchance', draw: 'draw', eruption: 'heavyblast' };
   function skipEvents() { weakHouses = countWeak(); eventGame = game; lastEventId = game.events?.at(-1)?.id ?? 0; eventCounts = {}; }
   function consumeEvents() {
     if (eventGame !== game) skipEvents();
@@ -1660,8 +1702,8 @@ if (typeof window !== 'undefined' && window.document) (() => {
     const hour = game.dayHour ?? 12, night = hour < 6 || hour > 21;
     sound.setAmbience({
       traffic: (night ? .45 : 1) * (['downtown', 'industrial'].includes(game.district?.id) ? 1 : .6),
-      wind: Math.round(Math.min(1, .15 + Math.hypot(game.wind, game.windZ) / 16) * 10) / 10,
-      sea: game.district?.id === 'harbor' ? 1 : .35, rain: game.weather === 'rain' ? 1 : 0, birds: !night && !['rain', 'snow'].includes(game.weather) ? 1 : 0
+      wind: Math.round(Math.min(1, (['storm', 'sand'].includes(game.weather) ? .5 : .15) + Math.hypot(game.wind, game.windZ) / 16) * 10) / 10,
+      sea: game.district?.id === 'harbor' ? 1 : .35, rain: ['rain', 'storm'].includes(game.weather) ? 1 : 0, birds: !night && !['rain', 'snow', 'storm', 'sand'].includes(game.weather) && game.district?.id !== 'arctic' ? 1 : 0
     });
   }
 
@@ -1791,7 +1833,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
   for (const id of FIELDS) $(id).addEventListener('change', () => { if (mode === '3d' && $(id).value !== '') $(id).value = report.half($(id).valueAsNumber); });
   /* A clicked control hands the keyboard back to the city, where Space, arrows, Q/E, B and 1–4 all work. */
   function returnFocus() {
-    if (mode !== '3d' || !started || menuOpen() || $('missions').open || $('duel').open || filming || finale) return;
+    if (mode !== '3d' || !started || menuOpen() || $('missions').open || $('duel').open || $('album').open || filming || finale) return;
     if (coarsePointer) document.activeElement?.blur?.(); else $('game3d').focus({ preventScroll: true });
   }
   document.addEventListener('click', event => {
@@ -1869,7 +1911,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
       input.focus({ preventScroll: true }); input.select();
     }, { passive: false });
   }
-  $('finale-rematch').addEventListener('click', () => { closeFinale(); if (city3d.kind !== 'random') city3d = { kind: 'random', code: '' }; startMatch(game.options); });
+  $('finale-rematch').addEventListener('click', () => { closeFinale(); if (['daily', 'code'].includes(city3d.kind)) city3d = { kind: 'random', code: '' }; startMatch(game.options); });
   $('finale-same').addEventListener('click', () => { const code = game.seed; closeFinale(); startMatch(game.options, { code }); });
   $('setting-city').addEventListener('change', updateCityOption);
   $('setting-code').addEventListener('input', () => { $('setting-code').value = report.cleanCode($('setting-code').value); });
@@ -1941,7 +1983,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
       const before = mission; if (!chosen && !seat) keepNames(options.names); mission = chosen; missionEnd = null; refill = null;
       if (mission) { const options3d = game.options; game = window.Missions3D.create(mission); game.options.aimAssist = !mission.unaided && Boolean(options.aimAssist); game.options.names = [playerNames(mission === before ? null : options3d.names)[0], 'Ziel']; }
       else if (ready) game = ready;
-      else game = new window.Gorillas3D.Game3D({ ...options, newCities: prefs.newCities, seed: code || { daily: report.dailyCode(), code: city3d.code }[city3d.kind] || null });
+      else game = new window.Gorillas3D.Game3D({ ...options, newCities: prefs.newCities, place: code || ['daily', 'code'].includes(city3d.kind) ? null : city3d.kind, seed: code || { daily: report.dailyCode(), code: city3d.code }[city3d.kind] || null });
       syncPrefs();
     } else { mission = missionEnd = null; game = new Game(); game.reset(options); }
     syncMissionBar();
@@ -2009,7 +2051,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
           // A draw first says so in large letters, then opens its card.
           if (isDraw()) { if (drawAge < DRAW_PAUSE && (drawAge += dt) >= DRAW_PAUSE) uiDirty = true; } else drawAge = 0;
           if (prefs.fast && game.phase === 'celebrating' && game.celebrationAge > .9) game.update(10);
-          updateNotes(dt); updateInfo(dt); updateFallHint(dt); updateScale(dt); syncQuiet(); syncIntro(); updateBriefing(dt); updateMission(dt); syncAmbience(dt); syncSkip();
+          updateNotes(dt); updateFound(dt); updateInfo(dt); updateFallHint(dt); updateScale(dt); syncQuiet(); syncIntro(); updateBriefing(dt); updateMission(dt); syncAmbience(dt); syncSkip();
         } else game.update(dt);
         updateAmbientLights(dt);
         if (mode !== '3d' && !wasCharged && game.shot?.charged && game.phase === 'flying') {

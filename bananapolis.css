@@ -1,0 +1,194 @@
+/* The look of Bananapolis: the city is lit, everything around it is quiet. Dark shell, one light desk to work at,
+   banana yellow only where something can be done. Start menu, Classic, 2D and the old 3D keep their paper and ink. */
+@font-face{font-family:"Bricolage Grotesque";font-weight:500 800;font-display:swap;src:url(fonts/bricolage-grotesque.woff2) format("woff2")}
+@font-face{font-family:Figtree;font-weight:400 800;font-display:swap;src:url(fonts/figtree.woff2) format("woff2")}
+
+.mode-3d .page,.mode-3d #leave,#missions,#duel,#album,.finale-3d{
+  --mono:Figtree,"Segoe UI",system-ui,sans-serif;--display:"Bricolage Grotesque",Figtree,"Segoe UI",system-ui,sans-serif;
+  --ink:#10222c;--paper:#fbfaf5;--field:#edf0ea;--line:#d6dbd3;--muted:#52636a;--score-muted:#a9bcc2;--orange:#ffd02e;--mint:#8fe0c1;--coral:#ff8a62;--night:#0f1d26;--glass:#10222ce8;--round:14px;
+  font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:0;color:var(--ink)}
+body.mode-3d{background:#0f1d26}
+.mode-3d .page button,.mode-3d .page input,#missions button,#duel button,#duel input,#duel select,#album button,.mode-3d #leave button,.finale-3d button,.finale-3d input{font-family:inherit;letter-spacing:0}
+
+/* Shell */
+.mode-3d .wordmark{font-family:var(--display);font-weight:800;letter-spacing:-.035em;color:#fff;font-size:27px;gap:9px;align-items:center}
+.mode-3d .bas{font-size:0;border:0;padding:0;margin:0;transform:none;align-self:center;letter-spacing:0}
+.mode-3d .bas::after{content:"Bananapolis";font:600 14px/1 var(--mono);color:var(--night);background:var(--orange);border-radius:99px;padding:5px 10px;display:block}
+.mode-3d .tool-button{border:0;border-radius:10px;background:#1c323e;color:#e9f0f0;box-shadow:none;font-weight:600}
+.mode-3d .tool-button span,.mode-3d .tool-button #sound-label{font-weight:600}
+.mode-3d .tool-button:hover{background:#2a4856;transform:none;box-shadow:none}
+.mode-3d .tool-button:active{transform:none;background:#38596a}
+.mode-3d .sound-button[aria-pressed="false"]{background:#1c323e;color:#93a8af}
+.mode-3d .console{border:0;box-shadow:none;background:none}
+.mode-3d .scoreboard{background:none;color:#fff}
+.mode-3d .player-name{font-weight:700;letter-spacing:0}
+.mode-3d .player-one .player-name,.mode-3d .player-one.active .score{color:var(--coral)}
+.mode-3d .player-two .player-name,.mode-3d .player-two.active .score{color:var(--mint)}
+.mode-3d .player.active .player-name::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:7px;vertical-align:.12em}
+.mode-3d .score{font-family:var(--display);font-weight:800;letter-spacing:-.03em}
+.mode-3d .player-state{font-size:12px;letter-spacing:0;font-weight:500}
+.mode-3d .round-info{font-weight:600;letter-spacing:0;font-size:14px}
+.mode-3d .match-target{font-size:12px;letter-spacing:0;font-weight:500}
+.mode-3d .match-target.double{border-radius:99px;font-weight:700;letter-spacing:0;padding:1px 10px}
+.mode-3d .mission-bar b,.mode-3d .mission-bar small{color:var(--orange)}
+.mode-3d .arena{border-radius:18px 18px 0 0}
+.mode-3d .console-bottom,.mode-3d .direction-help{background:none;border:0;color:#b4c5ca;letter-spacing:0;font-size:13px}
+.mode-3d .key-legend{color:#b4c5ca}
+.mode-3d .key{border:0;border-radius:6px;background:#1c323e;color:#e9f0f0;box-shadow:none;font-weight:600}
+.mode-3d .instructions,.mode-3d .instructions span,.mode-3d .page footer{color:#a9bcc2;border-color:#243c48}
+.mode-3d .instructions b{color:#fff;letter-spacing:0}
+
+/* What lies on the picture */
+.mode-3d .place-card{background:var(--glass);border-radius:var(--round)!important;overflow:hidden;color:#fff}
+.mode-3d .wind-compass{color:#fff}
+.mode-3d .wind-compass b{font-weight:700;letter-spacing:0}
+.mode-3d .wind-compass small{font-weight:500;color:#c6d6da}
+.mode-3d .wind-compass #wind-high,.mode-3d .wind-compass #lava-note{color:#ffd98a}.mode-3d .wind-compass #wind-then{color:#a9dfe8}
+.mode-3d .place-card #district-label{color:#fff;font-weight:600;font-size:13px}
+.mode-3d .place-card #district-label:hover{background:#ffffff1f}
+.mode-3d #district-label i{background:var(--orange);color:var(--night);font:700 11px/1 var(--mono)}
+.mode-3d .place-tags span{background:var(--glass);color:#fff;border-radius:99px;padding:6px 12px;font-weight:600}
+.mode-3d .round-brief{background:#10222cf5;border:0;border-radius:var(--round);padding:12px 15px;color:#e9f0f0;font-size:13.5px;line-height:1.45}
+.mode-3d .round-brief p b{color:var(--orange);font-weight:700}
+.mode-3d .round-brief.sheet{background:#10222c;border-radius:0}
+.mode-3d .view-tools button{border:0;border-radius:10px;background:var(--glass);color:#fff;font-weight:600;font-size:13px}
+.mode-3d .view-tools button:hover{background:#2a4856}
+.mode-3d .daylight-control{background:var(--glass);border-radius:10px;color:#fff;font-size:12px;font-weight:600;padding:8px 11px;width:230px;accent-color:var(--orange)}
+.mode-3d .daylight-control input{accent-color:var(--orange)}
+.mode-3d .view-status{background:var(--glass);color:#c6d6da;border-radius:10px;font-size:12px;letter-spacing:0;padding:6px 11px}
+.mode-3d #album-count{color:var(--orange);margin-left:3px}
+.mode-3d .event-toast{background:var(--night);color:var(--orange);border:0;border-radius:var(--round);font-family:var(--display);font-weight:800;letter-spacing:-.01em;font-size:20px;padding:9px 18px}
+.mode-3d .event-toast.grand{background:var(--orange);color:var(--night);border:0;border-radius:20px;letter-spacing:-.02em;font-size:clamp(24px,3.4vw,42px);line-height:1.02;box-shadow:0 10px 40px #0f1d2680;padding:13px 26px 15px}
+.mode-3d .miss-note{border:0;border-radius:99px;font-weight:600;padding:8px 17px;box-shadow:0 4px 18px #0f1d2640}
+.mode-3d #story-skip{border:0;border-radius:99px;background:var(--glass);font-weight:600;padding:8px 20px}
+.mode-3d #story-skip:hover{background:#2a4856}
+.mode-3d .replay-panel{border:0;border-radius:12px;box-shadow:0 0 0 3px #10222c,0 10px 30px #0f1d2680}
+.mode-3d .replay-heading{left:-3px;right:-3px;top:-3px;background:#10222c;color:#fff;border-radius:14px 14px 0 0;font:600 12px var(--mono);letter-spacing:0;padding-left:12px}
+.mode-3d .replay-heading button{color:#fff}.mode-3d .replay-progress{left:0;right:0;bottom:0;background:#10222c}.mode-3d .replay-progress span{background:var(--orange)}
+.mode-3d #hud3d~div button[role="tab"],.mode-3d .hud-tabs button{font-family:var(--mono)!important}
+
+/* The desk */
+.mode-3d .control-deck{background:var(--paper);border-top:0;border-radius:0 0 18px 18px}
+.mode-3d .eyebrow{letter-spacing:0;font-weight:700;font-size:13px}
+.mode-3d .turn-copy .eyebrow{color:var(--muted)}
+.mode-3d .turn-copy p{color:var(--ink);font-weight:600}
+.mode-3d .last-shot{color:var(--muted);font-weight:500}
+.mode-3d .turn-copy p.warn,.mode-3d .last-shot.warn{color:#b0361a}
+.mode-3d .shot-field>span,.mode-3d .ammo-label{letter-spacing:0;font-weight:600;font-size:12.5px;color:var(--muted)}
+.mode-3d .number-wrap,.mode-3d .ammo>div{border:0;border-radius:12px;background:var(--field);overflow:hidden}
+.mode-3d .number-wrap input{font-weight:700;background:none;color:var(--ink)}
+.mode-3d .number-wrap .step{border:0!important;background:#dfe4dd;font-weight:600}
+.mode-3d .step:hover:not(:disabled){background:#ffe48a}.mode-3d .step:active:not(:disabled){background:var(--orange)}
+.mode-3d .ammo button{border:0;background:none;font-size:13.5px}.mode-3d .ammo button b{font-weight:700}
+.mode-3d .ammo button+button{box-shadow:inset 1px 0 0 #fbfaf5}
+.mode-3d .ammo button:hover:not(:disabled){background:#ffe48a}
+.mode-3d .ammo button[aria-pressed="true"]{background:var(--ink);color:#fff;box-shadow:none;border-radius:12px}
+.mode-3d .ammo button[aria-pressed="true"] small{color:var(--orange)}
+.mode-3d .ammo button[aria-pressed="true"].advised::after{color:var(--orange)}
+.mode-3d .ammo-label .key,.mode-3d #fine-toggle{background:var(--field);color:var(--ink);border:0;border-radius:6px;font-weight:600}
+.mode-3d #fine-toggle[aria-pressed="true"]{background:var(--ink);color:var(--orange)}
+.mode-3d .number-wrap:focus-within{outline-color:var(--ink);outline-offset:0}
+:root[data-input="pointer"] .mode-3d .number-wrap:focus-within{background:#fff;box-shadow:0 0 0 2px var(--ink)}
+.mode-3d .page .primary-button,#duel .primary-button,.mode-3d #leave .primary-button,.finale-3d .primary-button{background:var(--orange);color:var(--night);border:0;border-radius:12px;box-shadow:none;font-weight:700;letter-spacing:0;transition:background .15s}
+.mode-3d .page .primary-button:hover:not(:disabled),#duel .primary-button:hover:not(:disabled),.mode-3d #leave .primary-button:hover,.finale-3d .primary-button:hover{background:#ffdf6b;transform:none;box-shadow:none}
+.mode-3d .page .primary-button:active:not(:disabled),#duel .primary-button:active,.finale-3d .primary-button:active{background:#f2bd0a;transform:none}
+.mode-3d .throw-button{font-size:15px}
+.mode-3d .throw-button small{font-size:11px;letter-spacing:0;font-weight:500;margin-top:3px}
+.mode-3d .jump-step,.mode-3d .jump-cancel{border:0;border-radius:12px;background:var(--field);font-weight:600}
+.mode-3d .jump-step:hover,.mode-3d .jump-cancel:hover{background:#ffe48a}
+.mode-3d .intro-card,.mode-3d .control-deck .intro-card{border:0;border-radius:var(--round);background:#fff3c4;padding:10px 14px}
+.mode-3d #intro-step{color:#8a5b00}
+.mode-3d .control-deck .intro-card #intro-next{border:0;border-radius:9px;background:var(--ink);color:#fff;font-weight:600}
+.mode-3d .handoff button:not(.primary-button){border:0;border-radius:12px;background:var(--field);font-weight:600}
+.mode-3d .handoff input{border:0;border-radius:10px;background:var(--field)}
+
+/* Cards and dialogs */
+.mode-3d .coach,.mode-3d .result-card{background:var(--paper);border:0;border-radius:22px;box-shadow:0 24px 70px #0f1d2699}
+.mode-3d .coach h2,.mode-3d .result h2,.mode-3d #leave h2,#missions h2,#duel h2,#duel h3,#album h2,.finale-3d .finale-heading h2{font-family:var(--display);font-weight:800;letter-spacing:-.03em;line-height:1.05}
+.mode-3d .coach h2{font-size:33px}
+.mode-3d .coach .eyebrow,.mode-3d .result .eyebrow{color:#8a5b00}
+.mode-3d .coach li{border-top:4px solid var(--orange);font-weight:500}.mode-3d .coach li::before{font-family:var(--display);font-weight:800}
+.mode-3d .coach #coach-skip{border:0;border-radius:12px;background:var(--field);font-weight:600}
+.mode-3d .result{background:#0f1d2666;backdrop-filter:none}
+.mode-3d .result h2{font-size:clamp(26px,4vw,36px)}
+.mode-3d .result p{font-size:15px;line-height:1.5;color:#33464e}
+.mode-3d .badge{border:0;border-radius:10px;background:#ffe9dc;color:#7a2f12;font-weight:600;padding:6px 11px}
+.mode-3d .badge-two{background:#d9f3e8;color:#17503c}.mode-3d .badge small{font-weight:500}
+.mode-3d .result-stock>div{border:0;border-radius:12px;background:var(--field);overflow:hidden}
+.mode-3d .result-stock button{border:0;background:none}.mode-3d .result-stock button[aria-pressed="true"]{background:var(--ink);color:#fff;box-shadow:none;border-radius:12px}
+.mode-3d .result-stock button[aria-pressed="true"] small{color:var(--orange)}
+.mode-3d .result .result-stars{color:#f0b400}
+.mode-3d #leave,#missions,#duel,#album,dialog#finale.finale-3d{border:0;border-radius:22px;box-shadow:0 30px 90px #0f1d26b3}
+.mode-3d #leave,#missions,#duel,#album{background:var(--paper);color:var(--ink)}
+.mode-3d #leave::backdrop,#missions::backdrop,#duel::backdrop,#album::backdrop,.finale-3d::backdrop{background:#0f1d26b8;backdrop-filter:none}
+.mode-3d #leave #leave-go{border-radius:12px;border:0;background:var(--field);font-weight:600}
+dialog#finale.finale-3d{background:var(--night)}
+.finale-3d .finale-heading h2{color:var(--orange)}
+.finale-3d .finale-heading .eyebrow{color:var(--mint);letter-spacing:0;font-weight:600;font-size:14px}
+.finale-3d .match-stats{font-size:14px}.finale-3d .match-stats th,.finale-3d .match-stats td{border-color:#243c48}
+.finale-3d .match-stats thead th:nth-child(2){color:var(--coral)}
+.finale-3d .badge{border:0;border-radius:10px;font-weight:600}
+.finale-3d .finale-extras button{color:#dbe6e8;font-weight:500}
+#duel input,#duel select{border:0;border-radius:10px;background:var(--field)}
+
+/* Finds */
+#game3d.curious{cursor:pointer!important}
+.found-wrap{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:4;width:min(430px,calc(100% - 24px));pointer-events:none}
+.found-note{pointer-events:auto;display:grid;grid-template-columns:1fr auto;gap:2px 14px;width:100%;text-align:left;border:0;border-radius:18px;background:var(--paper);color:var(--ink);padding:13px 18px 14px;box-shadow:0 12px 44px #0f1d2680;animation:found .4s cubic-bezier(.2,1.3,.4,1)}
+.found-note small{font-weight:700;font-size:12.5px;color:#8a5b00}
+.found-note i{grid-area:1/2;font:600 12.5px var(--mono);color:var(--muted)}
+.found-note b{grid-column:1/-1;font:800 23px/1.1 var(--display);letter-spacing:-.025em}
+.found-note span{grid-column:1/-1;font-size:14.5px;line-height:1.4;margin-top:3px}
+@keyframes found{from{opacity:0;transform:translateY(24px) scale(.94)}to{opacity:1;transform:none}}
+#album{width:min(880px,calc(100% - 28px));max-height:calc(100svh - 28px);padding:0;overflow:auto;overscroll-behavior:contain}
+.album-help{margin:0;padding:0 26px 16px;max-width:66ch;font-size:15px;line-height:1.5;color:#33464e}
+#album-list{list-style:none;margin:0;padding:0 26px 26px;display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:10px}
+#album-list li{padding:14px 16px;border-radius:var(--round);background:var(--field);color:var(--muted);font-size:14px;line-height:1.4}
+#album-list b{display:block;font-weight:600;margin-bottom:3px}
+#album-list .found{background:#ffe48a;color:var(--ink)}
+#album-list .found b{font:800 18px/1.15 var(--display);letter-spacing:-.02em}
+@media(max-width:600px){.album-help{padding:0 16px 12px;font-size:14px}#album-list{padding:0 16px 18px;gap:8px}#album-list li{padding:11px 13px}}
+
+@media(max-width:820px),(max-height:480px){
+  .mode-3d .wordmark{font-size:21px}.mode-3d .bas{display:block}.mode-3d .bas::after{font-size:12px;padding:4px 8px}
+  .mode-3d .arena{border-radius:14px 14px 0 0}.mode-3d .control-deck{border-radius:0 0 14px 14px}
+  .mode-3d .eyebrow{font-size:12px}
+  .mode-3d .shot-field>span,.mode-3d .ammo-label{font-size:11.5px}
+  .mode-3d .player-state{font-size:11px}.mode-3d .round-info{font-size:12.5px}.mode-3d .match-target{font-size:11px}
+  .mode-3d .event-toast{font-size:17px;padding:7px 14px}.mode-3d .miss-note{padding:6px 13px}
+  .mode-3d .coach h2{font-size:25px}
+  .mode-3d .throw-button{font-size:14px}
+  .mode-3d .ammo button{font-size:12px}
+}
+@media(max-width:480px){.mode-3d .wordmark{font-size:0;gap:0}.mode-3d .bas::after{font-size:15px;font-weight:700;padding:7px 12px}}
+@media(max-height:480px) and (min-width:560px){.mode-3d .arena{border-radius:14px 0 0 14px}.mode-3d .control-deck{border-left:0;border-radius:0 14px 14px 0}}
+@media(prefers-reduced-motion:reduce){.found-note{animation:none}}
+
+/* Tasks and duels: the list looks like the timetable of the town. */
+#missions,#duel,#album{overflow:auto}
+#missions .missions-top,#duel .missions-top,#album .missions-top{background:var(--paper);color:var(--ink);padding:20px 26px 12px}
+#missions .missions-top h2,#duel .missions-top h2,#album .missions-top h2{font-size:32px}
+#missions .missions-top p,#album .missions-top p{color:var(--muted);font-weight:600}
+#missions .close-button,#duel .close-button,#album .close-button{color:var(--ink);border-radius:12px;background:var(--field)}
+#missions #missions-home{border:0;border-radius:12px;background:var(--field);color:var(--ink);font-weight:600}
+#missions #missions-list{padding:6px 26px 26px}
+#missions #missions-list button{border:0;border-radius:var(--round);background:var(--field);padding:13px 15px;font-size:14px;font-weight:500}
+#missions #missions-list button:hover{background:#ffe48a}
+#missions #missions-list button.done{background:#d9f3e8}
+#missions #missions-list button.next{border:0;background:var(--orange);padding:13px 15px}
+#missions #missions-list i{color:inherit;font-weight:700;opacity:.62}
+#missions #missions-list b{font:800 18px/1.15 var(--display);letter-spacing:-.02em}
+#missions #missions-list small{color:inherit;font-weight:600}
+#missions .chapter{grid-column:1/-1;font:800 21px/1.2 var(--display);letter-spacing:-.02em;margin-top:10px}#missions .chapter:first-child{margin-top:0}
+#duel .duel-body{padding-top:6px}
+#duel .duel-error{border:0;border-radius:12px}
+@media(max-width:600px){#missions .missions-top,#duel .missions-top,#album .missions-top{padding:14px 16px 10px}#missions .missions-top h2,#duel .missions-top h2,#album .missions-top h2{font-size:25px}#missions #missions-list{padding:4px 16px 18px}}
+
+/* The labels shared with the 2D desk are written in capitals there. */
+.mode-3d .shot-field>span{text-transform:lowercase}.mode-3d .shot-field>span::first-letter{text-transform:uppercase}
+.mode-3d .throw-button small[data-soft]{font-size:0}.mode-3d .throw-button small[data-soft]::after{content:attr(data-soft);font-size:11.5px}
+@media(min-width:821px) and (max-width:1240px){.mode-3d .number-wrap>span{display:none}}
+/* A flex box has no first letter: on low screens the scale beside a label floats instead. */
+.mode-3d .shot-field>span{display:block}.mode-3d .shot-field>span>*{float:right}
+/* One way on is the loudest: the return match in a new city. */
+.finale-3d #finale-same:not([hidden]),.finale-3d #finale-rematch:not([hidden])~#finale-skip{background:#21343f;color:#f2f6f4}.finale-3d #finale-same:hover,.finale-3d #finale-rematch:not([hidden])~#finale-skip:hover{background:#2c4452}

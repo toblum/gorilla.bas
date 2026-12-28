@@ -1,14 +1,16 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const lab=require('./render-lab.js'),{engine,view}=lab,window=lab.load(),{Mesh,BuildingModel,Landscape,MAT,STRIDE}=window.GorillaCity3D.parts;
 const DISTRICTS=Object.keys(engine.DISTRICTS),FX=window.GorillaEffects3D;
+// Gardens, jungle and volcano carry more trees or a finely cut mountain, and fewer houses to redraw.
+const budget=district=>['garden','jungle','volcano','desert'].includes(district)?672000:620000;
 const finite=m=>{for(let i=0;i<m.count;i++)for(let k=0;k<3;k++)if(!Number.isFinite(m.f32[i*7+k]))return false;return true;};
-test('Every district stays within 620k static vertices (garden 672k) and has its own landmark and building mix',()=>{
+test('Every district stays within 620k static vertices (garden, jungle, volcano and desert 672k) and has its own landmark and building mix',()=>{
  const mixes=new Set(),landmarks=new Set();
  for(const district of DISTRICTS){
   const game=lab.game(district),ground=new Mesh(4e5),land=new Landscape(ground,game).build();let houses=0;const styles={};
   for(const b of game.buildings){const m=new BuildingModel(new Mesh(9000),b,game,[]).build();assert.equal(m.count%3,0);assert.ok(finite(m));houses+=m.count;styles[b.style]=(styles[b.style]||0)+1;if(b.landmark)landmarks.add(b.landmark);}
   assert.equal(ground.count%3,0);assert.ok(finite(ground));assert.ok(land.ponds.length>0);
-  assert.ok(ground.count+houses<=(district==='garden'?672000:620000),`${district}: ${ground.count}+${houses}`);
+  assert.ok(ground.count+houses<=budget(district),`${district}: ${ground.count}+${houses}`);
   mixes.add(Object.entries(styles).sort((a,b)=>b[1]-a[1]).slice(0,2).map(e=>e[0]).join());
  }
  assert.deepEqual([...landmarks].sort(),[...DISTRICTS].sort());assert.ok(mixes.size>=4,[...mixes].join(' / '));
@@ -51,7 +53,7 @@ test('When the spare room is used up the houses move together again',()=>{
 test('Whole rounds render in every district, light and weather without changing the game',()=>{
  const {city,log}=lab.renderer(window);let t=0;
  DISTRICTS.forEach((district,i)=>{
-  const game=lab.game(district,5+i);game.weather=['clear','rain','fog','cloudy','clear'][i];game.setDayHour([12,18.5,8,22,2][i]);game.options.aimAssist=true;game.ammo[0].split=game.ammo[0].heavy=1;
+  const game=lab.game(district,5+i);game.weather=['clear','rain','fog','cloudy','clear','sand','storm','clear','snow','storm'][i];game.setDayHour([12,18.5,8,22,2,16,21,7,13,23][i]);game.options.aimAssist=true;game.ammo[0].split=game.ammo[0].heavy=1;
   const draw=(reduced=false)=>city.draw(game,t+=33,lab.AIM,reduced);draw();
   for(let n=0;n<3&&game.phase==='aiming';n++){
    assert.ok(game.fire(50,60+n*12,n*9-9,game.ammo[game.turn].split?'split':'normal'));
@@ -130,7 +132,7 @@ test('The height profile follows the line of throw, can be switched off and fits
  const game=lab.game('downtown');
  for(const width of [1200,390]){
   const {city,text}=lab.renderer(window,{width,height:520});city.setPanels('open');city.draw(game,0,lab.AIM,true);const [x0,y0,x1,y1]=city.profileBox,{map}=city.hudRects();
-  assert.ok(x0>=0&&y0>=0&&x1<=width&&y1<=520);assert.ok(!map||x1<=map.left,'panel and map do not overlap');assert.equal(text.some(s=>/PROFIL/.test(s)),width>1100);assert.ok(width<480||text.includes('45°'));
+  assert.ok(x0>=0&&y0>=0&&x1<=width&&y1<=520);assert.ok(!map||x1<=map.left,'panel and map do not overlap');assert.equal(text.some(s=>/profil/i.test(s)),width>1100);assert.ok(width<480||text.includes('45°'));
   const before=city.section;city.draw(game,16,{...lab.AIM,direction:20},false);assert.notEqual(city.section,before);assert.ok(Math.abs(city.section.heading-before.heading)>.2);
   game.options.profile=false;city.draw(game,32,lab.AIM,false);assert.equal(city.profileBox,null);delete game.options.profile;
  }
@@ -148,7 +150,7 @@ test('Five kinds of country: finite, within the vertex budget, each with its own
  const profiles=new Map(),houses={};
  for(const kind of ['coast','mountains','river','island','plains'])for(const district of ['garden','harbor']){
   const game=lab.game(district);houses[district]??=game.buildings.reduce((n,b)=>n+new BuildingModel(new Mesh(9000),b,game,[]).build().count,0);game.landscape=kind;const m=new Mesh(4e5),land=new Landscape(m,game).build(),{left,right,back,front,shore}=land.bounds;
-  assert.equal(land.kind,kind);assert.ok(finite(m));assert.ok(m.count+houses[district]<=(district==='garden'?672000:620000),`${district} ${kind}: ${m.count}+${houses[district]}`);
+  assert.equal(land.kind,kind);assert.ok(finite(m));assert.ok(m.count+houses[district]<=budget(district),`${district} ${kind}: ${m.count}+${houses[district]}`);
   for(const v of land.villages)assert.ok(land.dry(v.x,v.z));for(let x=left;x<=right;x+=60){assert.ok(land.height(x,shore+60)<-1,'water in front of the city');assert.ok(Math.abs(land.height(x,(back+front)/2))<2,'the city stands on level ground');}
   const back1=[],sea=[];for(let x=-1500;x<=1500;x+=100){back1.push(land.height(x,back-1300));sea.push(land.height(x,shore+1500));}profiles.set(kind,[Math.max(...back1),Math.max(...sea)]);
  }
@@ -234,7 +236,7 @@ test('Twelve garden cities stay within 672k vertices, samples of the other distr
  for(const district of DISTRICTS)for(let k=1;k<=(district==='garden'?12:3);k++){
   // Garden 4 is the most crowded one known.
   const game=lab.game(district,k*(district==='garden'?22:31)*(k%2?1:3)),ground=new Mesh(4e5);new Landscape(ground,game).build();let houses=0;for(const b of game.buildings)houses+=new BuildingModel(new Mesh(9000),b,game,[]).build().count;
-  assert.ok(ground.count+houses<=(district==='garden'?672000:620000),`${district} ${k}: ${ground.count}+${houses}`);
+  assert.ok(ground.count+houses<=budget(district),`${district} ${k}: ${ground.count}+${houses}`);
  }
 });
 test('Suburbs grow along crooked lanes and the fields have no common grid',()=>{
@@ -273,7 +275,7 @@ test('Every shop has a name of its own, and people sit only on roof terraces, no
  for(const district of DISTRICTS){
   const words=[];B.prototype.letter=function(word,H,...rest){if(H===2.5)words.push(word);return write.call(this,word,H,...rest);};
   try{const g=lab.game(district,3),{city}=lab.renderer(window);g.dayHour=13;city.draw(g,16,lab.AIM,false);assert.ok(words.length>=8,`${district} ${words.length}`);assert.equal(new Set(words).size,words.length,`${district}: ${words}`);
-   const guests=()=>city.life.actors.filter(a=>a.kind==='guest'&&city.seated(g,a));assert.ok(guests().length>0,district);for(const a of guests()){const [x,z]=city.slots[a.building].terrace;assert.ok(a.pose[0]>x&&a.pose[0]<x+16&&a.pose[2]>z&&a.pose[2]<z+16);}
+   const cold=district==='arctic',guests=()=>city.life.actors.filter(a=>a.kind==='guest'&&city.seated(g,a));assert.equal(guests().length>0,!cold,district);for(const a of guests()){const [x,z]=city.slots[a.building].terrace;assert.ok(a.pose[0]>x&&a.pose[0]<x+16&&a.pose[2]>z&&a.pose[2]<z+16);}
    for(const weather of ['rain','snow']){g.weather=weather;assert.equal(guests().length,0);}g.weather='clear';g.dayHour=3;assert.equal(guests().length,0);}finally{B.prototype.letter=write;}
  }
 });

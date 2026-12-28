@@ -15,11 +15,15 @@
     fog:{direct:.45,ambient:.90,cloud:.62,haze:.66,mist:.0026,wet:.25,rain:0,snow:0,flakes:0,grey:.62},
     snow:{direct:.78,ambient:.98,cloud:.70,haze:.80,mist:.00055,wet:0,rain:0,snow:1,flakes:1,grey:.42},
     // The same winter under an open sky, for the flight to the moon.
-    frost:{direct:1,ambient:1,cloud:.30,haze:1,mist:0,wet:0,rain:0,snow:1,flakes:0,grey:0}
+    frost:{direct:1,ambient:1,cloud:.30,haze:1,mist:0,wet:0,rain:0,snow:1,flakes:0,grey:0},
+    storm:{direct:.20,ambient:.80,cloud:1,haze:.64,mist:.0007,wet:1,rain:1,snow:0,flakes:0,grey:.86,bolts:1},
+    // The air itself turns to sand: dust drives past, the sky goes ochre.
+    sand:{direct:.52,ambient:1,cloud:.42,haze:.60,mist:.0021,wet:0,rain:0,snow:0,flakes:0,grey:.12,dust:1}
   };
+  const country=(typeof module!=='undefined'&&module.exports?require('./lands3d.js'):root.GorillaLands3D)||{},climates=country.climates||{},lands=country.lands||{};
   function daylight(game) {
     const sun=spatial.sunPosition(game),bounds=spatial.cityBounds(game),z=(bounds.back+bounds.front)/2;
-    const weather=weathers[game.weather]||weathers.clear;
+    const climate=climates[game.landscape],base=weathers[game.weather]||weathers.clear,weather=climate?{...base,mist:base.mist+(climate.mist||0),...(climate.snow&&{snow:1})}:base;
     const night=clamp(-sun.y/200,0,1),sunlight=clamp(sun.y/110,0,1);
     // The moon stands opposite the sun; both fade out while they swap at the horizon.
     const moonlight=clamp((-sun.y-25)/180,0,1);
@@ -27,15 +31,17 @@
     const warmth=clamp(Math.abs(sun.hour-12)/6.5,0,1),artificial=clamp((warmth-.55)/.3,0,1);
     const overnight=sun.hour<12?sun.hour+24:sun.hour;
     const sleeping=smoothstep((overnight-22)/4)*(1-smoothstep((overnight-28)/2));
+    // Air of a climate and of a sandstorm; both fade with the daylight that shows them.
+    const air=(c,to,k)=>to?c.map((n,i)=>n+(to[i]-n)*k*(1-night*.8)):c,times=(c,k)=>k?c.map((n,i)=>n*(1+(k[i]-1)*(1-night))):c,dust=weather.dust||0;
     const mix=(a,b)=>a.map((n,i)=>n+(b[i]-n)*warmth*warmth);
     const darken=(color,nightColor)=>color.map((n,i)=>n+(nightColor[i]-n)*night);
     const grey=color=>{const l=color[0]*.3+color[1]*.55+color[2]*.15,to=[l*.93,l*.97,l];return color.map((n,i)=>clamp(n+(to[i]-n)*weather.grey,0,1));};
     return {sun,direction:direction.map(v=>v/length),
-      ambient:grey(darken(mix([.67,.70,.75],[.60,.54,.60]),[.245,.29,.43]).map(v=>v*weather.ambient)),
-      direct:sun.y>0?mix([.55,.50,.40],[.62,.37,.19]).map(v=>v*sunlight*weather.direct):[.12,.155,.25].map(v=>v*moonlight*weather.direct),
+      ambient:air(times(grey(darken(mix([.67,.70,.75],[.60,.54,.60]),[.245,.29,.43]).map(v=>v*weather.ambient)),climate?.ambient),dust&&[.82,.66,.46],.45),
+      direct:sun.y>0?times(mix([.55,.50,.40],[.62,.37,.19]).map(v=>v*sunlight*weather.direct),climate?.direct):[.12,.155,.25].map(v=>v*moonlight*weather.direct),
       artificial,night,sunlight,moonlight,weather,
-      fog:grey(darken(mix([.72,.82,.85],[.89,.62,.47]),[.075,.11,.20])),
-      sky:grey(darken(mix([.33,.58,.77],[.30,.33,.52]),[.02,.035,.09])),
+      fog:air(air(grey(darken(mix([.72,.82,.85],[.89,.62,.47]),[.075,.11,.20])),climate?.fog,climate?.haze*(1-warmth*.6)),dust&&[.84,.63,.38],.86),
+      sky:air(grey(darken(mix([.33,.58,.77],[.30,.33,.52]),[.02,.035,.09])),dust&&[.76,.58,.38],.80),water:lands[game.landscape]?.water||null,
       windowRate:(.07+.51*Math.max(artificial,weather.rain*.45))*(1-.8*sleeping),seed:(game.plots[0]?.seed||0)%997,
       label:sun.y<=0?'Nacht':sun.hour<7?'Morgengrauen':sun.hour<11?'Vormittag':sun.hour<14?'Mittag':sun.hour<17?'Nachmittag':'Sonnenuntergang'};
   }
@@ -475,6 +481,7 @@
   // Milliseconds from the last picture of a hit to the view of the next thrower.
   const HANDOVER=340;
   const stands=game=>game.gorillas.map(g=>[g.x,g.y,g.z].map(Math.round).join()).join('|');
+  const NEAREST=26,CLOSE=170;
   class CameraRig {
     constructor(){
       this.pose={yaw:.42,pitch:.6,distance:1080,target:[0,55,30]};this.views=[null,null];this.player=null;this.round=null;this.game=null;this.time=0;
@@ -530,7 +537,7 @@
       return this.frame&&seenShare(game,own,game.gorillas[game.turn],this.frame,.8)<.8?pose:own;
     }
     remember(pose=this.pose){
-      if(this.player===null||!this.anchor||((this.scout||this.held)&&pose===this.pose))return;
+      if(this.player===null||!this.anchor||pose.distance<CLOSE||((this.scout||this.held)&&pose===this.pose))return;
       // Stored relative to the regular view behind the thrower, so it still fits after the next round's new starting places.
       const base=this.anchor,c=Math.cos(base.yaw),s=Math.sin(base.yaw),[x,y,z]=pose.target.map((n,i)=>n-base.target[i]);
       this.views[this.player]={yaw:angleDelta(base.yaw,pose.yaw),pitch:pose.pitch-base.pitch,zoom:pose.distance/base.distance,offset:[x*c-z*s,y,x*s+z*c]};
@@ -665,6 +672,14 @@
       if(game.phase==='aiming'&&this.phase!==undefined&&this.phase!=='aiming'&&this.frame&&!this.scout&&!this.transition&&seenShare(game,this.home(),game.gorillas[game.turn],this.frame,.8)<.8){const pose=this.destination(game);if(this.chase)this.chase.home=pose;else this.moveTo(pose,reduced,HANDOVER);}
       // Without a chase the winner is looked up once the round is decided.
       if(!this.chase&&this.mode==='follow'&&this.frame&&this.phase!==game.phase&&game.phase!=='aiming'&&game.phase!=='impact'&&game.winner!==null){const {pose}=CameraRig.prototype.plan.call({frame:this.frame,chase:{heading:this.pose.yaw}},game,{key:'hero',...game.gorillas[game.winner],...this.hero,lift:14,distance:210,pitch:.3});this.held??=copy(this.home());this.moveTo(pose,reduced);}
+      // The mountain spits: whoever follows the banana sees its rock come down on the marked house, the volcano behind it.
+      const rock=game.lava;
+      if(rock&&Number.isFinite(rock.age)&&this.volcano&&this.rock!==`${game.round}/${rock.due}`&&game.phase!=='aiming'&&this.mode==='follow'&&!reduced){
+        this.rock=`${game.round}/${rock.due}`;const home=copy(this.home());this.chase=null;this.held=home;
+        this.moveTo({yaw:Math.atan2(rock.x-this.volcano.x,rock.z-this.volcano.z)+.25,pitch:.26,distance:430,target:[rock.x,rock.y+38,rock.z]},false,700);
+      }
+      // A throw from among the houses: the camera steps back first.
+      if(game.phase!=='aiming'&&this.phase==='aiming'&&this.pose.distance<CLOSE&&!this.transition)this.pose=copy(this.destination(game));
       this.phase=game.phase;
       if(this.chase&&game.phase==='flying'&&this.chase.shot!==game.shot){const home=this.chase.home;this.chase=null;this.pose=copy(this.pose);this.transition={from:copy(this.pose),to:home,start:time};}
       if(this.chase&&game.phase!=='flying'&&game.phase!=='jumping')this.chase.landed??=time;
@@ -695,11 +710,15 @@
     }
     orbit(yaw,pitch){
       if(this.chase){this.chase.yaw+=yaw;this.chase.pitch=clamp(this.chase.pitch+pitch,-.4,1);return;}
-      this.transition=null;this.pose.yaw+=yaw;this.pose.pitch=clamp(this.pose.pitch+pitch,.14,1.35);this.remember();
+      this.transition=null;this.pose.yaw+=yaw;this.pose.pitch=clamp(this.pose.pitch+pitch,this.pose.distance<CLOSE?.03:.14,1.35);this.remember();
     }
-    zoom(factor){
+    // at: the spot to approach. Below CLOSE the player just looks around; that is no view to throw from and is not kept.
+    zoom(factor,at=null){
       if(this.chase){this.chase.zoom=clamp(this.chase.zoom*factor,.5,3);return;}
-      this.transition=null;this.pose.distance=clamp(this.pose.distance*factor,170,1500);this.remember();
+      this.transition=null;const was=this.pose.distance,now=this.pose.distance=clamp(was*factor,NEAREST,1500);
+      if(at&&now<was)this.pose.target=this.pose.target.map((n,i)=>n+(at[i]-n)*(1-now/was));
+      else if(now>was&&now<CLOSE)this.pose.target[1]=Math.max(this.pose.target[1],8);
+      this.remember();
     }
     pan(right,forward) {
       if(![right,forward].every(Number.isFinite))return;

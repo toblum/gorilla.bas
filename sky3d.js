@@ -158,7 +158,7 @@
         void main(){vWorld=aWater.xyz;vShore=aWater.w;gl_Position=uMatrix*vec4(aWater.xyz,1.0);vShadow=(uLightMatrix*vec4(aWater.xyz,1.0)).xyz*.5+.5;}`,`
         precision highp float;
         uniform vec3 uFog,uSky,uSun,uHalo,uGlow,uDirect,uAmbient,uEye,uCenter;uniform vec4 uHaze;uniform vec3 uMist;uniform float uTime,uArtificial,uRain,uShadowEnabled;uniform sampler2D uNoise,uShadowMap;
-        uniform vec4 uFlash;uniform float uFlashRadius;
+        uniform vec4 uFlash;uniform float uFlashRadius;uniform vec3 uDeep,uShoal;
         varying vec3 vWorld;varying float vShore;varying vec3 vShadow;
         ${skyFunction}
         void main(){
@@ -172,8 +172,7 @@
           vec3 n=normalize(vec3(-slope.x,1.0,-slope.y));
           float shallow=exp(-max(0.0,vShore)*.021);
           vec3 light=uAmbient+uDirect*.85;
-          vec3 deep=vec3(.20,.44,.49),shoal=vec3(.50,.72,.66);
-          vec3 color=mix(deep,shoal,shallow)*light*(1.0+(a.x+b.y)*.55);
+                    vec3 color=mix(uDeep,uShoal,shallow)*light*(1.0+(a.x+b.y)*.55);
           vec3 r=reflect(-v,n);r.y=abs(r.y);
           float fresnel=.04+.70*pow(1.0-max(0.0,dot(n,v)),4.0);
           color=mix(color,skyColor(r),fresnel*(1.0-shallow*.35));
@@ -285,15 +284,17 @@
       gl.uniform4fv(u.uHaze,view.haze);gl.uniform3fv(u.uMist,view.mist||[0,1,60]);gl.uniform1f(u.uArtificial,l.artificial);gl.uniform1f(u.uRain,l.weather.rain);
       gl.uniform1f(u.uShadowEnabled,view.shadowTexture?1:0);gl.bindTexture(gl.TEXTURE_2D,view.shadowTexture||null);gl.uniform1i(u.uShadowMap,0);
       gl.uniform4fv(u.uFlash,view.flash);gl.uniform1f(u.uFlashRadius,view.flashRadius);
+      const [deep,shoal]=l.water||[[.20,.44,.49],[.50,.72,.66]];gl.uniform3fv(u.uDeep,deep);gl.uniform3fv(u.uShoal,shoal);
       gl.bindBuffer(gl.ARRAY_BUFFER,this.seaBuffer);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,0,0);
       gl.drawArrays(gl.TRIANGLES,0,this.seaCount);
     }
     drawSnow(view,wind,windZ) {
-      const amount=view.light.weather.flakes||0;if(!amount)return;
+      // Driven sand is the same drops: finer, darker, nearly level and as fast as the storm.
+      const {flakes=0,dust=0}=view.light.weather,amount=flakes||dust;if(!amount)return;
       const gl=this.gl,u=this.snowfall.uniforms;gl.useProgram(this.snowfall.program);
-      gl.uniformMatrix4fv(u.uMatrix,false,view.matrix);gl.uniform1f(u.uTime,view.time%600);gl.uniform1f(u.uGrain,(gl.drawingBufferHeight||700)*1.5);
-      gl.uniform3fv(u.uFall,[wind*2.4,-30,windZ*2.4]);gl.uniform3fv(u.uFocus,view.eye.map((v,i)=>v+view.forward[i]*190));
-      gl.uniform3fv(u.uTint,view.light.fog.map(v=>Math.min(1,v*.45+.56)));
+      gl.uniformMatrix4fv(u.uMatrix,false,view.matrix);gl.uniform1f(u.uTime,view.time%600);gl.uniform1f(u.uGrain,(gl.drawingBufferHeight||700)*(flakes?1.5:.62));
+      gl.uniform3fv(u.uFall,flakes?[wind*2.4,-30,windZ*2.4]:[wind*13+30,-7,windZ*13]);gl.uniform3fv(u.uFocus,view.eye.map((v,i)=>v+view.forward[i]*190));
+      gl.uniform3fv(u.uTint,view.light.fog.map((v,i)=>flakes?Math.min(1,v*.45+.56):v*[1.06,.98,.88][i]));
       gl.bindBuffer(gl.ARRAY_BUFFER,this.rainBuffer);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,32,0);
       gl.depthMask(false);gl.drawArrays(gl.POINTS,0,Math.floor(this.drops*Math.min(1,amount)));gl.depthMask(true);
     }

@@ -2,11 +2,13 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const Missions3D = require('../missions3d.js'), { Game3D } = require('../engine3d.js');
 const run = g => { for (let i = 0; i < 9000 && ['flying', 'impact', 'jumping'].includes(g.phase); i++) g.update(1 / 20); return g; };
 // One stored solution per mission. A last throw is repeated until the task is decided.
-const SOLUTIONS = { first: [[55, 76, -6, 'normal']], roof: [[25, 77, 4, 'normal']], moon: [[55, 26, -21, 'normal']], bounce: [[60, 69, 8, 'bouncer']], tower: [[64, 69, 9, 'normal']], topple: [[50, 71, -3, 'heavy']], fall: [[20, 79, -1, 'heavy']], storm: [[45, 62, -5, 'normal']], jump: [{ jump: 18 }, [55, 69, 2, 'normal']], double: [[45, 24, 2, 'heavy']], pair: [[55, 71, 13, 'normal']], master: [[48, 63, 1, 'normal']] };
+const SOLUTIONS = { first: [[55, 76, -6, 'normal']], roof: [[25, 77, 4, 'normal']], moon: [[55, 26, -21, 'normal']], bounce: [[60, 69, 8, 'bouncer']], tower: [[64, 69, 9, 'normal']], topple: [[50, 71, -3, 'heavy']], fall: [[20, 79, -1, 'heavy']], storm: [[45, 62, -5, 'normal']], jump: [{ jump: 18 }, [55, 69, 2, 'normal']], double: [[45, 24, 2, 'heavy']], pair: [[55, 71, 13, 'normal']], master: [[48, 63, 1, 'normal']],
+  dune: [[60, 71, 3, 'normal']], leaves: [[45, 45, -91, 'normal'], [50, 62, -3, 'normal']], gas: [[45, 67, 4, 'normal']], ice: [[58, 65, -10, 'normal'], [45, 63, -8, 'normal']], three: [[40, 66, 4, 'split']], heavy: [[50, 87, 2, 'normal']], shoulder: [[140, 65, -177, 'normal']],
+  crate: [[40, 32, 23, 'normal'], [55, 72, 0, 'heavy']], wreck: [[45, 50, -1, 'heavy'], [45, 61, 11, 'heavy']], lava: [[70, 95, 0, 'normal']], summit: [[66, 85, 32, 'normal']], grand: [[50, 61, 8, 'bouncer']] };
 const play = (g, m, turns) => { let r = Missions3D.track(g, m); for (let i = 0; r.status === 'open' && i < 12; i++) { const t = turns[Math.min(i, turns.length - 1)]; if (!(t.jump === undefined ? g.fire(...t) : g.jump(t.jump))) break; run(g); r = Missions3D.track(g, m); } return r; };
 
-test('Twelve missions are complete and in a fixed order', () => {
-  const { list } = Missions3D; assert.equal(list.length, 12); assert.deepEqual(list.map(m => m.id), Object.keys(SOLUTIONS)); assert.equal(new Set(list.map(m => m.title)).size, 12);
+test('Twenty-four missions are complete and in a fixed order', () => {
+  const { list } = Missions3D; assert.equal(list.length, 24); assert.deepEqual(list.map(m => m.id), Object.keys(SOLUTIONS)); assert.equal(new Set(list.map(m => m.title)).size, 24);
   for (const m of list) { assert.ok(m.title && m.goal.endsWith('.') && m.hint.length > 20 && m.options.seed && m.limit >= 2); assert.equal(typeof m.check, 'function'); assert.deepEqual([1, m.limit].map(throws => m.stars({ throws })).map(n => n >= 1 && n <= 3), [true, true]); assert.equal(m.stars({ throws: 1 }), 3); }
   assert.equal(Missions3D.create('nonsense'), null);
 });
@@ -40,4 +42,16 @@ test('A throw backwards over the shoulder is judged by its real steepness', () =
   const judge = (id, angle) => Missions3D.list.find(m => m.id === id).check([{ angle, hit: true, kind: 'hit' }]);
   assert.deepEqual([25, 50, 51, 130, 155].map(a => judge('roof', a)), ['done', 'done', 'failed', 'done', 'done']);
   assert.deepEqual([59, 60, 90, 120, 155, 300].map(a => judge('tower', a)), ['failed', 'done', 'done', 'done', 'failed', 'failed']);
+});
+test('The second dozen leaves room for error: throws close to the solution count as well', () => {
+  for (const m of Missions3D.list.slice(12)) {
+    const turns = SOLUTIONS[m.id], end = turns.at(-1); let good = 0;
+    for (const [da, dp, dd] of [[2, 0, 0], [-2, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) if (play(Missions3D.create(m.id), m, [...turns.slice(0, -1), [end[0] + da, end[1] + dp, end[2] + dd, end[3]]]).status === 'done') good++;
+    assert.ok(good >= 1, `${m.id}: ${good} of 6`); assert.ok(m.limit > turns.length, `${m.id}: at least one throw to spare`);
+  }
+});
+test('The world tour uses the rules of its cities', () => {
+  const at = id => Missions3D.create(id); assert.deepEqual(['dune', 'leaves', 'ice', 'summit', 'lava'].map(id => at(id).district.id), ['desert', 'jungle', 'arctic', 'alpine', 'volcano']);
+  const peak = at('summit'); assert.ok(peak.aloft && peak.reachesAloft(0, 66, 85)); assert.equal(at('heavy').aloft, null, 'no other task has a second wind'); assert.ok(at('lava').eruptsIn > Missions3D.list.find(m => m.id === 'lava').limit);
+  const m = Missions3D.list.find(o => o.id === 'wreck'), g = at('wreck'); assert.equal(Missions3D.track(g, m).progress, '0 von 35 Etagen'); g.fire(...SOLUTIONS.wreck[0]); run(g); assert.match(Missions3D.track(g, m).progress, /^3\d von 35 Etagen$/);
 });

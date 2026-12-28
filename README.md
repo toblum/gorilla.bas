@@ -17,20 +17,26 @@ Dann [http://127.0.0.1:8080](http://127.0.0.1:8080) öffnen. Der lokale Server e
 
 ## Selbst hosten
 
-Diese fünfunddreißig Dateien samt Unterordner `3d/` gemeinsam in einen Ordner auf einem beliebigen statischen Webserver hochladen:
+Diese einundvierzig Dateien samt den Unterordnern `3d/` und `fonts/` gemeinsam in einen Ordner auf einem beliebigen statischen Webserver hochladen:
 
 ```text
 index.html
 style.css
 start-dialog.css
+bananapolis.css
+fonts/bricolage-grotesque.woff2
+fonts/figtree.woff2
+fonts/OFL.txt
 welcome.js
 engine.js
 engine3d.js
 missions3d.js
 rocket3d.js
+lands3d.js
 view3d.js
 sky3d.js
 effects3d.js
+wonders3d.js
 city3d.js
 gorilla3d.js
 sound.js
@@ -65,7 +71,27 @@ Die öffentliche Adresse ist [gorillas.sparebytes.dev](https://gorillas.sparebyt
 
 Jeder Push auf `main` löst über die vorhandene GitHub-App einen Build in Coolify aus. Nixpacks führt `npm test && npm run build` aus; anschließend liefert Nginx ausschließlich das Verzeichnis `/dist` über HTTPS aus. Für Pull Requests von Repository-Inhabern, Mitgliedern und Collaborators erstellt Coolify automatisch eine isolierte Vorschau unter `https://<PR-NUMMER>.gorillas.sparebytes.dev`; Fork-PRs fremder Personen werden nicht automatisch ausgeführt.
 
-Der Build benötigt Node.js 22 oder neuer und kopiert nur die fünfunddreißig Spieldateien. Die Version aus `package.json` und die kurze Commit-ID erscheinen im Footer; `/version.json` enthält beide Werte maschinenlesbar. Dafür muss in Coolify unter **Advanced → Source commit availability** die Option **Available during build** gesetzt sein. Lokal lässt sich die Ausgabe mit `npm run build` erzeugen. Ohne Build bleibt der direkte Dateistart möglich.
+Der Build benötigt Node.js 22 oder neuer und kopiert nur die einundvierzig Spieldateien. Die Version aus `package.json` und die kurze Commit-ID erscheinen im Footer; `/version.json` enthält beide Werte maschinenlesbar. Dafür muss in Coolify unter **Advanced → Source commit availability** die Option **Available during build** gesetzt sein. Lokal lässt sich die Ausgabe mit `npm run build` erzeugen. Ohne Build bleibt der direkte Dateistart möglich.
+
+## Neu in Version 2.5: Fünf Länder, dreißig Fundstücke
+
+Dieser Abschnitt beschreibt Bananapolis und geht älteren Abschnitten vor. Startmenü, Classic, 2D und das einfache 3D bleiben, wie sie waren.
+
+- **Fünf neue Stadttypen,** jeder mit eigener Landschaft, eigenen Häusern, eigenem Wetter und einer Regel, die ins Spiel eingreift:
+  - **Wüstenstadt:** Der Wind behält seine Richtung und schwillt alle zwei Züge an. Der nächste Schritt steht am Kompass.
+  - **Urwaldstadt:** Das Blätterdach der Waldparks lässt jede Banane einmal abfedern.
+  - **Bergstadt:** Der Höhenwind beginnt als Gipfelwind schon bei 230 statt 380 m.
+  - **Polarstadt:** Auf vereisten Dächern rutscht ein Gorilla nach jedem nahen Einschlag. Zwei Beinahetreffer können reichen.
+  - **Vulkaninsel:** Alle vier Züge schleudert der Vulkan einen Brocken in die Stadt. Das Haus, das er trifft, ist vorher markiert.
+- **Stadttyp wählen:** Im Startdialog unter **Stadt** steht jeder der zehn Typen zur Wahl. Zufällig bleibt die Vorgabe. Stadt-Codes solcher Städte tragen ihren Typ im Namen, zum Beispiel `WUESTE-K7QF2M`; ältere Codes führen weiter in dieselbe Stadt.
+- **Wetter:** neu sind Gewitter und Sandsturm. Die Blitze sind weich und selten, bei reduzierter Bewegung bleiben sie aus.
+- **Lava** fließt in Rinnen, die in den Hang geschnitten sind, statt darüber zu schweben.
+- **Fundstücke:** In den Städten verstecken sich dreißig kleine Geschichten, je nach Typ, Tageszeit und Wetter andere. Heranzoomen, anklicken, sammeln. Der Knopf **Fundstücke** öffnet das Album mit Rätseln zu allem, was noch fehlt. Es bleibt in diesem Browser gespeichert.
+- **Näher heran:** Mausrad, zwei Finger oder **+** führen bis an die Straße, und zwar zu dem Punkt unter dem Zeiger. Der nächste Wurf beginnt wieder in der gewohnten Ansicht.
+- **Vierundzwanzig Aufträge:** Zwölf neue führen rund um die Welt und sind teils deutlich kniffliger. Jeder ist nachweislich lösbar, lässt Platz für kleine Fehler und mindestens einen Wurf Reserve.
+- **Neues Gesicht:** Bananapolis hat eigene Schriften (Bricolage Grotesque und Figtree, beide unter der SIL Open Font License, Text in `fonts/OFL.txt`), einen dunklen Rahmen und ein helles Bedienfeld. Alles steht in `bananapolis.css` und gilt nur in diesem Modus.
+
+`lands3d.js` enthält Landschaft und Häuser der neuen Länder, `wonders3d.js` die Fundstücke.
 
 ## Neu in Version 2.4: Winter, Flugschule und Studioklang
 

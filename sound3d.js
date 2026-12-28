@@ -32,6 +32,7 @@
     push(s, t, o) { s.wind(t, o, { from: 260, over: 1900, to: 300, long: .7, gain: .5, q: .9 }); s.voice(t + .08, o, { from: 150, to: 108, long: .3, gain: .22, open: .8 }); },
     crane(s, t, o) { s.metal(t, o, 146, 1.5, .42); s.metal(t + .22, o, 98, 1.8, .3); s.groan(t + .15, o, 120, 74, .9, .16); },
     crate(s, t, o) { for (const d of [0, .05, .11]) s.noise(t + d, o, { type: 'bandpass', from: some(500, 900), to: 380, long: .09, gain: .6, q: 3 }); [72, 76, 79, 84].forEach((n, i) => s.bell(t + .16 + i * .075, o, n, .7, .17)); },
+    found(s, t, o) { [79, 83, 86, 90, 95].forEach((n, i) => s.bell(t + i * .07, o, n, 1.1, .14)); },
     airship(s, t, o) { s.noise(t, o, { type: 'bandpass', from: 2600, to: 420, long: 1.9, gain: .5, q: 1.4 }); s.tone(t + .05, o, { from: 420, to: 120, long: 1.5, gain: .1, type: 'triangle', shake: 14 }); },
     split(s, t, o) { [76, 80, 83].forEach((n, i) => { s.bell(t + i * .05, o, n, .3, .2); s.wind(t + i * .05, o, { from: 900, over: 2400, to: 1100, long: .16, gain: .18, q: 2 }); }); },
     sun(s, t, o) { [67, 71, 74, 79, 83, 86].forEach((n, i) => s.bell(t + i * .06, o, n, 1.5, .11)); s.pad(t, o, [55, 62, 67, 71], 1.6, .12); },
