@@ -68,8 +68,8 @@
   const PATIENCE = .62;
   // NIGHT: hour of the deciding round, TRIES: pairs of roofs looked at between two rounds, THIN: points kept of a flight in the chronicle.
   const NIGHT = 22.5, TRIES = 44, THIN = 16;
-  // FILMED: throws of one round the chronicle keeps, LOGGED: moves of a match for its duel link. A save never holds more.
-  const FILMED = 400, LOGGED = 5000;
+  // FILMED: throws of one round the chronicle keeps, LOGGED: moves of a match for its duel link, CRATERS: hits of a city. A save never holds more.
+  const FILMED = 400, LOGGED = 5000, CRATERS = 5000;
   // SHOOTOUTS: how often a tie is repeated before the round ends in a draw. EVEN: closer together than this (metres) is a tie.
   const LAST = 'Letzte Banane: Triffst du auch, dreht der Wind und ein Stechen entscheidet.', SHOOTOUTS = 3, EVEN = 1;
   // Trying out a means for a task: elevations, typical errors in metres (along, across), and the advantage that counts.
@@ -484,7 +484,9 @@
     canChoose(player = this.turn) { return this.phase === 'aiming' && this.refilled[player] !== null && !this.turns[player] && this.stock(player)[this.refilled[player]] > 0; }
     choose(type, player = this.turn) {
       if (!STOCK.includes(type) || !this.canChoose(player)) return false;
-      this.supply(player, this.refilled[player], -1); this.supply(player, type, 1); this.refilled[player] = type; this.log({ k: 'stock', p: player, t: type }); return true;
+      this.supply(player, this.refilled[player], -1); this.supply(player, type, 1); this.refilled[player] = type; this.log({ k: 'stock', p: player, t: type });
+      // The advice must not name what has just been given away.
+      if (this.scenario?.[player]) this.scenario[player].tip = this.lastChance || this.shootout ? null : this.advise(player); return true;
     }
     /* Wind after n turns of the round. At the harbour it holds for four turns, two for each side, so a miss can be
        corrected in the same wind; then it shifts, to and fro around one direction. */
@@ -1515,7 +1517,8 @@
     destroy(x, y, z, radius = 14) { return [...this.carve(x, y, z, radius).keys()]; }
     carve(x, y, z, radius) {
       const touched = new Map();
-      this.craters.push({ x, y, z, radius }); this.revision++;
+      // Only smoke and light still ask for craters; the holes themselves are in the houses.
+      if (this.craters.length >= CRATERS) this.craters.shift(); this.craters.push({ x, y, z, radius }); this.revision++;
       this.buildings.forEach((b, index) => {
         const lo = [Math.max(0, Math.floor((x - radius - b.x) / CELL)), Math.max(0, Math.floor((y - radius) / CELL)), Math.max(0, Math.floor((z - radius - b.z) / CELL))];
         const hi = [Math.min(b.nx - 1, Math.floor((x + radius - b.x) / CELL)), Math.min(b.ny - 1, Math.floor((y + radius) / CELL)), Math.min(b.nz - 1, Math.floor((z + radius - b.z) / CELL))];
@@ -1979,9 +1982,10 @@
   }
   const plainName = v => String(v).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').trim().slice(0, 18);
   Object.assign(Game3D, {
-    replay(options, moves) {
+    // `watch` sees the match after every move.
+    replay(options, moves, watch = null) {
       if (!Array.isArray(moves) || moves.length > MOVES || !moves.every(soundMove)) return null;
-      const game = new Game3D({ ...options }, () => .5); for (const move of moves) { if (!game.play(move)) return null; game.finish(); } return game;
+      const game = new Game3D({ ...options }, () => .5); for (const move of moves) { if (!game.play(move)) return null; game.finish(); watch?.(game, move); } return game;
     },
     /* Bytes: version, options, moves, digest of the state reached, checksum. Written with 64 harmless characters. */
     pack(game) {
@@ -2042,7 +2046,7 @@
       const cell = v => Number.isInteger(v) && v >= 0 && v < b.nx * b.ny * b.nz;
       return finite(b, ['x', 'z', 'nx', 'ny', 'nz', 'width', 'height', 'depth', 'seed', 'color']) && ['nx', 'ny', 'nz'].every(k => Number.isInteger(b[k]) && b[k] > 0 && b[k] <= MAX_FLOORS) && b.width === b.nx * CELL && b.height === b.ny * CELL && (b.form === null || FORMS.includes(b.form)) && b.depth === b.nz * CELL && Number.isInteger(b.color) && b.color >= 0 && b.color <= 4 && STYLES.includes(b.style) && list(b.removed, 32768, cell) && list(b.removed0, 32768, cell) && list(b.wear, b.ny, Number.isFinite) && b.wear.length === b.ny && finite(b.lean, ['x', 'z']) && b.strength >= 0 && b.strength <= 1 && (!b.weak || finite(b.weak, ['level', 'x', 'z']));
     })) return false;
-    if (!list(state.plots, 80, p => finite(p, ['x', 'z', 'seed']) && PLOT_KINDS.includes(p.kind)) || state.plots.length !== 80 || !list(state.craters, 5000, c => point(c) && Number.isFinite(c.radius) && c.radius > 0)) return false;
+    if (!list(state.plots, 80, p => finite(p, ['x', 'z', 'seed']) && PLOT_KINDS.includes(p.kind)) || state.plots.length !== 80 || !list(state.craters, CRATERS, c => point(c) && Number.isFinite(c.radius) && c.radius > 0)) return false;
     if (!list(state.props, 100, p => point(p) && finite(p, ['id', 'r', 'h']) && PROP_TYPES.includes(p.type) && typeof p.alive === 'boolean' && (p.building === undefined || p.building in state.buildings) && (p.type !== 'crane' || finite(p, ['angle', 'jib', 'step'])) && (p.type !== 'airship' || finite(p, ['dx', 'dz'])) && (p.type !== 'crate' || SPECIALS.includes(p.prize) && p.contents === p.prize && Number.isInteger(p.count) && p.count > 0))) return false;
     if (!pair(state.ammo, a => a && SPECIALS.every(t => count(a[t]))) || !pair(state.throws, count) || !Object.hasOwn(DISTRICTS, state.district?.id) || typeof state.district.name !== 'string' || !WEATHER.includes(state.weather)) return false;
     if (!pair(state.lastShots, s => !s || finite(s, ['angle', 'power', 'direction']) && BANANAS.includes(s.type))) return false;

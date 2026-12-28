@@ -672,6 +672,7 @@ dialog#finale.finale-3d{width:min(1040px,calc(100% - 28px))}
 .mode-3d .result{position:fixed;z-index:5;padding:12px;grid-template:minmax(0,1fr)/minmax(0,1fr)}
 .mode-3d .result-card{display:flex;flex-direction:column;max-height:100%;min-height:0;width:min(430px,100%)}
 .result-scroll{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;outline:none;padding-bottom:4px}
+.result-scroll:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .mode-3d .result-card>.primary-button{flex:none;align-self:center;margin-top:10px}
 .mode-3d .result-card>.result-more{flex:none;margin-top:4px}
 @media(max-width:480px),(max-height:480px){.mode-3d .result{padding:8px}.mode-3d .result-card{padding:12px 16px}.mode-3d .result p{margin:6px 0 10px}}

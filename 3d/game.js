@@ -46,7 +46,7 @@
     if (sent) { try { history.replaceState(null, '', location.pathname + location.search); } catch { /* Local files may refuse. */ } if (!storageWorks(sent)) wanted = JSON.parse(decodeURIComponent(sent)); }
     else { wanted = JSON.parse(sessionStorage.getItem(startKey)); sessionStorage.removeItem(startKey); }
     if (wanted) {
-      game = new window.Gorillas3D.Game3D(); game.reset(wanted.options); mode = '3d'; started = true;
+      const fresh = new window.Gorillas3D.Game3D(); fresh.reset(wanted.options); game = fresh; mode = '3d'; started = true;
       savedInputs = savedCamera = null; savedFinaleAge = 0; sound.enabled = wanted.sound !== false;
     }
   } catch { /* Nothing was handed over. */ }

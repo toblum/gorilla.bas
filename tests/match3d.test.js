@@ -186,3 +186,11 @@ test('A round of more than 400 throws still loads and keeps its latest throw', (
 test('The film shows a running round at the hour the player has chosen, a decided one keeps its own', () => {
   const g = new Game3D({ seed: 'ASC51' }, () => .4); g.setDayHour(23); assert.equal(g.chronicle.at(-1).hour, 23); g.chronicle.at(-1).winner = 0; g.setDayHour(9); assert.equal(g.chronicle.at(-1).hour, 23);
 });
+test('The advice follows an exchange of supplies, and a city hit five thousand times still loads', () => {
+  const g = new Game3D({ seed: 'REV0', target: 9 }, () => .4); for (const t of [[45, 360, 90, 'heavy'], [45, 360, 90], [45, 1]]) { assert.ok(g.fire(...t)); g.finish(); }
+  assert.ok(g.continue()); assert.ok(g.choose('jump', 0)); assert.deepEqual(g.scenario[0].tip, g.advise(0));
+  while (g.craters.length < 5000) g.craters.push({ ...g.craters[0] }); g.destroy(0, 5, 0, 9); assert.equal(g.craters.length, 5000); assert.equal(g.craters.at(-1).radius, 9); reload(g);
+});
+test('A replay can be watched move by move', () => {
+  const seen = []; Game3D.replay(match.options.seed ? match.options : { ...match.options, seed: match.seed }, match.moves.slice(0, 5), (g, m) => seen.push([m.k, g.phase])); assert.equal(seen.length, 5); assert.ok(seen.every(([, phase]) => ['aiming', 'roundOver', 'matchOver'].includes(phase)));
+});

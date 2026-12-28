@@ -122,5 +122,6 @@ test('With reduced motion the picture still follows the daylight: no balloon sta
 });
 test('The hose starts anew at the next fire',()=>{
  const {city}=lab.renderer(),game=make();let t=0;const draw=()=>city.draw(game,t+=50,lab.AIM,false);draw();const at=b=>({x:b.x+b.width/2,y:40,z:b.z+b.depth/2}),k=city.life.dispatch(at(game.buildings[20]));k.wet=city.life.time-35;const next=at(game.buildings[3]);
- assert.equal(city.life.dispatch(next),k);assert.equal(city.doused(next),0);
+ const first=at(game.buildings[20]);assert.equal(city.doused(first),1);assert.equal(city.life.dispatch(next),k);assert.equal(city.doused(next),0);
+ assert.equal(city.doused(first),1,'what has been put out stays out');city.life.dispatch(first);assert.equal(city.doused(first),0,'until it bangs there again');
 });

@@ -2419,7 +2419,12 @@
       const k = this.truck; if (!k?.path || !this.within || k.arrived) return; const out = [k.path[0]];
       for (let i = 1; i < k.path.length; i++) { const p = k.path[i - 1], q = k.path[i], l = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.max(1, Math.ceil(l / 4)); for (let j = 1; j <= n; j++) { const x = p[0] + (q[0] - p[0]) * j / n, z = p[1] + (q[1] - p[1]) * j / n; if (this.within(x, z, gap) && !this.within(p[0], p[1], gap)) { out.push([p[0] + (q[0] - p[0]) * (j - 1) / n, p[1] + (q[1] - p[1]) * (j - 1) / n]); k.path = out; return; } } out.push(q); }
     }
-    dispatch(place) { const k = super.dispatch(place); if (k) { k.lane = -4.5; k.wet = undefined; } this.trim(); if (k) this.patrol(place); return k; }
+    dispatch(place) {
+      // What has been put out stays out, unless it bangs there again.
+      const old = this.truck, done = old?.wet != null && old.goal ? { x: old.goal[0], z: old.goal[2], long: this.time - old.wet } : null, k = super.dispatch(place);
+      if (k) this.quenched = [...this.quenched || [], ...done ? [done] : []].filter(q => Math.hypot(q.x - place.x, q.z - place.z) >= 45).slice(-12);
+      if (k) { k.lane = -4.5; k.wet = undefined; } this.trim(); if (k) this.patrol(place); return k;
+    }
     // Is the way ahead of this one blocked?
     blocked(a, reach) { const probe = { ...a, pose: [0, 0, 0], travel: a.travel + (a.backwards ? -reach : reach) }; this.place(probe); return this.within(probe.pose[0], probe.pose[2], a.kind === 'walker' ? 2 : 17); }
     update(clock, frozen) {
@@ -3137,7 +3142,7 @@
     /* Power fails around the last hits: the plot that was struck and the one next to it, as long as the round lasts.
        It follows from the craters alone, so a reload shows the same dark blocks. New ones flicker before they go out. */
     blackouts(game) {
-      const key = `${game.round}|${game.craters.length}|${this.closures?.key || ''}|${game.plots[0]?.seed}`; if (this.darkKey !== key) {
+      const key = `${game.round}|${game.craters.length}|${this.closures?.key || ''}|${game.plots[0]?.seed}`; if (this.darkKey !== key || this.darkGame !== game) {
         const known = this.darkGame === game && this.darkRound === game.round ? this.dark : null; this.darkKey = key; this.darkGame = game; this.darkRound = game.round; const list = [], inside = (r, x, z) => x > r[0] && x < r[2] && z > r[1] && z < r[3];
         const add = r => { if (list.length < 4 && !list.some(o => o[0] <= r[0] && o[1] <= r[1] && o[2] >= r[2] && o[3] >= r[3])) list.push(r); }, plot = (x, z, e) => game.plots.find(p => p.kind !== 'water' && x > p.x - e && x < p.x + 72 + e && z > p.z - e && z < p.z + 72 + e), rect = (p, q = p) => [Math.min(p.x, q.x) - 6, Math.min(p.z, q.z) - 6, Math.max(p.x, q.x) + 78, Math.max(p.z, q.z) + 78];
         for (const a of this.closures?.areas || []) { const p = plot((a.x0 + a.x1) / 2, (a.z0 + a.z1) / 2, 20); if (p) add(rect(p)); }
@@ -3461,7 +3466,10 @@
       const d = this.life?.gang?.[0], work = this.life?.digging; if (!work) return; const phase = work / 6 % 1, face = Math.atan2(d.goal[0] - d.pose[0], d.goal[2] - d.pose[2]); if (phase < .4) for (let i = 0; i < 9; i++) { const a = i * 2.4, q = (phase * 2.5 + i * .11) % 1; batch.puff(d.pose[0] + Math.sin(face) * 19 + Math.cos(a) * 8 * q, 4 + 12 * q, d.pose[2] + Math.cos(face) * 19 + Math.sin(a) * 8 * q, 4 + 9 * q, lit.map((v, c) => v * [.76, .70, .60][c]), .38 * (1 - q), { seed: hash(i) }); }
     }
     // What the hoses have reached smokes less and no longer burns.
-    doused(s) { const k = this.life?.truck; return k?.wet != null && Math.hypot(s.x - k.goal[0], s.z - k.goal[2]) < 45 ? smoothstep((this.life.time - k.wet - 6) / 16) : 0; }
+    doused(s) {
+      const k = this.life?.truck, now = k?.wet != null ? [{ x: k.goal[0], z: k.goal[2], long: this.life.time - k.wet }] : [];
+      return Math.max(0, ...[...now, ...this.life?.quenched || []].map(q => Math.hypot(s.x - q.x, s.z - q.z) < 45 ? smoothstep((q.long - 6) / 16) : 0));
+    }
     // Blue light sweeps over the closed street.
     blueLights(batch, t, view, reduced) {
       const fx = window.GorillaEffects3D, dark = this.light.artificial; (this.closures?.gates || []).forEach((g, i) => { const on = Math.sin(t * 7 + i * 1.7), [x, y, z] = g.light; batch.puff(x, y, z, 15 + 7 * Math.abs(on), on > 0 ? [.22, .48, 1] : [.42, .66, 1], .30 + .34 * dark, { add: 1, kind: fx.KIND.glow }); if (dark > .2) batch.flat(x, 1.6, z, 26, [.16, .34, .9], (.10 + .22 * Math.max(0, on)) * dark, { add: 1, kind: fx.KIND.dot }); });

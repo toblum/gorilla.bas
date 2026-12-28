@@ -552,7 +552,9 @@ if (typeof window !== 'undefined' && window.document) (() => {
   $('view-toggle').addEventListener('click', () => { prefs.panel = $('view-panel').hidden; setViewPanel(prefs.panel); saveSession(); });
   if (phone.matches) prefs.panel = false;
   setViewPanel(prefs.panel);
+  function foreignTurn() { return Boolean(link && (link.watching || game.turn !== link.me)); }
   function syncDaylight() {
+    $('daylight-time').disabled=foreignTurn();
     const minutes=Math.round((game.dayHour??window.Gorillas3D.sunPosition(game).hour)*60);
     const label=String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
     if($('daylight-label').textContent!==label){
@@ -561,7 +563,8 @@ if (typeof window !== 'undefined' && window.document) (() => {
     }
   }
   $('daylight-time').addEventListener('input',()=>{
-    if(mode!=='3d')return;
+    // In a duel the clock, and with it the sun, belongs to whoever is on turn; a throw being shown stays as it was sent.
+    if(mode!=='3d'||foreignTurn())return;
     game.setDayHour($('daylight-time').valueAsNumber/60);syncDaylight();saveSession();
   });
   /* The day in fifteen seconds; its last picture stays for the report and can be saved on this device. */
@@ -1013,9 +1016,14 @@ if (typeof window !== 'undefined' && window.document) (() => {
   function watchDuel() {
     if (!offered || !enterDuel()) return;
     const { moves, options, me } = offered, last = moves.findLastIndex(move => move.k === 'throw' || move.k === 'jump'); let before = null;
-    if (last >= 0) try { before = window.Gorillas3D.Game3D.replay(options, moves.slice(0, last)); } catch { before = null; }
+    // The awards and near misses of the throws before it are told again as well.
+    const own = { game, stats, firstBlow }; let told = null; stats = report.emptyStats(); firstBlow = null;
+    try {
+      if (last >= 0) before = window.Gorillas3D.Game3D.replay(options, moves.slice(0, last), (past, move) => { game = past; if (move.k === 'throw') recordThrow(); else if (move.k === 'next') firstBlow = null; });
+      if (before) told = { stats, firstBlow };
+    } catch { before = null; } finally { ({ game, stats, firstBlow } = own); }
     const ready = before ?? offered.game, seat = { me, watching: before ? { move: moves[last], rest: moves.slice(last + 1), age: 0 } : null }, aid = $('setting-aim-assist').checked;
-    ready.options.names = options.names; ready.options.aimAssist = aid; offered = null; startMatch(ready.options, { ready, duel: seat }); rememberSeat(game, me);
+    ready.options.names = options.names; ready.options.aimAssist = aid; offered = null; startMatch(ready.options, { ready, duel: seat }); if (told) { ({ stats, firstBlow } = told); saveSession(); } rememberSeat(game, me);
     if (!link.watching) openHomes();
   }
   function updateLink(dt) {
@@ -1797,6 +1805,8 @@ if (typeof window !== 'undefined' && window.document) (() => {
     const spatial = mode === '3d', target = event.target;
     if (event.altKey && !spatial) return;
     if (target instanceof Element) {
+      // The report scrolls with the usual keys once it has the focus.
+      if (target.id === 'result-scroll') return;
       if (target.closest('select, textarea, [contenteditable="true"]')) return;
       const control = target.closest('button, a');
       // Buttons on the playing field keep Space and Enter for themselves, nothing else.
@@ -1948,19 +1958,24 @@ if (typeof window !== 'undefined' && window.document) (() => {
     drawnTerrain = -1; previousPhase = game.phase; syncUI(true); saveSession();
   }
   function countWeak() { return game.buildings.filter(b => b.strength < .6 && b.strength > .02).length; }
-  function observePhase(before) {
+  // What a finished throw means for the statistics and the awards.
+  function recordThrow() {
     // The turn already belongs to the opponent once a throw is finished; after a draw nobody is on turn.
+    const player = game.events?.findLast?.(e => e.type === 'throw')?.player ?? 1 - game.turn, entry = game.history?.[player];
+    const facts = report.throwFacts(game.events), decided = game.winner !== null ? finisher() : null;
+    report.recordThrow(stats, player, { round: game.round, miss: report.missDistance(entry) });
+    // With a last banana in between, the awards still belong to the throw that struck first.
+    if (game.lastChance) firstBlow = { player, facts, throws: game.throws?.[player] };
+    if (decided) {
+      const blow = firstBlow?.player === game.winner ? firstBlow : { player, facts, throws: game.throws?.[player] };
+      report.grantAwards(stats, game.winner, report.roundAwards({ ...blow.facts, ...decided, self: decided.kind === 'own' || game.winner !== blow.player, throws: blow.throws }));
+    }
+    if (decided || isDraw()) firstBlow = null;
+    return { facts, decided };
+  }
+  function observePhase(before) {
     if (['flying', 'impact'].includes(before) && ['aiming', 'celebrating', 'roundOver'].includes(game.phase)) {
-      const player = game.events?.findLast?.(e => e.type === 'throw')?.player ?? 1 - game.turn, entry = game.history?.[player];
-      const facts = report.throwFacts(game.events), decided = game.winner !== null ? finisher() : null;
-      report.recordThrow(stats, player, { round: game.round, miss: report.missDistance(entry) });
-      // With a last banana in between, the awards still belong to the throw that struck first.
-      if (game.lastChance) firstBlow = { player, facts, throws: game.throws?.[player] };
-      if (decided) {
-        const blow = firstBlow?.player === game.winner ? firstBlow : { player, facts, throws: game.throws?.[player] };
-        report.grantAwards(stats, game.winner, report.roundAwards({ ...blow.facts, ...decided, self: decided.kind === 'own' || game.winner !== blow.player, throws: blow.throws }));
-      }
-      if (decided || isDraw()) firstBlow = null;
+      const { facts, decided } = recordThrow();
       // A house that has just become shaky groans once.
       const weak = countWeak();
       if (weak > weakHouses && !facts.topples && !decided && !game.lastChance && !isDraw()) { const note = report.eventNote({ type: 'creak' }); pushToast(note.text, note.priority); sound.play('creak'); }

@@ -471,3 +471,7 @@ test('The pad of the rocket is not clear while a wall reaches into the side of t
  const rocket=require('../rocket3d.js'),home=[0,100,0],{centre:c,side}=rocket.flight(home,0,1.2,1),p=[c[0]-side[2]*8,c[1]-21,c[2]+side[0]*8];
  assert.equal(rocket.clutter(home,0,1,()=>false),0);assert.ok(rocket.clutter(home,0,1,(x,y,z)=>Math.hypot(x-p[0],y-p[1],z-p[2])<2.5)>0);
 });
+test('A last banana still in the air when the winner is crowned does not bring the beaten ape back',()=>{
+ const game=finished('R2'),e=game.chronicle.at(-1),lost=1-game.winner,miss={...structuredClone(e.throws[0]),player:lost,hit:false,topples:[],cut:[]};e.throws.push(miss);const film=new lab.view.Film(game);film.scenes.at(-1).end=film.duration-3;
+ while(film.time<film.duration-.01)film.step(.05);assert.equal(film.shadow.gorillas[lost].alive,false);assert.equal(film.shadow.gorillas[game.winner].alive,true);
+});
