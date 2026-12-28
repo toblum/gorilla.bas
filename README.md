@@ -17,7 +17,7 @@ Dann [http://127.0.0.1:8080](http://127.0.0.1:8080) öffnen. Der lokale Server e
 
 ## Selbst hosten
 
-Diese vierunddreißig Dateien samt Unterordner `3d/` gemeinsam in einen Ordner auf einem beliebigen statischen Webserver hochladen:
+Diese fünfunddreißig Dateien samt Unterordner `3d/` gemeinsam in einen Ordner auf einem beliebigen statischen Webserver hochladen:
 
 ```text
 index.html
@@ -65,7 +65,7 @@ Die öffentliche Adresse ist [gorillas.sparebytes.dev](https://gorillas.sparebyt
 
 Jeder Push auf `main` löst über die vorhandene GitHub-App einen Build in Coolify aus. Nixpacks führt `npm test && npm run build` aus; anschließend liefert Nginx ausschließlich das Verzeichnis `/dist` über HTTPS aus. Für Pull Requests von Repository-Inhabern, Mitgliedern und Collaborators erstellt Coolify automatisch eine isolierte Vorschau unter `https://<PR-NUMMER>.gorillas.sparebytes.dev`; Fork-PRs fremder Personen werden nicht automatisch ausgeführt.
 
-Der Build benötigt Node.js 22 oder neuer und kopiert nur die vierunddreißig Spieldateien. Die Version aus `package.json` und die kurze Commit-ID erscheinen im Footer; `/version.json` enthält beide Werte maschinenlesbar. Dafür muss in Coolify unter **Advanced → Source commit availability** die Option **Available during build** gesetzt sein. Lokal lässt sich die Ausgabe mit `npm run build` erzeugen. Ohne Build bleibt der direkte Dateistart möglich.
+Der Build benötigt Node.js 22 oder neuer und kopiert nur die fünfunddreißig Spieldateien. Die Version aus `package.json` und die kurze Commit-ID erscheinen im Footer; `/version.json` enthält beide Werte maschinenlesbar. Dafür muss in Coolify unter **Advanced → Source commit availability** die Option **Available during build** gesetzt sein. Lokal lässt sich die Ausgabe mit `npm run build` erzeugen. Ohne Build bleibt der direkte Dateistart möglich.
 
 ## Neu in Version 2.4: Winter, Flugschule und Studioklang
 
@@ -231,7 +231,7 @@ Die Flugrechnung verwendet die ursprünglichen Zeitschritte und POINT-Kollisions
 ## Neu in Version 1.3.3
 
 - Das Einschlag-Replay läuft eine Sekunde länger; die Explosion wird entsprechend langsamer abgespielt. Auch vor dem Match-Finale darf es vollständig auslaufen.
-- **Neues Match** behält Punkteziel und Gravitation bei. Die Wurfwerte im Spiel werden zurückgesetzt: Winkel **45°**, Stärke **65**, Richtung **0°**. Beide Kameraansichten starten neu. Namen, Zielhilfe und Replay-Auswahl bleiben ebenfalls erhalten.
+- Über **Startmenü** (oben rechts, auf jeder Ergebniskarte, in der Auftragsliste und beim Verschicken eines Duells) geht es jederzeit zurück; ein laufendes Match wird erst nach einer Rückfrage beendet. Ein neues Match behält Punkteziel und Gravitation bei. Die Wurfwerte im Spiel werden zurückgesetzt: Winkel **45°**, Stärke **65**, Richtung **0°**. Beide Kameraansichten starten neu. Namen, Zielhilfe und Replay-Auswahl bleiben ebenfalls erhalten.
 
 ## Neu in Version 1.3.2
 
@@ -262,7 +262,7 @@ Die Flugrechnung verwendet die ursprünglichen Zeitschritte und POINT-Kollisions
 
 ## Neu in Version 1.2: Die dritte Dimension
 
-Im Startdialog lässt sich zwischen **2D / Der Klassiker** und **3D / Die ganze Stadt** wählen. Über **Neues Match** kann jederzeit ein Match im anderen Modus begonnen werden. Namen, Punkteziel, Gravitation und Zielhilfe werden dabei übernommen; ein gestartetes neues Match setzt die Punkte zurück. Die vorhandene 2D-Spielphysik bleibt unverändert.
+Im Startdialog lässt sich zwischen **2D / Der Klassiker** und **3D / Die ganze Stadt** wählen. Über **Startmenü** kann jederzeit ein Match im anderen Modus begonnen werden. Namen, Punkteziel, Gravitation und Zielhilfe werden dabei übernommen; ein gestartetes neues Match setzt die Punkte zurück. Die vorhandene 2D-Spielphysik bleibt unverändert.
 
 Die 3D-Version zeigt ein dreidimensionales Stadtviertel im Diorama-Stil: unterschiedlich große und hohe Häuser, Straßen mit Fahrbahnmarkierungen und Autos, verbundene Grünflächen mit Bäumen, einen Brunnenplatz sowie eine Uferpromenade mit Bänken, Anleger und Boot. Die Gorillas haben gerundete, weich schattierte Körper mit breiten Schultern, langen Armen, Knöcheln und ausgeprägten Brauen. Orange und Mint bleiben als Spielerfarben erhalten. Im Wartezustand atmen und wippen sie, blinzeln gelegentlich und bewegen Kopf und Arme. Beim weich eingeblendeten Jubel hüpfen sie und heben abwechselnd die Füße. Die Brust folgt als zusammenhängende Muskelpartie dem Oberkörper; Rückenzeichnung und kurze Fellsträhnen strukturieren die Rückansicht. Ein auslaufender Überkopfwurf bewegt Schultern und Ellbogen kontinuierlich. Pause hält die Bewegung an, reduzierte Bewegung zeigt feste Posen. Nachts wirken die Gorillas als dezente Lichtquellen: Dachflächen, Fahnen und andere nahe Objekte erhalten spielerfarbenes Licht mit weichem Entfernungsabfall und abhängig von ihrer Oberflächenausrichtung. Ein kleiner Eigenlichtanteil hält den Gorilla erkennbar; ein sichtbarer Leuchtsaum entfällt. Classic und 2D behalten ihre Pixelgrafik. Die neuen Körper sind reine Darstellung: Trefferflächen, Flugbahn und Spielstände bleiben unverändert. Die fliegende Banane ist sanft selbstleuchtend und beleuchtet kurz ihre unmittelbare Umgebung. Ihre gedrehte Form bleibt ohne umhüllende Lichtkugel sichtbar.
 
@@ -330,7 +330,7 @@ Die 26 Akteure teilen sich einen wiederverwendeten GPU-Puffer mit 3.424 Dreiecke
 - Gebäude bekommen bleibende Löcher. Ein direkter Gorillatreffer bringt dem Gegner des getroffenen Gorillas einen Punkt – auch bei einem Selbsttreffer. Sehr geringe Stärke (0 oder 1) trifft den Werfer selbst.
 - Nach einem Treffer startet **Nächste Runde** eine neue Skyline mit neuem Wind. Die Wurfreihenfolge wechselt weiter.
 - Zuerst feiert der Sieger 2,4 Sekunden auf seinem Dach mit abwechselnd erhobenen Armen. Im anschließenden Ergebnisdialog jubelt er weiter. Explosionen zeigen einen kurzen Feuerball, aufsteigenden Rauch, Funken und fallende Trümmer. Bei aktivierter Systemoption „Bewegung reduzieren“ sind die Effekte zurückgenommen und die Siegerpose statisch.
-- Wer das eingestellte Punkteziel zuerst erreicht, gewinnt. Danach hebt der Sieger in einer 20 Sekunden langen Bananen-Raumfahrt zum Mond ab. **Zum Startbildschirm** oder **Escape** überspringt das Finale jederzeit. Anschließend erscheint automatisch der Startbildschirm mit den bisherigen Namen und Regeln; das nächste Match beginnt bei 0 : 0. Auch ein Reload während des Finales setzt dessen Fortschritt fort.
+- Wer das eingestellte Punkteziel zuerst erreicht, gewinnt. Danach hebt der Sieger in einer 20 Sekunden langen Bananen-Raumfahrt zum Mond ab. **Startmenü** oder **Escape** überspringt das Finale jederzeit. Anschließend erscheint automatisch der Startbildschirm mit den bisherigen Namen und Regeln; das nächste Match beginnt bei 0 : 0. Auch ein Reload während des Finales setzt dessen Fortschritt fort.
 - Im Startbildschirm verändert das Mausrad das Rundenziel in Einerschritten und die Gravitation in 0,1-Schritten. **Shift** verfünffacht die Schritte. Das veränderte Feld erhält den Fokus.
 - Einstellungen pausieren eine laufende Flugbahn. Beim Wechsel in einen anderen Browser-Tab pausiert das Spiel ebenfalls. Der aktuelle Zustand wird in `sessionStorage` gespeichert: Namen, Regeln, Punkte, Skyline mit Schäden und Fensterlichtern, Wind, Eingabewerte und eine laufende Flugbahn werden nach einem Reload wiederhergestellt. Eine neue Browser-Session beginnt mit dem Willkommensbildschirm. Wenn der Browser Speicherung blockiert, bleibt das Spiel ohne Speichern spielbar.
 - Der Himmel zeigt einen warmen Sonnenuntergang mit langsam ziehenden Pixelwolken. Einzelne Fenster wechseln gelegentlich ihre Beleuchtung. Die Systemoption „Bewegung reduzieren“ hält diese Umgebungseffekte an.

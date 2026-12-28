@@ -111,5 +111,16 @@ test('Birds travel across the city instead of circling on the spot, and nothing 
  const game=make(),life=new AmbientLife(game);life.update(0);const {left,right,back,front}=life.layout.bounds,lead=life.flocks.map(f=>life.actors.find(a=>a.flock===f&&a.index===0)),start=lead.map(a=>[...a.pose]),far=lead.map(()=>0);let last=lead.map(a=>[...a.pose]);
  for(let t=50;t<=40000;t+=50){life.update(t);lead.forEach((a,i)=>{const step=Math.hypot(a.pose[0]-last[i][0],a.pose[2]-last[i][2]);assert.ok(step<2.6,`smooth ${step}`);far[i]=Math.max(far[i],Math.hypot(a.pose[0]-start[i][0],a.pose[2]-start[i][2]));last[i]=[...a.pose];});
   if(t%5000===0)for(const a of life.actors.filter(a=>a.sky)){const [x,y,z]=a.pose;assert.ok(x<left-60||x>right+60||z<back-60||z>front+60||((x-(left+right)/2)/((right-left)/2+60))**2+((z-(back+front)/2)/((front-back)/2+60))**2>1,`${a.kind} ${x} ${z}`);assert.ok(y>120);}}
- assert.ok(far.every(d=>d>120),far.map(Math.round).join());for(const kind of ['balloon','skyship','plane'])assert.ok(life.actors.some(a=>a.kind===kind),kind);
+ assert.ok(far.every(d=>d>120),far.map(Math.round).join());
+ // Rare enough to be something special: most cities have neither a balloon nor a zeppelin, and never a whole fleet.
+ const skies=Array.from({length:60},(_,i)=>{const game=new lab.engine.Game3D({seed:`S${i}`});return {gifts:game.props.some(p=>p.type==='airship'),kinds:new AmbientLife(game).actors.filter(a=>a.sky).map(a=>a.kind)};}),having=kind=>skies.filter(s=>s.kinds.includes(kind)).length;
+ for(const kind of ['balloon','skyship','plane'])assert.ok(having(kind)>1,kind);assert.ok(having('balloon')<30&&having('skyship')<12);assert.ok(skies.every(s=>s.kinds.length<=3&&!(s.gifts&&s.kinds.includes('skyship'))));
+});
+test('With reduced motion the picture still follows the daylight: no balloon stays behind in the night',()=>{
+ const {city}=lab.renderer(),game=make();game.setDayHour(12);game.weather='clear';let t=0;const draw=()=>city.draw(game,t+=50,lab.AIM,true);draw();draw();const day=city.ambientMesh.count,time=city.life.time;game.setDayHour(23.5);draw();
+ assert.equal(city.life.time,time);assert.ok(city.ambientMesh.count<day);
+});
+test('The hose starts anew at the next fire',()=>{
+ const {city}=lab.renderer(),game=make();let t=0;const draw=()=>city.draw(game,t+=50,lab.AIM,false);draw();const at=b=>({x:b.x+b.width/2,y:40,z:b.z+b.depth/2}),k=city.life.dispatch(at(game.buildings[20]));k.wet=city.life.time-35;const next=at(game.buildings[3]);
+ assert.equal(city.life.dispatch(next),k);assert.equal(city.doused(next),0);
 });

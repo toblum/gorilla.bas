@@ -177,7 +177,7 @@
        or a crow. The game asks twice a second, which also winds up the little things. ---- */
     setAmbience(layers) {
       if (!this.studio) return super.setAmbience(layers); const key = layers ? JSON.stringify(layers) : ''; if (!key) { this.stopAmbience(); return; }
-      if (!this.enabled || !this.available || this.context?.state !== 'running' || !this.room()) return; if (this.ambience?.key === key) { this.details(layers); return; }
+      if (!this.enabled || !this.available || this.context?.state !== 'running') return; if (!this.room()) return super.setAmbience(layers); if (this.ambience?.key === key) { this.details(layers); return; }
       this.stopAmbience(); const c = this.context, now = c.currentTime, nodes = [], sources = [], desk = this.room();
       const bed = (type, pitch, q, volume, pan, sway, rate, wander = 0) => {
         if (!(volume > 0)) return; const source = this.noiseSource(true), f = c.createBiquadFilter(), g = c.createGain(), side = c.createStereoPanner?.(); f.type = type; f.Q.setValueAtTime(q, now); f.frequency.setValueAtTime(pitch, now); g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(volume, now + 2.4);

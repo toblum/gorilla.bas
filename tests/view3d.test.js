@@ -300,18 +300,26 @@ test('After the first throw 55/-1/78 every roof offered to player 2 is in the pi
  for(let k=0;k<list.length;k++){city.setJumpPreview(list,k);draw();const m=city.marks.find(m=>m.index===k);assert.ok(m&&m.x>m.r&&m.x<page.width-m.r&&m.y>m.r&&m.y<page.height-m.r,`roof ${k+1}`);}
 });
 // What stands between the lens of a replay and its subject, worked out from the cells of the falling houses alone.
+const fallen=game=>(q,c,age)=>{const a=q.angle*Math.min(1,Math.max(0,age)/q.duration)**2,p=lab.view.breakLine(game,q),y=c.y-p.y,u=(c.x-p.x)*q.dir.x+(c.z-p.z)*q.dir.z,F=u*Math.cos(a)+y*Math.sin(a)-u;return [c.x+q.dir.x*F,p.y+y*Math.cos(a)-u*Math.sin(a),c.z+q.dir.z*F];};
 const replaySight=(game,city,before)=>{
+ const turned=fallen(game);
  const r=city.replay,e=(city.clock-r.start)/1000,f=r.clip.frame(e),second=f.fallAge!==undefined&&r.fallView,{eye,target}=second?r.fallView:r.clip,early=!second&&f.impactAge<0,C=8;
- const cells=new Set(),key=(x,y,z)=>(Math.floor(x/C)+500)*4e6+(Math.floor(y/C)+500)*2000+Math.floor(z/C)+500,turned=(q,c,age)=>{const a=q.angle*Math.min(1,Math.max(0,age)/q.duration)**2,p=lab.view.breakLine(game,q),y=c.y-p.y,u=(c.x-p.x)*q.dir.x+(c.z-p.z)*q.dir.z,F=u*Math.cos(a)+y*Math.sin(a)-u;return [c.x+q.dir.x*F,p.y+y*Math.cos(a)-u*Math.sin(a),c.z+q.dir.z*F];};
+ const cells=new Set(),key=(x,y,z)=>(Math.floor(x/C)+500)*4e6+(Math.floor(y/C)+500)*2000+Math.floor(z/C)+500;
  const houses=early?game.buildings.map((b,i)=>before[i].size!==b.removed.size?{...b,removed:before[i]}:null).filter(Boolean):[];if(!early&&!second)for(const q of game.topples)if(q.age<q.duration+.4)for(const c of q.cells)cells.add(key(...turned(q,c,q.age)));
  const solid=(x,y,z)=>y>.5&&(game.terrainAt(x,y,z)||houses.some(b=>lab.engine.occupied(b,Math.floor((x-b.x)/C),Math.floor(y/C),Math.floor((z-b.z)/C)))||cells.has(key(x,y,z))),reach=to=>{const d=to.map((n,i)=>n-eye[i]),l=Math.hypot(...d);for(let s=2;s<l;s+=4)if(solid(...eye.map((n,i)=>n+d[i]*s/l)))return s-l;return 0;};
- if(!second)return reach(target)>-42;const q=r.tower.live,step=Math.max(1,q.cells.length/20|0),list=q.cells.filter((c,i)=>i%step===0);return !list.length||list.filter(c=>{const p=turned(q,c,f.fallAge);return reach([p[0],Math.max(6,p[1]),p[2]])>-10;}).length/list.length>=.4;
+ if(!second)return reach(target)>-42;const q=r.tower.live;
+ // The tower itself: no part of it may be on the lens. Its own cells hide each other, so they do not count further away.
+ if(q.cells.some(c=>Math.hypot(...turned(q,c,f.fallAge).map((n,i)=>n-eye[i]))<C))return false;const step=Math.max(1,q.cells.length/20|0),list=q.cells.filter((c,i)=>i%step===0);return !list.length||list.filter(c=>{const p=turned(q,c,f.fallAge);return reach([p[0],Math.max(6,p[1]),p[2]])>-10;}).length/list.length>=.4;
 };
 const watchReplay=(game,city,throwing,done=()=>{})=>{city.setCinema(false);let t=city.clock||0,seen=0,all=0,cuts=0,eye='';const draw=()=>city.draw(game,t+=50,lab.AIM,false);draw();const before=game.buildings.map(b=>new Set(b.removed));assert.ok(game.fire(...throwing));
- for(let i=0;i<900&&(game.phase!=='aiming'&&game.phase!=='roundOver'||city.replay);i++){game.update(.05);draw();const r=city.replay;if(!r)continue;done(r);if(''+r.clip.eye!==eye){cuts++;eye=''+r.clip.eye;}if(i%3)continue;all++;if(replaySight(game,city,before))seen++;}return {seen,all,cuts};};
+ for(let i=0;i<900&&(game.phase!=='aiming'&&game.phase!=='roundOver'||city.replay);i++){game.update(.05);draw();const r=city.replay;if(!r)continue;done(r,before);if(''+r.clip.eye!==eye){cuts++;eye=''+r.clip.eye;}if(i%3)continue;all++;if(replaySight(game,city,before))seen++;}return {seen,all,cuts};};
 test('City BTEST2, throw 75/87/0: the falling tower never stands in front of the replay camera; the next throw does not show the old fall again',()=>{
  const game=new Game3D({seed:'BTEST2'}),city=bareCity(lab.load(),lab.PAGE[900],false);game.dayHour=20+40/60;game.founding=true; // calm heights: this very throw fells the tower
- const r=watchReplay(game,city,[75,87,0]);assert.ok(game.topples.length,'the tower falls');assert.ok(r.all>30&&r.seen/r.all>=.9,`${r.seen}/${r.all}`);assert.ok(r.cuts<=3,`${r.cuts} views`);
+ let inside=0;const r=watchReplay(game,city,[75,87,0],(r,before)=>{
+  // Control: a lens inside the falling tower must never count as a clear view.
+  const f=r.clip.frame((city.clock-r.start)/1000);if(f.fallAge===undefined||!r.fallView)return;const q=r.tower.live,{eye}=r.fallView;
+  r.fallView.eye=fallen(game)(q,q.cells[q.cells.length>>1],f.fallAge);try{assert.equal(replaySight(game,city,before),false);inside++;}finally{r.fallView.eye=eye;}
+ });assert.ok(inside>5,`${inside}`);assert.ok(game.topples.length,'the tower falls');assert.ok(r.all>30&&r.seen/r.all>=.9,`${r.seen}/${r.all}`);assert.ok(r.cuts<=3,`${r.cuts} views`);
  if(game.phase==='aiming')watchReplay(game,city,[80,60,0],clip=>{if(clip.tower)assert.ok(clip.tower.live.age<=game.impact.age+.2,'an old fall');});
 });
 test('Replays keep their subject in sight at least 90 % of the time, whichever house falls',()=>{
@@ -453,4 +461,13 @@ test('After the film the winner lifts off on the banana: every step joins the ne
  assert.deepEqual(ends,['done']);assert.ok(seated>100);assert.ok(last[1]>film.stage.home[1]+200&&last[2]>film.stage.home[2]+900,'high above the bay');assert.equal(JSON.stringify(game.snapshot()),before);
  assert.equal(city.hoverFilm(make()),false,'only for the match that was shown');film.time=film.total-.001; // where the picture to keep leaves it
  assert.equal(city.hoverFilm(game),true);for(let i=0;i<60;i++)draw();assert.ok(city.reel&&film.aloft>11,'no end of its own');assert.ok(city.stopFilm());assert.equal(city.reel,null);assert.deepEqual(ends,['done']);
+});
+test('In the film an ape that survived a fall stands on its lower roof from the next throw on',()=>{
+ const game=make(),low={...game.places()[1],y:game.places()[1].y-8};game.fire(75,120,60);for(let i=0;i<3000&&game.phase!=='aiming';i++)game.update(.05);assert.equal(game.phase,'aiming');
+ const e=game.chronicle.at(-1),first=e.throws[0];assert.deepEqual(first.homes,e.homes);e.throws.push({...structuredClone(first),player:1,homes:[e.homes[0],low]});assert.ok(make().restore(JSON.parse(JSON.stringify(game.snapshot()))));
+ const film=new lab.view.Film(game);film.stand(0,0);assert.equal(film.shadow.gorillas[1].y,e.homes[1].y);film.stand(0,1);assert.equal(film.shadow.gorillas[1].y,low.y);
+});
+test('The pad of the rocket is not clear while a wall reaches into the side of the nozzle',()=>{
+ const rocket=require('../rocket3d.js'),home=[0,100,0],{centre:c,side}=rocket.flight(home,0,1.2,1),p=[c[0]-side[2]*8,c[1]-21,c[2]+side[0]*8];
+ assert.equal(rocket.clutter(home,0,1,()=>false),0);assert.ok(rocket.clutter(home,0,1,(x,y,z)=>Math.hypot(x-p[0],y-p[1],z-p[2])<2.5)>0);
 });

@@ -68,6 +68,8 @@
   const PATIENCE = .62;
   // NIGHT: hour of the deciding round, TRIES: pairs of roofs looked at between two rounds, THIN: points kept of a flight in the chronicle.
   const NIGHT = 22.5, TRIES = 44, THIN = 16;
+  // FILMED: throws of one round the chronicle keeps, LOGGED: moves of a match for its duel link. A save never holds more.
+  const FILMED = 400, LOGGED = 5000;
   // SHOOTOUTS: how often a tie is repeated before the round ends in a draw. EVEN: closer together than this (metres) is a tie.
   const LAST = 'Letzte Banane: Triffst du auch, dreht der Wind und ein Stechen entscheidet.', SHOOTOUTS = 3, EVEN = 1;
   // Trying out a means for a task: elevations, typical errors in metres (along, across), and the advantage that counts.
@@ -303,7 +305,9 @@
     setDayHour(hour) {
       if(!Number.isFinite(hour))return false;
       hour=Math.round(60*Math.max(0,Math.min(287/12,hour)))/60;if(hour!==this.dayHour&&this.moves){if(this.moves.at(-1)?.k==='hour')this.moves.pop();this.log({k:'hour',h:hour});}
-      this.dayHour=hour;if(this.chapter)this.chapter.hour=hour;return true;
+      this.dayHour=hour;if(this.chapter)this.chapter.hour=hour;
+      // The film shows the running round at the chosen hour; a decided one keeps its own.
+      const now=this.chronicle?.at(-1);if(now?.round===this.round&&now.winner===null&&!now.draw)now.hour=hour;return true;
     }
     randomizeDaylight(random=Math.random) {
       // New rounds choose daylight, manual selection allows night.
@@ -457,7 +461,8 @@
     }
 
     /* ---------- What has happened ---------- */
-    log(move) { if (this.moves) this.moves.push(move); }
+    // An endless match gives up its list of moves (no duel link any more) rather than its save.
+    log(move) { if (this.moves && this.moves.push(move) > LOGGED) this.moves = null; }
     places() { return this.gorillas.map(({ x, y, z }) => ({ x: round1(x), y: round1(y), z: round1(z) })); }
     openChapter() {
       this.chronicle?.push({ round: this.round, city: this.city, hour: this.dayHour, weather: this.weather, homes: this.places(), craters: this.craters.length, throws: [], jumps: [], winner: null, draw: false, reason: null });
@@ -468,7 +473,9 @@
       const e = this.chronicle?.at(-1), h = this.history[player], { aim } = this; if (!e || !h || !aim?.sizes) return;
       const n = h.path.length, m = Math.min(THIN, n), path = Array.from({ length: m }, (_, i) => h.path[m > 1 ? Math.round(i * (n - 1) / (m - 1)) : 0]).map(p => [p.x, p.y, p.z].map(Math.round)), at = this.impacts.length ? this.impact : null;
       const falls = this.topples.filter(t => t.id > aim.falls).map(t => ({ building: t.building, dir: { ...t.dir }, pivot: { ...t.pivot }, height: t.height, level: Math.round(t.pivot.y / CELL) }));
-      e.throws.push({ player, type: aim.type, path, impact: at && { x: round1(at.x), y: round1(at.y), z: round1(at.z), radius: round1(at.radius), type: at.type }, hit: ['hit', 'demolition'].includes(aim.finished), topples: falls, cut: this.buildings.flatMap((b, i) => b.removed.size > aim.sizes[i] ? [[i, b.removed.size]] : []) });
+      // A full round keeps its latest throw: the deciding one must not be missing.
+      if (e.throws.length >= FILMED) e.throws.pop();
+      e.throws.push({ player, type: aim.type, ...(aim.stood && { homes: aim.stood }), path, impact: at && { x: round1(at.x), y: round1(at.y), z: round1(at.z), radius: round1(at.radius), type: at.type }, hit: ['hit', 'demolition'].includes(aim.finished), topples: falls, cut: this.buildings.flatMap((b, i) => b.removed.size > aim.sizes[i] ? [[i, b.removed.size]] : []) });
     }
     // Everything a side has left for this match.
     stock(player = this.turn) { return { ...this.ammo[player], jump: this.jumps[player] }; }
@@ -920,7 +927,7 @@
       const g = this.gorillas[player], o = this.gorillas[1 - player], sun = sunPosition(this);
       // Behind clouds the disc is not drawn, so it cannot be hit either.
       s.sun = { x: sun.x, y: sun.y, z: sun.z, radius: this.weather === 'clear' ? sun.radius : 0 };
-      this.aim = { player, angle, power, direction, type, x: o.x, y: o.y + 14, z: o.z, heading: this.opponentHeading(player), best: null, wind: { x: this.wind, z: this.windZ, aloft: s.aloft }, homes: [this.homeOf(player), this.homeOf(1 - player)], falls: this.topples.length, sizes: this.buildings.map(b => b.removed.size) };
+      this.aim = { player, angle, power, direction, type, x: o.x, y: o.y + 14, z: o.z, heading: this.opponentHeading(player), best: null, wind: { x: this.wind, z: this.windZ, aloft: s.aloft }, homes: [this.homeOf(player), this.homeOf(1 - player)], stood: this.places(), falls: this.topples.length, sizes: this.buildings.map(b => b.removed.size) };
       this.shot = s; this.shots = [s]; this.impacts = []; this.landed = []; this.accumulator = 0;
       this.phase = 'flying'; this.lastEvent = 'throw'; this.emit('throw', s.x, s.y, s.z, { player, banana: type });
       this.track(s);
@@ -2055,8 +2062,8 @@
     if (typeof state.draw !== 'boolean' || !LANDSCAPES.includes(state.landscape) || ![state.jumps, state.turns, state.practice].every(a => pair(a, count))) return false;
     if (chance && !([0, 1].includes(chance.player) && typeof chance.ready === 'boolean' && chance.finisher?.player === 1 - chance.player && WIN_REASONS.includes(chance.finisher.reason) && typeof chance.note === 'string' && (!chance.ready || impact(chance.impact)))) return false;
     const text = v => typeof v === 'string', spots = a => pair(a, point), e3 = p => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite);
-    if (state.moves !== null && !list(state.moves, 5000, soundMove) || !finite(state.chapter, ['round', 'hour']) || !(state.chapter.from === null || Number.isFinite(state.chapter.from)) || !list(state.homing, 2, p => [0, 1].includes(p)) || typeof state.moved !== 'boolean' || !count(state.city)) return false;
-    if (!list(state.chronicle, 60, c => finite(c, ['round', 'city', 'hour']) && text(c.weather) && spots(c.homes) && [null, 0, 1].includes(c.winner) && list(c.jumps, 200, j => [0, 1].includes(j.player) && point(j.from) && point(j.to)) && list(c.throws, 400, t => [0, 1].includes(t.player) && BANANAS.includes(t.type) && list(t.path, THIN, e3) && (!t.impact || point(t.impact)) && list(t.topples, 200, o => count(o.building) && point(o.pivot) && breeze(o.dir)) && list(t.cut, 80, o => Array.isArray(o) && o.length === 2 && o.every(count))))) return false;
+    if (state.moves !== null && !list(state.moves, LOGGED, soundMove) || !finite(state.chapter, ['round', 'hour']) || !(state.chapter.from === null || Number.isFinite(state.chapter.from)) || !list(state.homing, 2, p => [0, 1].includes(p)) || typeof state.moved !== 'boolean' || !count(state.city)) return false;
+    if (!list(state.chronicle, 60, c => finite(c, ['round', 'city', 'hour']) && text(c.weather) && spots(c.homes) && [null, 0, 1].includes(c.winner) && list(c.jumps, 200, j => [0, 1].includes(j.player) && point(j.from) && point(j.to)) && list(c.throws, FILMED, t => [0, 1].includes(t.player) && (t.homes === undefined || spots(t.homes)) && BANANAS.includes(t.type) && list(t.path, THIN, e3) && (!t.impact || point(t.impact)) && list(t.topples, 200, o => count(o.building) && point(o.pivot) && breeze(o.dir)) && list(t.cut, 80, o => Array.isArray(o) && o.length === 2 && o.every(count))))) return false;
     const duel = state.shootout; if (duel && !(Number.isInteger(duel.round) && duel.round >= 1 && duel.round <= SHOOTOUTS && [0, 1].includes(duel.first) && list(duel.throws, 2 * SHOOTOUTS, t => [0, 1].includes(t.player) && typeof t.hit === 'boolean' && Number.isFinite(t.miss) && Number.isFinite(t.off) && (!t.impact || impact(t.impact))) && [undefined, 0, 1].includes(duel.struck))) return false;
     if (leaping.length !== (state.phase === 'jumping' ? 1 : 0) || leaping.some(({ leap: l }) => !point(l.from) || !point(l.to) || !finite(l, ['age', 'duration', 'height']) || !(l.duration > 0) || !(l.building in state.buildings)) || leaping.length && !state.gorillas[state.turn].leap) return false;
     if (!list(state.topples, 200, t => finite(t, ['id', 'height', 'width', 'count', 'angle', 'duration', 'age', 'chain', 'player', 'cause']) && t.duration > 0 && point(t.pivot) && breeze(t.dir) && t.building in state.buildings && typeof t.landed === 'boolean' && list(t.cells, 32768, point))) return false;

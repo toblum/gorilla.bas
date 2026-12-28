@@ -777,8 +777,10 @@
     }
     // Both apes on the roofs of a round, after the jumps that came before its throw number `index`.
     stand(round,index=0){
-      const jumps=(this.rounds[round]?.jumps||[]).filter(j=>j?.to&&(j.after??0)<=index),key=`${round}/${jumps.length}`;
-      if(this.standing===key)return;this.standing=key;const homes=[...(this.rounds[round]?.homes||this.game.gorillas)];for(const j of jumps)homes[j.player]=j.to;
+      const jumps=(this.rounds[round]?.jumps||[]).filter(j=>j?.to&&(j.after??0)<=index),stood=this.rounds[round]?.throws?.[index]?.homes;
+      // Every throw knows where both stood: a roof may have sunk under somebody who lived on. Older saves only know the jumps.
+      const homes=stood?[...stood]:[...(this.rounds[round]?.homes||this.game.gorillas)];if(!stood)for(const j of jumps)homes[j.player]=j.to;
+      const key=JSON.stringify([round,homes.map(h=>[h.x,h.y,h.z])]);if(this.standing===key)return;this.standing=key;
       this.shadow.gorillas=this.game.gorillas.map((g,i)=>{const h=homes[i]||g,o=homes[1-i]||this.game.gorillas[1-i];return {...g,x:h.x,y:h.y,z:h.z,alive:true,fall:null,leap:null,dazed:false,heading:Math.atan2(o.z-h.z,o.x-h.x)};});
     }
     // Takes the first n lost cells out of a house; what a tower loses in its fall comes back as a list of cells.
@@ -955,13 +957,16 @@
       const w=flock.speed/Math.hypot(flock.ax,flock.az*1.3);
       return [flock.cx+flock.ax*Math.sin(t*w+flock.a)+12*Math.sin(t*.31+flock.b),flock.cz+flock.az*Math.sin(t*w*1.31+flock.b)+(flock.gull?5:12)*Math.cos(t*.27+flock.a)];
     }
-    /* Traffic in the sky, all of it outside the city and therefore never in the way of a banana: hot-air balloons that
-       drift with the day, a sightseeing zeppelin and a small plane that tows a banner. */
+    /* Traffic in the sky, all of it outside the city and therefore never in the way of a banana. Something special stays
+       special: one or two balloons over every third city, a sightseeing zeppelin over every eighth, and none where the
+       zeppelin with the presents flies already. Only a small plane passes far away, over most of them. */
     skies(game,seed) {
       const {left,right,back,front}=this.layout.bounds,cx=(left+right)/2,cz=(back+front)/2,lift=game.landscape==='mountains'?70:0;
       const craft=(kind,tone,out,speed,height,start,bob=0)=>this.actors.push({kind,tone,sky:{cx,cz,rx:(right-left)/2+out,rz:(front-back)/2+out,speed,height:height+lift,start,bob},pose:[0,0,0],heading:0,panic:0,phase:start});
-      for(let i=0;i<5;i++)craft('balloon',i,170+hash(seed+i*7)*130,(5+hash(seed+i)*2)*(hash(seed+3)<.5?-1:1),150+hash(seed+i*5)*130,i*1.257+hash(seed+i*9)*.7,9);
-      craft('skyship',0,300,-13,285,hash(seed+21)*6.28,4);craft('plane',seed%3,250,38,235,hash(seed+23)*6.28,5);
+      const guest=hash(seed+31),gifts=(game.props||[]).some(p=>p.type==='airship');
+      for(let i=0,n=guest<.10?2:guest<.33?1:0;i<n;i++)craft('balloon',Math.floor(hash(seed+i*17)*5),170+hash(seed+i*7)*130,(5+hash(seed+i)*2)*(hash(seed+3)<.5?-1:1),150+hash(seed+i*5)*130,hash(seed+13)*6.28+i*(1.3+hash(seed+i*9)),9);
+      if(!gifts&&guest>.875)craft('skyship',0,340,-13,285,hash(seed+21)*6.28,4);
+      if(hash(seed+37)<.7)craft('plane',seed%3,850,46,330,hash(seed+23)*6.28,8);
     }
     sail(craft) {
       const s=craft.sky,r=(s.rx+s.rz)/2,a=s.start+this.time*s.speed/r,turn=Math.sign(s.speed);

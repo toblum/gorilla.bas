@@ -405,3 +405,9 @@ test('The report understands the real engine: a full match against the computer'
   assert.doesNotMatch(report.finisherText(game.finisher, 'Ben'), /undefined|NaN/);
   assert.ok(report.DISTRICTS[game.district.id] && report.WEATHER[game.weather]);
 });
+
+test('From every place of the game a button leads back to the start menu, with a question before a running match is lost', () => {
+  const fs = require('node:fs'), path = require('node:path'), read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8'), html = read('index.html'), code = read('game.js');
+  for (const id of ['settings-open', 'result-home', 'missions-home', 'handoff-home', 'finale-skip']) assert.match(html, new RegExp(`id="${id}"[^>]*>(?:<svg.*?</svg>)?\\s*Startmenü`), id);
+  assert.ok(html.includes('id="leave-stay"') && html.includes('id="leave-go"')); assert.match(code, /for \(const id of \['settings-open', 'result-home', 'missions-home', 'handoff-home'\]\) \$\(id\)\.addEventListener\('click', goHome\)/);
+});

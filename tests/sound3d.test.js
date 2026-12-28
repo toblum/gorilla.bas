@@ -25,3 +25,6 @@ test('The background of the city never opens audio by itself, keeps an unchanged
  s.unlock();s.setAmbience(layers);const started=log.started;assert.ok(started>8);s.setAmbience({...layers});assert.equal(log.started,started);
  context.currentTime+=20;s.setAmbience({...layers});assert.ok(log.started>started,'a bird, a horn or a gust');assert.deepEqual(log.bad,[]);s.setAmbience(null);s.stop();assert.equal(s.ambience,null);assert.equal(log.open,0);
 });
+test('Without an echo the city still has its simple background',()=>{
+ const {context,log}=audio({hall:false}),s=new Studio(()=>context);s.studio=true;s.unlock();const layers={traffic:1,wind:.5,sea:1,rain:1};s.setAmbience(layers);assert.ok(s.ambience);const n=log.started;assert.ok(n>0);s.setAmbience({...layers});assert.equal(log.started,n);s.setAmbience(null);assert.equal(s.ambience,null);
+});

@@ -21,7 +21,7 @@
   });
   await load(()=>{frame.src='../index.html';document.querySelector('#game-frame').append(frame);});
   let d=frame.contentDocument;
-  if(!d.querySelector('#settings').open)d.querySelector('#settings-open').click();
+  if(!d.querySelector('#settings').open){d.querySelector('#settings-open').click();if(d.querySelector('#leave').open)d.querySelector('#leave-go').click();}
   d.querySelector('#mode-classic').click();
   d.querySelector('#setting-name-0').value='Änne';d.querySelector('#setting-name-1').value='Jörg';
   d.querySelector('#setting-target').value='7';d.querySelector('#setting-gravity').value='0.125';

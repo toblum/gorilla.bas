@@ -36,3 +36,8 @@ test('A mission survives a reload in the middle', () => {
   const m = Missions3D.list.find(o => o.id === 'jump'), g = Missions3D.create(m.id); g.jump(18); run(g); Missions3D.track(g, m); const copy = new Game3D({}, () => .3); assert.ok(copy.restore(JSON.parse(JSON.stringify(g.snapshot()))));
   assert.deepEqual(copy.mission, g.mission); assert.equal(play(copy, m, SOLUTIONS.jump.slice(1)).status, 'done'); assert.equal(Missions3D.track(new Game3D({}, () => .3), m), null);
 });
+test('A throw backwards over the shoulder is judged by its real steepness', () => {
+  const judge = (id, angle) => Missions3D.list.find(m => m.id === id).check([{ angle, hit: true, kind: 'hit' }]);
+  assert.deepEqual([25, 50, 51, 130, 155].map(a => judge('roof', a)), ['done', 'done', 'failed', 'done', 'done']);
+  assert.deepEqual([59, 60, 90, 120, 155, 300].map(a => judge('tower', a)), ['failed', 'done', 'done', 'done', 'failed', 'failed']);
+});

@@ -134,3 +134,13 @@ dialog#duel { width: min(620px, calc(100% - 24px)); }
 #settings .cpu-skill { display: block; margin-top: 10px; font-size: 12px; }
 #settings .cpu-skill[hidden] { display: none; }
 @media (max-width: 480px) { #settings .foe-select b { font-size: 17px; } }
+
+/* The question before a running match is given up. */
+dialog#leave { width: min(420px, calc(100% - 24px)); padding: 22px 24px; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); }
+#leave h2 { margin: 0 0 8px; font-size: 24px; line-height: 1.15; }
+#leave p { margin: 0 0 18px; font-size: 15px; line-height: 1.45; }
+#leave > div { display: flex; flex-wrap: wrap; gap: 10px; }
+#leave button { flex: 1 1 150px; min-height: 48px; padding: 8px 14px; font-size: 15px; }
+#leave-go, #missions-home { border: 1px solid var(--ink); background: transparent; color: var(--ink); }
+#missions-home { min-height: 44px; padding: 6px 14px; font-size: 14px; border-color: #f3e9cc; color: #f3e9cc; }
+#missions-home[hidden] { display: none; }

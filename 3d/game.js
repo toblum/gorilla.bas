@@ -20,9 +20,10 @@
   const welcome = new window.GorillaWelcome($('welcome-art'), $('welcome-3d'));
   let winnerPortrait3d = null, winnerPortraitFailed = false;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const sessionKey = 'gorillas-3d-v1', startKey = 'gorillas-3d-start';
+  const sessionKey = 'gorillas-3d-v1', startKey = 'gorillas-3d-start', oldKey = 'gorillas-session-v1';
   const leave = place => { leaving = true; window.location.href = `../index.html#3d${place}`; };
-  let leaving = false;
+  const storageWorks = text => { try { sessionStorage.setItem(startKey, text); sessionStorage.removeItem(startKey); return true; } catch { return false; } };
+  let leaving = false, adopted = false;
   let started = false, savedInputs = null, savedCamera = null, saveTimer = 0, finale = null, savedFinaleAge = 0, sceneryTime = 0;
   try {
     const saved = JSON.parse(sessionStorage.getItem(sessionKey));
@@ -39,18 +40,24 @@
     }
   } catch { /* Storage may be unavailable or an older save invalid. */ }
   try {
-    // Without storage the order travels in the address, which is cleared at once.
+    // Without storage the order travels in the address, which is cleared at once. Where storage works nobody needs that way:
+    // a link from elsewhere must not replace a saved match.
     let wanted = null; const sent = location.hash.startsWith('#start=') && location.hash.slice(7);
-    if (sent) { try { history.replaceState(null, '', location.pathname + location.search); } catch { /* Local files may refuse. */ } wanted = JSON.parse(decodeURIComponent(sent)); }
+    if (sent) { try { history.replaceState(null, '', location.pathname + location.search); } catch { /* Local files may refuse. */ } if (!storageWorks(sent)) wanted = JSON.parse(decodeURIComponent(sent)); }
     else { wanted = JSON.parse(sessionStorage.getItem(startKey)); sessionStorage.removeItem(startKey); }
     if (wanted) {
       game = new window.Gorillas3D.Game3D(); game.reset(wanted.options); mode = '3d'; started = true;
       savedInputs = savedCamera = null; savedFinaleAge = 0; sound.enabled = wanted.sound !== false;
     }
   } catch { /* Nothing was handed over. */ }
+  // A match of version 1.4 has arrived once it is on screen and saved here. Until then its own copy stays.
+  function adopt() {
+    if (adopted || mode !== '3d' || !renderer3d) return; adopted = true;
+    if (JSON.parse(sessionStorage.getItem(oldKey))?.mode === '3d') sessionStorage.removeItem(oldKey);
+  }
   function saveSession() {
     if (leaving) return;
-    try { sessionStorage.setItem(sessionKey, JSON.stringify({ mode, classicOptions: mode === 'classic' ? game.options : undefined, game: game.snapshot(), inputs: [$('angle').value, $('power').value, $('direction').value], camera: mode === '3d' ? renderer3d?.camera.snapshot() : null, sound: sound.enabled, screen: started ? 'game' : 'welcome', finaleAge: finale?.age || 0 })); } catch { /* Playing also works without storage. */ }
+    try { sessionStorage.setItem(sessionKey, JSON.stringify({ mode, classicOptions: mode === 'classic' ? game.options : undefined, game: game.snapshot(), inputs: [$('angle').value, $('power').value, $('direction').value], camera: mode === '3d' ? renderer3d?.camera.snapshot() : null, sound: sound.enabled, screen: started ? 'game' : 'welcome', finaleAge: finale?.age || 0 })); adopt(); } catch { /* Playing also works without storage. */ }
   }
   function populateSettings() {
     for (let i = 0; i < 2; i++) $(`setting-name-${i}`).value = game.options.names[i];
@@ -114,7 +121,8 @@
   });
   function returnToWelcome() {
     sound.stop(); $('finale').close(); finale = null; savedFinaleAge = 0;
-    started = false; leave('-ende');
+    // The dismissed finale must not come back with the next visit.
+    started = false; saveSession(); leave('-ende');
   }
   function startFinale() {
     if (finale || !started || renderBlocked) return;
@@ -374,10 +382,10 @@
     sound.stop();
     if (game.continue()) { drawnTerrain = -1; syncUI(true); }
   });
-  $('settings-open').addEventListener('click', () => {
-    sound.stop(); classic.pause();
-    saveSession(); leave('');
-  });
+  // Nothing is lost here: the start menu leads back to this match.
+  function goHome() { sound.stop(); classic.pause(); saveSession(); leave(''); }
+  $('settings-open').addEventListener('click', goHome);
+  document.querySelector('.wordmark').addEventListener('click', event => { if (event.ctrlKey || event.metaKey || event.shiftKey) return; event.preventDefault(); goHome(); });
   $('settings-close').addEventListener('click', () => $('settings').close());
   $('settings').addEventListener('cancel', event => { if (!started || renderBlocked) event.preventDefault(); });
   $('settings-form').addEventListener('submit', event => {

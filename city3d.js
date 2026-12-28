@@ -2419,7 +2419,7 @@
       const k = this.truck; if (!k?.path || !this.within || k.arrived) return; const out = [k.path[0]];
       for (let i = 1; i < k.path.length; i++) { const p = k.path[i - 1], q = k.path[i], l = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.max(1, Math.ceil(l / 4)); for (let j = 1; j <= n; j++) { const x = p[0] + (q[0] - p[0]) * j / n, z = p[1] + (q[1] - p[1]) * j / n; if (this.within(x, z, gap) && !this.within(p[0], p[1], gap)) { out.push([p[0] + (q[0] - p[0]) * (j - 1) / n, p[1] + (q[1] - p[1]) * (j - 1) / n]); k.path = out; return; } } out.push(q); }
     }
-    dispatch(place) { const k = super.dispatch(place); if (k) k.lane = -4.5; this.trim(); if (k) this.patrol(place); return k; }
+    dispatch(place) { const k = super.dispatch(place); if (k) { k.lane = -4.5; k.wet = undefined; } this.trim(); if (k) this.patrol(place); return k; }
     // Is the way ahead of this one blocked?
     blocked(a, reach) { const probe = { ...a, pose: [0, 0, 0], travel: a.travel + (a.backwards ? -reach : reach) }; this.place(probe); return this.within(probe.pose[0], probe.pose[2], a.kind === 'walker' ? 2 : 17); }
     update(clock, frozen) {
@@ -3152,8 +3152,10 @@
       }
       if (this.life.closures?.key !== this.closures?.key) { this.life.close(this.closures); this.ambientTime = null; }
       const actors = this.life.update(this.clock, reduced); this.clearRubble();
-      if (this.ambientTime !== this.life.time) {
-        this.ambientTime = this.life.time; const m = this.ambientMesh.clear();
+      // While everything stands still, daylight, weather, damage and the place of the camera still decide who is there.
+      const scene = !reduced ? '' : [game.dayHour, game.weather, game.revision, ...(this.lens || []).map(v => Math.round(v / 10))].join('|');
+      if (this.ambientTime !== this.life.time || this.ambientScene !== scene) {
+        this.ambientTime = this.life.time; this.ambientScene = scene; const m = this.ambientMesh.clear();
         for (const a of actors) {
           if (a.kind === 'bird') { if (!this.lens || Math.hypot(...a.pose.map((v, i) => v - this.lens[i])) > 170) this.bird(m, a); continue; }
           if (a.buried || a.inside || a.sky && !this.airborne(game, a)) continue; const at = a.pose; if (a.kind === 'guest' && !this.seated(game, a)) continue;

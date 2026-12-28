@@ -177,3 +177,12 @@ test('In a shootout a banana that leaves the field has no distance: any impact b
   assert.equal(duel([[45, 360, 0], [45, 30, 0]]).g.winner, 0); assert.equal(duel([[45, 30, 0], [45, 360, 0]]).g.winner, 1);
   const last = duel(Array(6).fill([45, 360, 0])).g; assert.equal(last.draw, true); const start = new Game3D({ seed: 'TEST1' }, () => .5), before = [start.wind, start.windZ]; start.callShootout(1, 1); assert.ok(Math.hypot(start.wind - before[0], start.windZ - before[1]) >= 7, 'and before it begins'); const again = new Game3D({ seed: 'TEST1' }, () => .5); again.callShootout(1, 1); assert.deepEqual([again.wind, again.windZ], [start.wind, start.windZ], 'the same for everybody who replays the match');
 });
+test('A round of more than 400 throws still loads and keeps its latest throw', () => {
+  const g = new Game3D({ seed: 'O7' }, () => .4), e = g.chronicle.at(-1); assert.ok(g.fire(90, 200, 90)); end(g); assert.equal(e.throws.length, 1);
+  while (e.throws.length < 400) e.throws.push(structuredClone(e.throws[0])); if (g.phase !== 'aiming') return assert.fail(g.phase);
+  g.fire(88, 190, 80); end(g); assert.equal(e.throws.length, 400); assert.notDeepEqual(e.throws.at(-1).path, e.throws[0].path); reload(g);
+  g.moves = Array.from({ length: 5000 }, () => ({ ...g.moves[0] })); g.fire(88, 190, 80); end(g); assert.equal(g.moves, null); reload(g);
+});
+test('The film shows a running round at the hour the player has chosen, a decided one keeps its own', () => {
+  const g = new Game3D({ seed: 'ASC51' }, () => .4); g.setDayHour(23); assert.equal(g.chronicle.at(-1).hour, 23); g.chronicle.at(-1).winner = 0; g.setDayHour(9); assert.equal(g.chronicle.at(-1).hour, 23);
+});

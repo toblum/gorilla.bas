@@ -33,10 +33,11 @@
      `solid` tells whether a point lies in a house. 0 means a clear pad. */
   function clutter(home, yaw, hand, solid) {
     let bad = 0;
-    for (const u of [.5, .8, 1.1, 1.6, 2.4, 3.2, 3.8, 4.5]) {
+    for (const u of [.5, .8, 1, 1.2, 1.4, 1.6, 2, 2.4, 3.2, 3.8, 4.5]) {
       const { centre: c, side, pose: { yaw: v, pitch, distance, target } } = flight(home, yaw, u, hand);
-      // The banana curves up towards both ends; the nozzle hangs under its middle.
-      for (const along of [-42, -28, -14, 0, 14, 28, 42]) for (const [y, w] of [[along ? -12 : -21, 0], [0, -14], [0, 14], [12, 0], [30, 0]]) if (solid(c[0] + side[0] * along - side[2] * w, c[1] + along * along / 92 + y, c[2] + side[2] * along + side[0] * w)) bad++;
+      // The banana curves up towards both ends; the nozzle hangs under its middle, eight units to each side.
+      for (const along of [-9, 0, 9]) for (const w of [-9, 0, 9]) if (solid(c[0] + side[0] * along - side[2] * w, c[1] - 21, c[2] + side[2] * along + side[0] * w)) bad++;
+      for (const along of [-42, -28, -14, 0, 14, 28, 42]) for (const [y, w] of [[-12, 0], [0, -14], [0, 14], [12, 0], [30, 0]]) if (solid(c[0] + side[0] * along - side[2] * w, c[1] + along * along / 92 + y, c[2] + side[2] * along + side[0] * w)) bad++;
       const eye = [target[0] + Math.sin(v) * Math.cos(pitch) * distance, target[1] + Math.sin(pitch) * distance, target[2] + Math.cos(v) * Math.cos(pitch) * distance];
       for (let k = 0; k <= 1; k += .1) { const p = eye.map((n, i) => n + (target[i] - n) * k); if (solid(...p)) bad += k < .3 ? 3 : 1; }
     }
