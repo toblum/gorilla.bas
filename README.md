@@ -91,7 +91,7 @@ Dieser Abschnitt beschreibt Bananapolis und geht älteren Abschnitten vor. Start
 - **Vierundzwanzig Aufträge:** Zwölf neue führen rund um die Welt und sind teils deutlich kniffliger. Jeder ist nachweislich lösbar, lässt Platz für kleine Fehler und mindestens einen Wurf Reserve.
 - **Neues Gesicht:** Bananapolis hat eigene Schriften (Bricolage Grotesque und Figtree, beide unter der SIL Open Font License, Text in `fonts/OFL.txt`), einen dunklen Rahmen und ein helles Bedienfeld. Alles steht in `bananapolis.css` und gilt nur in diesem Modus.
 
-**Version 2.5.1:** Gefundene Fundstücke bleiben ruhig, wenn eine neue Runde beginnt. Die Feuerspur des Zeitreise-Autos brennt nur direkt hinter ihm. Der Vulkan zählt auch Würfe ins Leere und Sprünge mit. Der Computer zielt im Stechen nicht mehr mit der Genauigkeit, die er sich im alten Wind erarbeitet hat, und bei der letzten Banane nicht besser als bei seinem Wurf davor. Fundstücke lassen sich mit der Tastatur sammeln: in die Bildmitte holen und **Enter** drücken.
+**Version 2.5.2:** Gefundene Fundstücke bleiben ruhig, wenn eine neue Runde beginnt. Die Feuerspur des Zeitreise-Autos brennt nur direkt hinter ihm. Der Vulkan zählt auch Würfe ins Leere und Sprünge mit. Der Computer zielt im Stechen nicht mehr mit der Genauigkeit, die er sich im alten Wind erarbeitet hat, sondern etwa so gut wie zwischen dem zweiten und dritten Wurf einer Runde. Bei der letzten Banane ist er benommen und etwas unsicherer als sonst. Fundstücke lassen sich mit der Tastatur sammeln: in die Bildmitte holen und **Enter** drücken.
 
 `lands3d.js` enthält Landschaft und Häuser der neuen Länder, `wonders3d.js` die Fundstücke.
 

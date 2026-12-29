@@ -105,7 +105,7 @@
   const MISSES = [[-42, 18], [44, -20], [-58, -14], [54, 16], [-36, -30], [66, 0], [-72, 10], [30, 34], [-30, 60], [30, -60], [-10, -42], [10, 42], [84, 10], [-84, -8], [0, 84], [0, -84]];
   const CEILING = 360, FEET = [[-3.5, -3.5], [3.5, -3.5], [-3.5, 3.5], [3.5, 3.5]];
   // ANEW: how much practice in the old wind is worth to the computer once a shootout has turned it.
-  const WATCHED = .05, ANEW = 1.3, NONE = [];
+  const WATCHED = .05, ANEW = 2.6, NONE = [];
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
   const wrapDegrees = d => ((d + 540) % 360 + 360) % 360 - 180;
   const round1 = n => Math.round(n * 10) / 10;
@@ -1527,10 +1527,10 @@
        random error that shrinks with every throw of the round and tends to correct the last miss. */
     cpuShot(player = this.turn) {
       const skill = CPU[this.options.cpu] || CPU.medium, last = this.history[player]?.stale ? null : this.history[player];
-      // Whoever throws second has already watched one more banana in this wind. A dazed ape has learnt nothing from its last
-      // throw, and in a shootout the wind has turned: what was tried out before helps the computer no more than the player.
+      // Whoever throws second has already watched one more banana in this wind. A dazed ape has learnt only half from its
+      // last throw, and in a shootout the wind has turned: what was tried out before is worth no more than two or three throws.
       const duel = Boolean(this.shootout), dazed = !duel && this.lastChance?.player === player, seen = this.practice[player] + (this.throws[1 - player] > this.throws[player] ? WATCHED : 0);
-      const tries = duel ? ANEW : dazed ? Math.max(0, this.practice[player] - 1) : seen, worn = duel ? 0 : Math.max(0, this.turns[player] - (dazed ? 5 : 4)), spread = Math.max(skill.floor, skill.spread * skill.learn ** tries) * PATIENCE ** worn;
+      const tries = duel ? ANEW : dazed ? Math.max(0, this.practice[player] - .5) : seen, worn = duel ? 0 : Math.max(0, this.turns[player] - (dazed ? 5 : 4)), spread = Math.max(skill.floor, skill.spread * skill.learn ** tries) * PATIENCE ** worn;
       let type = 'normal';
       const loaded = ['heavy', 'split'].filter(t => this.ammo[player][t] > 0);
       if (!this.shootout && loaded.length && this.random() < skill.special) type = this.pick(loaded);

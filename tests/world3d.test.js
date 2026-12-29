@@ -89,3 +89,12 @@ test('The computer has no steadier hand in the deciding throws: a turned wind an
   const answer = share(g => { g.practice = [2, 2]; g.turns = [3, 2]; g.throws = [3, 2]; g.lastChance = { player: 1, ready: true }; }), usual = share(g => { g.practice = [2, 2]; g.turns = [3, 2]; g.throws = [3, 2]; });
   assert.ok(duel < settled - .15, `${duel} ${settled}`); assert.ok(duel < early + .2, `${duel} ${early}`); assert.ok(answer <= usual + .06, `${answer} ${usual}`);
 });
+test('The dark blocks follow from the latest nine craters, also when the list is full and spots repeat', () => {
+  const g = lab.game('downtown', 31), { city: view } = lab.renderer(lab.load()); view.draw(g, 40, lab.AIM, true); const [a, b] = [g.buildings[0], g.buildings.at(-1)].map(h => ({ x: h.x + 10, y: 20, z: h.z + 10, radius: 9 })), covers = c => view.dark.some(({ r }) => c.x > r[0] && c.x < r[2] && c.z > r[1] && c.z < r[3]);
+  g.chronicle.at(-1).craters = 0; g.craters = [...Array(4991).fill(b), a, ...Array(8).fill(b)]; view.blackouts(g); assert.ok(covers(a) && covers(b)); g.craters = [...g.craters.slice(1), b]; view.blackouts(g); assert.ok(!covers(a) && covers(b));
+});
+test('A click on the time car close up finds it, a click well beside it does not', () => {
+  const g = lab.game('downtown', 31), { city: view } = lab.renderer(lab.load()); view.draw(g, 40, lab.AIM, true); const w = view.wonders, q = w.list.find(o => o.w.id === 'timecar'), x = q.w.x(w.c, 29.8), z = q.p[2], rig = view.camera;
+  rig.transition = null; rig.mode = 'free'; Object.assign(rig.pose, { distance: 70, pitch: .7, yaw: 0, target: [x, 4, z] }); view.draw(g, 80, lab.AIM, true); w.clock = 29.8; w.look(g);
+  const at = view.project(x, 2, z); assert.ok(at.visible && at.x > 0 && at.x < view.width && at.y > 0 && at.y < view.height); assert.equal(view.wonderAt(at.x, at.y), 'timecar'); const far = view.project(x - 40, 2, z); assert.notEqual(view.wonderAt(far.x, far.y), 'timecar');
+});
