@@ -63,9 +63,10 @@ test('The burning tracks end with the car that drew them and never lie about as 
 });
 test('The mountain counts every turn: also throws into the open and jumps, and a break in between can be saved', () => {
   const miss = new Game3D({ seed: 'VULKAN-TEST1', cpu: null }, () => .5); for (let i = 0; i < 4; i++) { assert.equal(miss.eruptsIn, 4 - i); assert.ok(miss.fire(45, 360, 90)); miss.finish(); }
+  { const o = new Game3D({ seed: 'VULKAN-TEST1', cpu: null }, () => .5); for (let i = 0; i < 4; i++) { if (i) o.finish(); o.fire(45, 360, 90); } for (let i = 0; i < 4000 && o.phase !== 'erupting'; i++) o.update(.05); const back = new Game3D({ seed: 'X' }, () => .5); assert.ok(back.restore(JSON.parse(JSON.stringify(o.snapshot())))); assert.equal(back.phase, 'erupting'); back.finish(); assert.ok(report.threw('erupting', back.lastEvent), 'a throw stays a throw after a reload'); }
   assert.equal(miss.events.filter(e => e.type === 'eruption').length, 1); assert.equal(miss.phase, 'aiming'); assert.equal(miss.eruptsIn, 4); assert.equal(miss.turn, 0);
   const g = new Game3D({ seed: 'VULKAN-TEST1', cpu: null }, () => .5); for (let i = 0; i < 3; i++) { g.fire(45, 360, 90); g.finish(); } const { building } = g.lava, before = g.buildings[building].removed.size, to = g.jumpTargets(g.turn).find(t => t.building !== building); assert.ok(g.jump(to.building));
-  for (let i = 0; i < 400 && g.phase !== 'erupting'; i++) g.update(.05); assert.equal(g.phase, 'erupting'); g.update(.3);
+  for (let i = 0; i < 400 && g.phase !== 'erupting'; i++) g.update(.05); assert.equal(g.phase, 'erupting'); g.update(.3); assert.equal(report.threw(g.phase, g.lastEvent), false);
   const copy = new Game3D({ seed: 'X' }, () => .5); assert.ok(copy.restore(JSON.parse(JSON.stringify(g.snapshot())))); for (const q of [g, copy]) { q.finish(); assert.equal(q.phase, 'aiming'); assert.ok(q.buildings[building].removed.size > before); assert.ok(q.gorillas.every(o => o.alive)); } assert.equal(copy.eruptsIn, g.eruptsIn);
 });
 test('Whoever jumps onto the marked house feels the rock; if it decides the round, the end can be shown and saved', () => {
@@ -96,5 +97,5 @@ test('The dark blocks follow from the latest nine craters, also when the list is
 test('A click on the time car close up finds it, a click well beside it does not', () => {
   const g = lab.game('downtown', 31), { city: view } = lab.renderer(lab.load()); view.draw(g, 40, lab.AIM, true); const w = view.wonders, q = w.list.find(o => o.w.id === 'timecar'), x = q.w.x(w.c, 29.8), z = q.p[2], rig = view.camera;
   rig.transition = null; rig.mode = 'free'; Object.assign(rig.pose, { distance: 70, pitch: .7, yaw: 0, target: [x, 4, z] }); view.draw(g, 80, lab.AIM, true); w.clock = 29.8; w.look(g);
-  const at = view.project(x, 2, z); assert.ok(at.visible && at.x > 0 && at.x < view.width && at.y > 0 && at.y < view.height); assert.equal(view.wonderAt(at.x, at.y), 'timecar'); const far = view.project(x - 40, 2, z); assert.notEqual(view.wonderAt(far.x, far.y), 'timecar');
+  const at = view.project(x, 2, z); assert.ok(at.visible && at.x > 0 && at.x < view.width && at.y > 0 && at.y < view.height); assert.equal(view.wonderAt(at.x, at.y), 'timecar'); const far = view.project(x - 40, 2, z); assert.notEqual(view.wonderAt(far.x, far.y), 'timecar'); for (const [t, here] of [[32.9, true], [33.2, false], [36, false]]) { w.clock = t; w.look(g); assert.equal(w.here.includes(q), here, `${t}`); }
 });

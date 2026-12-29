@@ -239,6 +239,8 @@
     const own = sinceThrow(events), count = type => own.filter(e => e.type === type).length;
     return { gas: count('gastank'), topples: own.filter(e => e.type === 'topple' && e.big !== false).length, bounced: count('bounce') > 0, charged: count('sun') > 0 };
   }
+  // Whether the phase that has just ended belonged to a throw.
+  const threw = (phase, lastEvent) => ['flying', 'impact'].includes(phase) || phase === 'erupting' && lastEvent !== 'jump';
   function recordThrow(stats, player, { round, miss }) {
     if (stats.round !== round) { stats.round = round; stats.awards = []; }
     const own = stats.players[player];
@@ -373,7 +375,7 @@
   }
   // Seconds the computer thinks, dials and holds. Its pause overlaps a running replay.
   const cpuPace = (level, fast, still) => { const pace = fast ? [.2, .4, .1] : level === 'easy' ? [.5, .9, .3] : [.25, .6, .2]; return still ? [pace[0], 0, pace[2]] : pace; };
-  const api = { soften, cpuPace, whom, says, DISTRICTS, WEATHER, CITY_KINDS, BANANAS, BANANA_INFO, AWARDS, isBigCollapse, half, number, shotLabel, capital, missText, missNote, closeCall, missDistance, shortMiss, sightDot, worthReplay, impactText, blockText, correctionText, windAdvice, shiftText, highText, advisedThrow, wayAhead, placeText, shortTask, tipText, fallText, hindered, sinceThrow, unsettled, jumpText, orderJumps, overlapArea, placeNote, windParts, windText, windRotation, emptyStats, validStats, throwFacts, recordThrow, roundAwards, grantAwards, statRows, finisherText, decidingThrow, cleanCode, dailyCode, starText, cleanProgress, progressText, dailyBest, dailyRecord, throwCount, STOCK, shootoutThrow, shootoutText, crateText, clock, homeText, roofTitle, readDuel, duelUrl, cleanName, fairDuel, duelActor, eventNote };
+  const api = { threw, soften, cpuPace, whom, says, DISTRICTS, WEATHER, CITY_KINDS, BANANAS, BANANA_INFO, AWARDS, isBigCollapse, half, number, shotLabel, capital, missText, missNote, closeCall, missDistance, shortMiss, sightDot, worthReplay, impactText, blockText, correctionText, windAdvice, shiftText, highText, advisedThrow, wayAhead, placeText, shortTask, tipText, fallText, hindered, sinceThrow, unsettled, jumpText, orderJumps, overlapArea, placeNote, windParts, windText, windRotation, emptyStats, validStats, throwFacts, recordThrow, roundAwards, grantAwards, statRows, finisherText, decidingThrow, cleanCode, dailyCode, starText, cleanProgress, progressText, dailyBest, dailyRecord, throwCount, STOCK, shootoutThrow, shootoutText, crateText, clock, homeText, roofTitle, readDuel, duelUrl, cleanName, fairDuel, duelActor, eventNote };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GorillaReport = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 if (typeof window !== 'undefined' && window.document) (() => {
@@ -1459,8 +1461,8 @@ if (typeof window !== 'undefined' && window.document) (() => {
   $('album-close').addEventListener('click', () => $('album').close()); $('album').addEventListener('click', event => { if (event.target === $('album')) $('album').close(); });
   // Without a pointer: move and zoom with the keys, then Enter takes what lies in the middle of the picture.
   $('game3d').addEventListener('keydown', event => {
-    if (event.key !== 'Enter' || event.repeat || event.ctrlKey || event.metaKey || event.altKey || jumpChoice || !canDiscover() || !renderer3d?.mvp) return;
-    event.preventDefault(); const box = $('game3d').getBoundingClientRect(), id = renderer3d.wonderAt(box.width / 2, box.height / 2, Math.min(box.width, box.height) * .2); if (id) discover(id);
+    if (event.key !== 'Enter' || event.repeat || event.ctrlKey || event.metaKey || event.altKey || jumpChoice || !canDiscover() || !renderer3d?.mvp || skippable()) return;
+    const box = $('game3d').getBoundingClientRect(), id = renderer3d.wonderAt(box.width / 2, box.height / 2, Math.min(box.width, box.height) * .2); if (id) { event.preventDefault(); discover(id); }
   });
   // The hand gives a hint, but only at rest and not at every pixel.
   $('game3d').addEventListener('pointermove', event => {
@@ -2023,10 +2025,10 @@ if (typeof window !== 'undefined' && window.document) (() => {
     if (decided || isDraw()) firstBlow = null;
     return { facts, decided };
   }
-  let missed = false; // The mountain answers a throw that went into the open: the throw is judged once it is quiet again.
   function observePhase(before) {
-    if (game.phase === 'erupting') missed = before === 'flying';
-    const flew = ['flying', 'impact'].includes(before) || before === 'erupting' && missed;
+    // The mountain also answers throws into the open and jumps. Such a throw is judged once it is quiet again; the match itself
+    // remembers which of the two it was, so a reload in between loses nothing.
+    const flew = report.threw(before, game.lastEvent);
     if (flew && ['aiming', 'celebrating', 'roundOver'].includes(game.phase)) {
       const { facts, decided } = recordThrow();
       // A house that has just become shaky groans once.
