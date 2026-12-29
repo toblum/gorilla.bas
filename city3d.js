@@ -2636,10 +2636,10 @@
       for (let s = 12, step = 4; s < 2600; s += step) { const p = eye.map((v, i) => v + d[i] * s); if (p[1] <= 2 || game.terrainAt(...p)) return p; if (s > 700) step = 12; } return null;
     }
     /* What there is to discover at a point of the picture: big enough to be recognised and not behind a house. */
-    wonderAt(x, y) {
+    wonderAt(x, y, slack = 13) {
       if (!this.wonders || this.reel || this.replay || !this.mvp || !this.lens) return null; const eye = this.lens, scale = this.height / 2 / Math.tan(Math.PI / 8); let best = null;
       for (const s of this.wonders.spots()) {
-        const q = this.project(s.x, s.y, s.z), away = Math.hypot(s.x - eye[0], s.y - eye[1], s.z - eye[2]), r = s.r / away * scale, off = Math.hypot(q.x - x, q.y - y); if (!q.visible || r < 5 || off > Math.max(13, r * 1.1) || best && best.off < off) continue;
+        const q = this.project(s.x, s.y, s.z), away = Math.hypot(s.x - eye[0], s.y - eye[1], s.z - eye[2]), r = s.r / away * scale, off = Math.hypot(q.x - x, q.y - y); if (!q.visible || r < 5 || off > Math.max(slack, r * 1.1) || best && best.off < off) continue;
         let open = true; for (let d = 10; d < away - s.r - 3 && open; d += 5) open = !this.cachedGame.terrainAt(...eye.map((v, i) => v + ([s.x, s.y, s.z][i] - v) * d / away)); if (open) best = { id: s.id, off };
       }
       return best?.id ?? null;
@@ -3191,11 +3191,11 @@
     /* Power fails around the last hits: the plot that was struck and the one next to it, as long as the round lasts.
        It follows from the craters alone, so a reload shows the same dark blocks. New ones flicker before they go out. */
     blackouts(game) {
-      const key = `${game.round}|${game.craters.length}|${this.closures?.key || ''}|${game.plots[0]?.seed}`; if (this.darkKey !== key || this.darkGame !== game) {
+      const last = game.craters.at(-1), entry = game.chronicle?.at(-1), old = entry?.round === game.round && Number.isInteger(entry.craters) ? entry.craters : this.oldCraters || 0, key = `${game.round}|${game.craters.length - old}|${last ? [last.x, last.y, last.z] : ''}|${this.closures?.key || ''}|${game.plots[0]?.seed}`; if (this.darkKey !== key || this.darkGame !== game) {
         const known = this.darkGame === game && this.darkRound === game.round ? this.dark : null; this.darkKey = key; this.darkGame = game; this.darkRound = game.round; const list = [], inside = (r, x, z) => x > r[0] && x < r[2] && z > r[1] && z < r[3];
         const add = r => { if (list.length < 4 && !list.some(o => o[0] <= r[0] && o[1] <= r[1] && o[2] >= r[2] && o[3] >= r[3])) list.push(r); }, plot = (x, z, e) => game.plots.find(p => p.kind !== 'water' && x > p.x - e && x < p.x + 72 + e && z > p.z - e && z < p.z + 72 + e), rect = (p, q = p) => [Math.min(p.x, q.x) - 6, Math.min(p.z, q.z) - 6, Math.max(p.x, q.x) + 78, Math.max(p.z, q.z) + 78];
         for (const a of this.closures?.areas || []) { const p = plot((a.x0 + a.x1) / 2, (a.z0 + a.z1) / 2, 20); if (p) add(rect(p)); }
-        for (const c of game.craters.slice(this.oldCraters || 0).slice(-9).reverse()) { const p = plot(c.x, c.z, 7); if (!p || c.y < 3 || list.some(r => inside(r, c.x, c.z))) continue; const next = game.plots.filter(q => q !== p && q.kind !== 'water' && (Math.abs(q.x - p.x) < 4 || Math.abs(q.z - p.z) < 4)).sort((a, b) => Math.hypot(a.x + 36 - c.x, a.z + 36 - c.z) - Math.hypot(b.x + 36 - c.x, b.z + 36 - c.z))[0]; add(next && Math.hypot(next.x - p.x, next.z - p.z) < 130 ? rect(p, next) : rect(p)); }
+        for (const c of game.craters.slice(old).slice(-9).reverse()) { const p = plot(c.x, c.z, 7); if (!p || c.y < 3 || list.some(r => inside(r, c.x, c.z))) continue; const next = game.plots.filter(q => q !== p && q.kind !== 'water' && (Math.abs(q.x - p.x) < 4 || Math.abs(q.z - p.z) < 4)).sort((a, b) => Math.hypot(a.x + 36 - c.x, a.z + 36 - c.z) - Math.hypot(b.x + 36 - c.x, b.z + 36 - c.z))[0]; add(next && Math.hypot(next.x - p.x, next.z - p.z) < 130 ? rect(p, next) : rect(p)); }
         this.dark = list.map(r => ({ r, at: known ? known.find(o => o.r.join() === r.join())?.at ?? this.clock : -9e9 }));
       }
       const out = []; for (let i = 0; i < 4; i++) { const d = this.dark[i], age = d ? (this.clock - d.at) / 1000 : 0; out.push(...(d && (age > 1.5 || age > .35 && Math.sin(age * 31) + Math.sin(age * 13) > -.2) ? d.r : [9e5, 9e5, 9e5, 9e5])); } return out;

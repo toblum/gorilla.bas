@@ -81,7 +81,7 @@ body.mode-3d{background:#0f1d26}
 .mode-3d .step:hover:not(:disabled){background:#ffe48a}.mode-3d .step:active:not(:disabled){background:var(--orange)}
 .mode-3d .ammo button{border:0;background:none;font-size:13.5px}.mode-3d .ammo button b{font-weight:700}
 .mode-3d .ammo button+button{box-shadow:inset 1px 0 0 #fbfaf5}
-.mode-3d .ammo button:hover:not(:disabled){background:#ffe48a}
+.mode-3d .ammo button:hover:not(:disabled):not([aria-pressed="true"]){background:#ffe48a}
 .mode-3d .ammo button[aria-pressed="true"]{background:var(--ink);color:#fff;box-shadow:none;border-radius:12px}
 .mode-3d .ammo button[aria-pressed="true"] small{color:var(--orange)}
 .mode-3d .ammo button[aria-pressed="true"].advised::after{color:var(--orange)}

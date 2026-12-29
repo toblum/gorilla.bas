@@ -51,14 +51,14 @@
      { status, throws, left, limit, stars, text }. */
   function track(game, mission = game.mission?.id) {
     const m = find(mission), run = game.mission; if (!m || !run || run.id !== m.id) return null;
-    const busy = ['flying', 'jumping', 'impact'].includes(game.phase), { log } = run;
+    const busy = ['flying', 'jumping', 'impact', 'erupting'].includes(game.phase), { log } = run;
     if (!busy && game.turns[0] > log.length) {
       const news = game.events.filter(e => e.id > run.event), h = game.history[0]; run.event = game.eventId;
+      const seen = [...new Set(news.map(e => e.type === 'bounce' && e.surface === 'leaves' ? 'leaves' : e.type === 'push' && e.slide && e.player === 1 ? 'slide' : e.type).filter(type => ['gastank', 'leaves', 'slide', 'crate'].includes(type)))], floors = game.stats[0].floors;
       if (game.throws[0] > throwsOf(log).length) {
         const ended = game.winner !== null, finisher = game.finisher;
-        log.push({ type: h?.type || 'normal', angle: h?.angle ?? 0, hit: ended && game.winner === 0, own: ended && game.winner === 1, reason: game.winReason, kind: finisher?.kind ?? null, bounced: Boolean(h?.bounced), floors: game.stats[0].floors, topples: news.filter(e => e.type === 'topple').map(e => e.building),
-          seen: [...new Set(news.map(e => e.type === 'bounce' && e.surface === 'leaves' ? 'leaves' : e.type === 'push' && e.slide && e.player === 1 ? 'slide' : e.type).filter(type => ['gastank', 'leaves', 'slide', 'crate'].includes(type)))] });
-      } else log.push({ jump: true });
+        log.push({ type: h?.type || 'normal', angle: h?.angle ?? 0, hit: ended && game.winner === 0, own: ended && game.winner === 1, reason: game.winReason, kind: finisher?.kind ?? null, bounced: Boolean(h?.bounced), floors, topples: news.filter(e => e.type === 'topple').map(e => e.building), seen });
+      } else log.push({ jump: true, floors, seen });
     }
     const throws = throwsOf(log).length; let status = log.length ? m.check(log) : 'open';
     if (status === 'open' && throws >= m.limit) status = 'failed';

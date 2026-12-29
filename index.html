@@ -7,31 +7,31 @@
   <meta name="description" content="Zwei Gorillas, eine Skyline und explosive Bananen. Der lokale Retro-Klassiker für zwei – direkt im Browser.">
   <title>GORILLAS — Das Duell über den Dächern</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=2.5.0">
-  <link rel="stylesheet" href="start-dialog.css?v=2.5.0">
-  <link rel="stylesheet" href="bananapolis.css?v=2.5.0">
-  <script src="engine.js?v=2.5.0" defer></script>
-  <script src="engine3d.js?v=2.5.0" defer></script>
-  <script src="missions3d.js?v=2.5.0" defer></script>
-  <script src="rocket3d.js?v=2.5.0" defer></script>
-  <script src="lands3d.js?v=2.5.0" defer></script>
-  <script src="view3d.js?v=2.5.0" defer></script>
-  <script src="gorilla3d.js?v=2.5.0" defer></script>
-  <script src="sky3d.js?v=2.5.0" defer></script>
-  <script src="effects3d.js?v=2.5.0" defer></script>
-  <script src="wonders3d.js?v=2.5.0" defer></script>
-  <script src="city3d.js?v=2.5.0" defer></script>
-  <script src="sound.js?v=2.5.0" defer></script>
-  <script src="sound3d.js?v=2.5.0" defer></script>
-  <script src="visuals.js?v=2.5.0" defer></script>
-  <script src="scenery.js?v=2.5.0" defer></script>
-  <script src="finale.js?v=2.5.0" defer></script>
-  <script src="classic-font.js?v=2.5.0" defer></script>
-  <script src="classic.js?v=2.5.0" defer></script>
-  <script src="classic-sound.js?v=2.5.0" defer></script>
-  <script src="classic-ui.js?v=2.5.0" defer></script>
-  <script src="welcome.js?v=2.5.0" defer></script>
-  <script src="game.js?v=2.5.0" defer></script>
+  <link rel="stylesheet" href="style.css?v=2.5.1">
+  <link rel="stylesheet" href="start-dialog.css?v=2.5.1">
+  <link rel="stylesheet" href="bananapolis.css?v=2.5.1">
+  <script src="engine.js?v=2.5.1" defer></script>
+  <script src="engine3d.js?v=2.5.1" defer></script>
+  <script src="missions3d.js?v=2.5.1" defer></script>
+  <script src="rocket3d.js?v=2.5.1" defer></script>
+  <script src="lands3d.js?v=2.5.1" defer></script>
+  <script src="view3d.js?v=2.5.1" defer></script>
+  <script src="gorilla3d.js?v=2.5.1" defer></script>
+  <script src="sky3d.js?v=2.5.1" defer></script>
+  <script src="effects3d.js?v=2.5.1" defer></script>
+  <script src="wonders3d.js?v=2.5.1" defer></script>
+  <script src="city3d.js?v=2.5.1" defer></script>
+  <script src="sound.js?v=2.5.1" defer></script>
+  <script src="sound3d.js?v=2.5.1" defer></script>
+  <script src="visuals.js?v=2.5.1" defer></script>
+  <script src="scenery.js?v=2.5.1" defer></script>
+  <script src="finale.js?v=2.5.1" defer></script>
+  <script src="classic-font.js?v=2.5.1" defer></script>
+  <script src="classic.js?v=2.5.1" defer></script>
+  <script src="classic-sound.js?v=2.5.1" defer></script>
+  <script src="classic-ui.js?v=2.5.1" defer></script>
+  <script src="welcome.js?v=2.5.1" defer></script>
+  <script src="game.js?v=2.5.1" defer></script>
 </head>
 <body>
   <main class="page">
@@ -52,7 +52,7 @@
       <div class="arena">
         <canvas id="game" width="800" height="420" role="img" aria-label="Zwei Gorillas stehen auf gegenüberliegenden Hochhäusern. Winkel und Stärke werden unter dem Spielfeld eingegeben.">Zum Spielen benötigst du einen Browser mit Canvas-Unterstützung.</canvas>
         <canvas id="classic-game" width="640" height="350" tabindex="0" hidden role="img" aria-label="Classic: QBasic Gorillas. Winkel und Stärke nacheinander eingeben und mit Enter bestätigen."></canvas>
-        <canvas id="game3d" width="1200" height="720" tabindex="0" hidden role="img" aria-label="Dreidimensionale Stadt. Links ziehen dreht, rechts ziehen oder Shift und Ziehen verschiebt die Kamera, Mausrad zoomt bis an die Straße heran, ein Klick auf Merkwürdiges sammelt Fundstücke. I K L und Umschalt+J verschieben, A und D drehen, Plus und Minus zoomen, Pos1 zeigt die Übersicht."></canvas>
+        <canvas id="game3d" width="1200" height="720" tabindex="0" hidden role="img" aria-label="Dreidimensionale Stadt. Links ziehen dreht, rechts ziehen oder Shift und Ziehen verschiebt die Kamera, Mausrad zoomt bis an die Straße heran, ein Klick auf Merkwürdiges oder Enter mit Merkwürdigem in der Bildmitte sammelt Fundstücke. I K L und Umschalt+J verschieben, A und D drehen, Plus und Minus zoomen, Pos1 zeigt die Übersicht."></canvas>
         <canvas id="hud3d" width="1200" height="720" hidden aria-hidden="true"></canvas>
         <div class="view-tools" id="view-tools" hidden>
           <div class="view-buttons"><button type="button" id="view-toggle" aria-expanded="false" aria-controls="view-panel">Ansicht <span aria-hidden="true">▾</span></button><button type="button" id="camera-overview" title="Kamera zurücksetzen">Übersicht</button><button type="button" id="camera-player" title="Blick vom aktiven Gorilla über die Stadt">Am Wurf</button><button type="button" id="album-open" title="Was es in den Städten zu entdecken gibt: nah heranzoomen und anklicken" aria-label="Fundstücke öffnen"><span class="wide">Fundstücke</span><span class="slim" aria-hidden="true">★</span> <span id="album-count">0/30</span></button></div>
@@ -126,7 +126,7 @@
       <span><b>02 Werfen</b>Gebäude nehmen Bananen persönlich.</span>
       <span><b>03 Punkte</b>Wer zuerst das Ziel erreicht, fliegt zum Mond.</span>
     </section>
-    <footer><span>EINE HOMMAGE AN QBASIC GORILLAS · 1990</span><a href="https://github.com/pmachapman/basic-samples/blob/master/QBASIC/GORILLA.BAS" target="_blank" rel="noopener noreferrer">Das Original <span aria-hidden="true">↗</span></a><span id="build-version">VERSION 2.5.0 · lokal</span></footer>
+    <footer><span>EINE HOMMAGE AN QBASIC GORILLAS · 1990</span><a href="https://github.com/pmachapman/basic-samples/blob/master/QBASIC/GORILLA.BAS" target="_blank" rel="noopener noreferrer">Das Original <span aria-hidden="true">↗</span></a><span id="build-version">VERSION 2.5.1 · lokal</span></footer>
   </main>
   <dialog id="settings" aria-labelledby="settings-title">
     <div class="welcome-scene"><span class="welcome-kicker">GORILLAS / EST. 1990</span><h2 id="welcome-title">Eine Skyline.<br>Euer Duell.</h2><canvas id="welcome-art" width="400" height="230" aria-hidden="true"></canvas><canvas id="welcome-3d" width="400" height="230" aria-hidden="true" hidden></canvas><span class="welcome-caption" id="welcome-caption">2D · WINKEL + STÄRKE</span></div>
@@ -171,7 +171,7 @@
   </dialog>
   <dialog id="album" aria-labelledby="album-heading">
     <div class="missions-top"><h2 id="album-heading">Fundstücke</h2><p id="album-progress"></p><button id="album-close" type="button" class="close-button" aria-label="Fundstücke schließen">×</button></div>
-    <p class="album-help">In jeder Stadt steckt etwas anderes, manches nur bei Nacht oder bei bestimmtem Wetter. Mit dem Mausrad, zwei Fingern oder + nah heranzoomen und anklicken, was dir seltsam vorkommt.</p>
+    <p class="album-help">In jeder Stadt steckt etwas anderes, manches nur bei Nacht oder bei bestimmtem Wetter. Mit dem Mausrad, zwei Fingern oder + nah heranzoomen und anklicken, was dir seltsam vorkommt. Mit der Tastatur: in die Bildmitte holen und Enter drücken.</p>
     <ol id="album-list"></ol>
   </dialog>
   <dialog id="duel" aria-labelledby="duel-heading">

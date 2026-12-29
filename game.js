@@ -948,7 +948,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
   let missionAge = 0;
   function syncMission() {
     const run = window.Missions3D.track(game, mission); syncMissionBar();
-    if (!missionEnd && run && run.status !== 'open' && !['flying', 'jumping', 'impact'].includes(game.phase)) {
+    if (!missionEnd && run && run.status !== 'open' && !['flying', 'jumping', 'impact', 'erupting'].includes(game.phase)) {
       missionEnd = run; missionAge = 0;
       if (run.status === 'done' && mission.id === 'daily') { const record = report.dailyRecord(readStore(dailyKey), mission.code, run.throws); missionEnd.record = Boolean(record) && writeStore(dailyKey, record); }
       else if (run.status === 'done') { const saved = progress(), before = saved[mission.id] ?? 0; missionEnd.record = run.stars > before; if (missionEnd.record) writeStore(missionsKey, { ...saved, [mission.id]: run.stars }); }
@@ -1046,7 +1046,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
     if (watched) {
       // A breath to look around, then the throw, then whatever the friend did after it.
       if (watched.move) { if ((watched.age += dt) > .7 && !renderer3d?.camera?.transition) { const { move } = watched; watched.move = null; if (!game.play(move)) watched.rest = []; else sound.play('throw', 0, soundAt(game.shot)); uiDirty = true; } return; }
-      if (['flying', 'jumping', 'impact', 'celebrating'].includes(game.phase)) return;
+      if (['flying', 'jumping', 'impact', 'erupting', 'celebrating'].includes(game.phase)) return;
       for (const move of watched.rest) if (!game.play(move)) break;
       link.watching = null; skipEvents(); uiDirty = true; drawnTerrain = -1; if (game.phase === 'aiming') openHomes(); saveSession(); return;
     }
@@ -1093,6 +1093,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
   function flightText() {
     if (game.phase === 'flying') return game.shot?.charged ? 'Sonnenladung! Diese Banane reißt einen größeren Krater.' : { heavy: 'Schwere Banane unterwegs …', split: 'Splitbanane unterwegs …', bouncer: 'Flummibanane unterwegs …' }[game.shot?.type] || 'Banane unterwegs …';
     if (game.phase === 'jumping') return `${game.options.names[game.turn]} springt aufs Nachbardach …`;
+    if (game.phase === 'erupting') return 'Der Vulkan antwortet …';
     if (game.draw) return 'Auch getroffen! Unentschieden.';
     if (game.winner !== null) return `Treffer! ${game.scored === 2 ? 'Das gibt zwei Punkte.' : 'Das gibt einen Punkt.'}`;
     if (game.impact?.type === 'gorilla') return 'Volltreffer!';
@@ -1437,23 +1438,30 @@ if (typeof window !== 'undefined' && window.document) (() => {
   /* Finds: small stories in the city. Whoever comes close enough and clicks one keeps it for good. */
   const findsKey = 'gorillas-wonders-v1', finds = window.GorillaWonders3D?.album ?? [];
   let foundAge = Infinity, spied = 0;
-  function collected() { const store = readStore(findsKey); return finds.filter(find => store[find.id]); }
+  // Whatever else may lie in the storage, the album is a plain record.
+  function readFinds() { const store = readStore(findsKey); return typeof store === 'object' && !Array.isArray(store) ? store : {}; }
+  function collected() { const store = readFinds(); return finds.filter(find => store[find.id]); }
   function canDiscover() { return mode === '3d' && started && !dawning && !filming && !finale && !menuOpen(); }
   function syncAlbum() { $('album-count').textContent = `${collected().length}/${finds.length}`; }
   function discover(id) {
     const find = finds.find(entry => entry.id === id); if (!find || !renderer3d.touchWonder(id)) return;
-    const store = readStore(findsKey), fresh = !store[id]; if (fresh) { store[id] = 1; writeStore(findsKey, store); syncAlbum(); }
+    const store = readFinds(), fresh = !store[id]; if (fresh) { store[id] = 1; writeStore(findsKey, store); syncAlbum(); }
     $('found-kicker').textContent = fresh ? 'Neu entdeckt' : 'Alte Bekannte'; $('found-name').textContent = find.name; $('found-text').textContent = find.text; $('found-count').textContent = `${collected().length} von ${finds.length}`;
     const note = $('found-note'); note.hidden = true; void note.offsetWidth; note.hidden = false; foundAge = 0; sound.play(fresh ? 'found' : 'landed');
   }
   function updateFound(dt) { if (foundAge === Infinity) return; foundAge += dt; if (foundAge > 6.5 || !canDiscover()) { foundAge = Infinity; $('found-note').hidden = true; } }
   function openAlbum() {
-    const store = readStore(findsKey), got = collected().length; $('album-progress').textContent = got === finds.length ? `Alle ${got} gefunden. Du kennst Bananapolis besser als die Verwaltung.` : `${got} von ${finds.length} entdeckt`;
+    const store = readFinds(), got = collected().length; $('album-progress').textContent = got === finds.length ? `Alle ${got} gefunden. Du kennst Bananapolis besser als die Verwaltung.` : `${got} von ${finds.length} entdeckt`;
     $('album-list').replaceChildren(...finds.map(find => { const item = document.createElement('li'), name = document.createElement('b'), text = document.createElement('span'), has = Boolean(store[find.id]); item.classList.toggle('found', has); name.textContent = has ? find.name : 'Noch unentdeckt'; text.textContent = has ? find.text : find.hint; item.append(name, text); return item; }));
     $('found-note').hidden = true; foundAge = Infinity; if (!$('album').open) $('album').showModal();
   }
   syncAlbum(); $('album-open').addEventListener('click', openAlbum); $('found-note').addEventListener('click', openAlbum);
   $('album-close').addEventListener('click', () => $('album').close()); $('album').addEventListener('click', event => { if (event.target === $('album')) $('album').close(); });
+  // Without a pointer: move and zoom with the keys, then Enter takes what lies in the middle of the picture.
+  $('game3d').addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.repeat || event.ctrlKey || event.metaKey || event.altKey || jumpChoice || !canDiscover() || !renderer3d?.mvp) return;
+    event.preventDefault(); const box = $('game3d').getBoundingClientRect(), id = renderer3d.wonderAt(box.width / 2, box.height / 2, Math.min(box.width, box.height) * .2); if (id) discover(id);
+  });
   // The hand gives a hint, but only at rest and not at every pixel.
   $('game3d').addEventListener('pointermove', event => {
     if (event.pointerType !== 'mouse' || event.buttons || event.timeStamp - spied < 90) return; spied = event.timeStamp;
@@ -2015,8 +2023,11 @@ if (typeof window !== 'undefined' && window.document) (() => {
     if (decided || isDraw()) firstBlow = null;
     return { facts, decided };
   }
+  let missed = false; // The mountain answers a throw that went into the open: the throw is judged once it is quiet again.
   function observePhase(before) {
-    if (['flying', 'impact'].includes(before) && ['aiming', 'celebrating', 'roundOver'].includes(game.phase)) {
+    if (game.phase === 'erupting') missed = before === 'flying';
+    const flew = ['flying', 'impact'].includes(before) || before === 'erupting' && missed;
+    if (flew && ['aiming', 'celebrating', 'roundOver'].includes(game.phase)) {
       const { facts, decided } = recordThrow();
       // A house that has just become shaky groans once.
       const weak = countWeak();
@@ -2025,8 +2036,8 @@ if (typeof window !== 'undefined' && window.document) (() => {
     }
     if (game.winner !== null || game.lastChance || isDraw()) hideMissNote();
     if (['celebrating', 'roundOver', 'matchOver'].includes(game.phase)) { if (toastDuration && toasts[0].priority < 9) clearNotes(); else toasts.length = Math.min(toasts.length, 1); }
-    if (['impact', 'flying'].includes(before) && ['celebrating', 'roundOver'].includes(game.phase) && !mission) countRound();
-    if (['flying', 'impact'].includes(before) && ['impact', 'aiming'].includes(game.phase)) showMissNote();
+    if (['impact', 'flying', 'erupting'].includes(before) && ['celebrating', 'roundOver'].includes(game.phase) && !mission) countRound();
+    if (flew && ['impact', 'aiming'].includes(game.phase)) showMissNote();
   }
   function frame(time) {
     const dt = previousTime ? Math.min((time - previousTime) / 1000, mode === '3d' ? .25 : .05) : 0; previousTime = time;
@@ -2065,7 +2076,7 @@ if (typeof window !== 'undefined' && window.document) (() => {
         if (mode === '3d') { observePhase(previousPhase); syncReplay(); }
         if (game.phase === 'impact') { if (mode !== '3d' || game.impact.type === 'gorilla' || !game.events) sound.play(game.impact.type === 'gorilla' ? 'gorilla' : 'building', 0, soundAt(game.impact)); }
         else if (game.phase === 'celebrating') sound.play(game.scores[game.winner] >= game.options.target ? 'champion' : 'cheer');
-        else if (game.phase === 'aiming' && previousPhase === 'flying' && game.lastEvent === 'miss') sound.play('miss');
+        else if (['aiming', 'erupting'].includes(game.phase) && previousPhase === 'flying' && game.lastEvent === 'miss') sound.play('miss');
       }
       syncUI(previousPhase !== '' && game.phase === 'aiming'); previousPhase = game.phase;
     }

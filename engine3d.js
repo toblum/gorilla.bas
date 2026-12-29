@@ -5,7 +5,7 @@
   const CELL = 8, SCALE = 1.25, SUN = { x: 0, y: 270, z: -240, radius: 23 };
   // Flight is advanced in fixed ticks only, so the frame rate never decides about a hit.
   const STEP = 1 / 120, SPEED = 3, FAST = 30, LIMIT = 1000, LOT = 72, MAX_FLOORS = 32, DEADLY_FALL = 48, FALL_G = 200, LAUNCH = 34;
-  const phases = ['aiming', 'jumping', 'flying', 'impact', 'celebrating', 'roundOver', 'matchOver'];
+  const phases = ['aiming', 'jumping', 'flying', 'impact', 'erupting', 'celebrating', 'roundOver', 'matchOver'];
   const BANANAS = ['normal', 'heavy', 'split', 'bouncer'], SPECIALS = ['heavy', 'split', 'bouncer'], STOCK = [...SPECIALS, 'jump'], RAD = Math.PI / 180;
   // crater: size compared with a normal banana; wind: how much of the wind it feels; speed: launch speed for the same power;
   // arms: how far beside the body it still counts as a hit (a rubber ball slips past the hands).
@@ -104,7 +104,8 @@
   // Deliberate errors of the suggested first throw in metres (along, across).
   const MISSES = [[-42, 18], [44, -20], [-58, -14], [54, 16], [-36, -30], [66, 0], [-72, 10], [30, 34], [-30, 60], [30, -60], [-10, -42], [10, 42], [84, 10], [-84, -8], [0, 84], [0, -84]];
   const CEILING = 360, FEET = [[-3.5, -3.5], [3.5, -3.5], [-3.5, 3.5], [3.5, 3.5]];
-  const WATCHED = .05, NONE = [];
+  // ANEW: how much practice in the old wind is worth to the computer once a shootout has turned it.
+  const WATCHED = .05, ANEW = 1.3, NONE = [];
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
   const wrapDegrees = d => ((d + 540) % 360 + 360) % 360 - 180;
   const round1 = n => Math.round(n * 10) / 10;
@@ -1047,7 +1048,7 @@
       this.gorillas.forEach((o, p) => { o.heading = this.opponentHeading(p); });
       this.emit('landed', g.x, g.y, g.z, { player, building: l.building });
       for (const p of this.props) if (p.alive && p.type === 'crate' && p.building === l.building) { p.alive = false; this.ammo[player][p.prize] += p.count; this.emit('crate', p.x, p.y + p.h / 2, p.z, { prop: p.id, delay: 0, player, banana: p.prize, count: p.count, jumped: true }); }
-      this.finishShot();
+      this.closeTurn();
     }
     /* The city has changed: both tasks are judged anew, and obstacles that no longer stand in the way of an old throw
        are marked as cleared. */
@@ -1249,7 +1250,12 @@
       Object.assign(s, { ...at, startX: at.x, startY: at.y, startZ: at.z, vx: v.x, vy: v.y, vz: v.z, before: s.before + time, time: 0, ticks: 0, arms: low ? 18 : s.arms, bounced: { x: round1(at.x), y: round1(at.y), z: round1(at.z), surface: hit.type, building: hit.building ?? null, ...this.place(hit) } });
     }
     // Treetops of the jungle city: every park there is a piece of forest.
-    wooded(x, z) { return this.plots.some(p => p.kind === 'park' && x >= p.x && x <= p.x + LOT && z >= p.z && z <= p.z + LOT); }
+    wooded(x, z) { return this.plots.some(p => p.kind === 'park' && x >= p.x && x <= p.x + LOT && z >= p.z && z <= p.z + LOT) && !this.treeless(x, z); }
+    // Avenue and round place are cut through the parks; no tree of the forest stands closer than six units to them.
+    treeless(x, z) {
+      const { avenue: a, circus: c } = this.plan || {}; if (c && Math.hypot(x - c.x, z - c.z) < c.r + 1) return true; if (!a || aside(a, x, z) >= (a.width - 11) / 2 + 6) return false;
+      const length = Math.hypot(a.to.x - a.from.x, a.to.z - a.from.z), along = ((x - a.from.x) * (a.to.x - a.from.x) + (z - a.from.z) * (a.to.z - a.from.z)) / length; return along > -a.width && along < length + a.width;
+    }
     // The leaves give way and throw the banana on in its old direction, slower and lower than it came.
     rebound(s, at, time) {
       const k = this.options.gravity, w = gained(s, time, this.wind, k, this.windZ), vy = Math.min((k * time - s.vy) * LEAF[0], Math.sqrt(2 * k * 60 / SCALE));
@@ -1479,7 +1485,7 @@
     /* Plays a throw on a copy of the round and returns that copy after everything has settled. */
     rehearse(player, angle, power, direction, type = 'normal') {
       const copy = this.sketch(); copy.turn = player; copy.phase = 'aiming';
-      if (copy.fire(angle, power, direction, type)) for (let i = 0; i < 600 && ['flying', 'impact'].includes(copy.phase) && !copy.decided; i++) copy.update(.25);
+      if (copy.fire(angle, power, direction, type)) for (let i = 0; i < 600 && ['flying', 'impact', 'erupting'].includes(copy.phase) && !copy.decided; i++) copy.update(.25);
       return copy;
     }
     /* A cracked house, or the cracked pillars of a portal, that would come down on the opponent: where to hit it. */
@@ -1521,8 +1527,10 @@
        random error that shrinks with every throw of the round and tends to correct the last miss. */
     cpuShot(player = this.turn) {
       const skill = CPU[this.options.cpu] || CPU.medium, last = this.history[player]?.stale ? null : this.history[player];
-      // Whoever throws second has already watched one more banana in this wind.
-      const tries = this.practice[player] + (this.throws[1 - player] > this.throws[player] ? WATCHED : 0), worn = Math.max(0, this.turns[player] - 4), spread = Math.max(skill.floor, skill.spread * skill.learn ** tries) * PATIENCE ** worn;
+      // Whoever throws second has already watched one more banana in this wind. A dazed ape has learnt nothing from its last
+      // throw, and in a shootout the wind has turned: what was tried out before helps the computer no more than the player.
+      const duel = Boolean(this.shootout), dazed = !duel && this.lastChance?.player === player, seen = this.practice[player] + (this.throws[1 - player] > this.throws[player] ? WATCHED : 0);
+      const tries = duel ? ANEW : dazed ? Math.max(0, this.practice[player] - 1) : seen, worn = duel ? 0 : Math.max(0, this.turns[player] - (dazed ? 5 : 4)), spread = Math.max(skill.floor, skill.spread * skill.learn ** tries) * PATIENCE ** worn;
       let type = 'normal';
       const loaded = ['heavy', 'split'].filter(t => this.ammo[player][t] > 0);
       if (!this.shootout && loaded.length && this.random() < skill.special) type = this.pick(loaded);
@@ -1541,7 +1549,7 @@
         angle = free.length ? skill === CPU.hard ? free[free.length >> 1] : this.pick(free) : 62;
       }
       let along = this.gauss() * spread, across = this.gauss() * spread * .55;
-      if (last && last.miss > 0 && this.random() < .75) {
+      if (last && last.miss > 0 && !duel && this.random() < .75) {
         // Bracket: whoever was long throws shorter next time, never the same mistake twice.
         if (along * last.along > 0) along = -along * .6;
         if (across * last.across > 0) across = -across * .6;
@@ -1556,7 +1564,7 @@
     carve(x, y, z, radius) {
       const touched = new Map();
       // Only smoke and light still ask for craters; the holes themselves are in the houses.
-      if (this.craters.length >= CRATERS) this.craters.shift(); this.craters.push({ x, y, z, radius }); this.revision++;
+      if (this.craters.length >= CRATERS) { this.craters.shift(); for (const c of this.chronicle || []) c.craters = Math.max(0, c.craters - 1); } this.craters.push({ x, y, z, radius }); this.revision++;
       this.buildings.forEach((b, index) => {
         const lo = [Math.max(0, Math.floor((x - radius - b.x) / CELL)), Math.max(0, Math.floor((y - radius) / CELL)), Math.max(0, Math.floor((z - radius - b.z) / CELL))];
         const hi = [Math.min(b.nx - 1, Math.floor((x + radius - b.x) / CELL)), Math.min(b.ny - 1, Math.floor((y + radius) / CELL)), Math.min(b.nz - 1, Math.floor((z + radius - b.z) / CELL))];
@@ -1877,7 +1885,7 @@
       const best = this.aim?.best;
       if (this.aim?.type === 'split' && best?.near && best.miss > 0) this.nearMiss(best.near);
       this.shots = []; this.accumulator = 0;
-      if (!this.impacts.length) { this.lastEvent = 'miss'; this.finishShot(); return; }
+      if (!this.impacts.length) { this.lastEvent = 'miss'; this.closeTurn(); return; }
       if (!this.decided && best?.result >= 0) this.impact = this.impacts[best.result];
       this.phase = 'impact'; this.shot = this.landed[this.impacts.indexOf(this.impact)] || this.landed.at(-1);
     }
@@ -1957,6 +1965,17 @@
       let y = this.buildings[o.building].height; while (y > CELL && !this.terrainAt(o.x, y - CELL / 2, o.z)) y -= CELL;
       this.lava = { ...o, y, age: 0 }; this.emit('eruption', o.x, y, o.z, { building: o.building }); return true;
     }
+    // The end of a turn that left no crater, a throw into the open or a jump: the mountain counts it like any other.
+    closeTurn() {
+      if (!this.erupt()) { this.finishShot(); return; }
+      this.phase = 'erupting'; this.accumulator = 0; this.shots = []; this.impacts = []; this.landed = []; this.impact = null;
+    }
+    // The rock has come down and everything lies still. Should it have decided the round, the pictures show where it struck.
+    calmDown() {
+      const rock = this.decided && !this.impact ? this.events.findLast(e => e.type === 'eruption') : null;
+      if (rock) this.impact = { type: 'building', building: rock.building, x: rock.x, y: rock.y, z: rock.z, age: 0, radius: ROCK, charged: false, banana: 'normal' };
+      this.finishShot();
+    }
     // Wind, cranes and airship move on after a throw; for a shootout everything stands still. Tells whether anything changed.
     shift() {
       const { wind, windZ } = this;
@@ -1994,6 +2013,9 @@
           this.accumulator -= STEP / SPEED; this.motion(STEP / SPEED);
           if (!this.moving && this.calm >= .6 && Math.min(...this.impacts.map(i => i.age)) >= (this.decided ? .8 : .65) && !this.loosen() && !this.erupt()) this.finishShot();
         }
+      } else if (phase === 'erupting') {
+        this.accumulator += Math.min(seconds, .25);
+        while (this.phase === 'erupting' && this.accumulator >= STEP / SPEED) { this.accumulator -= STEP / SPEED; this.motion(STEP / SPEED); if (!this.moving && this.calm >= .6 && !this.loosen()) this.calmDown(); }
       } else if (phase === 'celebrating') {
         this.celebrationAge += seconds;
         if (this.celebrationAge >= base.CELEBRATION_DURATION) this.phase = this.scores[this.winner] >= this.options.target ? 'matchOver' : 'roundOver';
@@ -2010,7 +2032,7 @@
       }
     }
     // Lets everything that is under way come to its end.
-    finish() { for (let i = 0; i < 20000 && ['flying', 'impact', 'jumping', 'celebrating'].includes(this.phase); i++) this.update(.25); return this; }
+    finish() { for (let i = 0; i < 20000 && ['flying', 'impact', 'erupting', 'jumping', 'celebrating'].includes(this.phase); i++) this.update(.25); return this; }
     snapshot() {
       const state = super.snapshot(); state.version = 10;
       state.buildings = this.buildings.map(b => ({ ...b, removed: [...b.removed] }));

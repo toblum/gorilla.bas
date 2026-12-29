@@ -1,6 +1,6 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const Missions3D = require('../missions3d.js'), { Game3D } = require('../engine3d.js');
-const run = g => { for (let i = 0; i < 9000 && ['flying', 'impact', 'jumping'].includes(g.phase); i++) g.update(1 / 20); return g; };
+const run = g => { for (let i = 0; i < 9000 && ['flying', 'impact', 'erupting', 'jumping'].includes(g.phase); i++) g.update(1 / 20); return g; };
 // One stored solution per mission. A last throw is repeated until the task is decided.
 const SOLUTIONS = { first: [[55, 76, -6, 'normal']], roof: [[25, 77, 4, 'normal']], moon: [[55, 26, -21, 'normal']], bounce: [[60, 69, 8, 'bouncer']], tower: [[64, 69, 9, 'normal']], topple: [[50, 71, -3, 'heavy']], fall: [[20, 79, -1, 'heavy']], storm: [[45, 62, -5, 'normal']], jump: [{ jump: 18 }, [55, 69, 2, 'normal']], double: [[45, 24, 2, 'heavy']], pair: [[55, 71, 13, 'normal']], master: [[48, 63, 1, 'normal']],
   dune: [[60, 71, 3, 'normal']], leaves: [[45, 45, -91, 'normal'], [50, 62, -3, 'normal']], gas: [[45, 67, 4, 'normal']], ice: [[58, 65, -10, 'normal'], [45, 63, -8, 'normal']], three: [[40, 66, 4, 'split']], heavy: [[50, 87, 2, 'normal']], shoulder: [[140, 65, -177, 'normal']],
@@ -54,4 +54,8 @@ test('The world tour uses the rules of its cities', () => {
   const at = id => Missions3D.create(id); assert.deepEqual(['dune', 'leaves', 'ice', 'summit', 'lava'].map(id => at(id).district.id), ['desert', 'jungle', 'arctic', 'alpine', 'volcano']);
   const peak = at('summit'); assert.ok(peak.aloft && peak.reachesAloft(0, 66, 85)); assert.equal(at('heavy').aloft, null, 'no other task has a second wind'); assert.ok(at('lava').eruptsIn > Missions3D.list.find(m => m.id === 'lava').limit);
   const m = Missions3D.list.find(o => o.id === 'wreck'), g = at('wreck'); assert.equal(Missions3D.track(g, m).progress, '0 von 35 Etagen'); g.fire(...SOLUTIONS.wreck[0]); run(g); assert.match(Missions3D.track(g, m).progress, /^3\d von 35 Etagen$/);
+});
+test('A jump keeps what was achieved: the crate it fetched and the floors already torn down', () => {
+  const shop = Missions3D.create('crate'); assert.ok(shop.jump(41)); run(shop); assert.equal(Missions3D.track(shop).status, 'open'); assert.ok(shop.mission.log[0].seen.includes('crate')); assert.ok(shop.fire(60, 68.5, 1, 'heavy')); run(shop); const bought = Missions3D.track(shop); assert.equal(bought.status, 'done'); assert.equal(bought.throws, 1);
+  const wreck = Missions3D.create('wreck'); wreck.fire(45, 50, -1, 'heavy'); run(wreck); const before = Missions3D.track(wreck); assert.match(before.progress, /^[1-9]/); assert.ok(wreck.jump(18)); run(wreck); const after = Missions3D.track(wreck); assert.equal(after.progress, before.progress); assert.equal(after.throws, 1);
 });
