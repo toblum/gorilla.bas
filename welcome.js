@@ -27,6 +27,9 @@
           this.spatialRenderer = new root.GorillaCity3D(this.spatialCanvas, document.createElement('canvas'));
           this.spatialRenderer.drawHUD = () => {};
           this.spatialRenderer.drawReplay = () => {};
+          // The preview is a still life: no flight traces and no travelling camera.
+          if (this.spatialGame.options) this.spatialGame.options.trace = false;
+          this.spatialRenderer.setFollow?.(false);
         } catch { this.spatialFailed = true; }
       }
       const show3d = mode === '3d' && Boolean(this.spatialRenderer);
@@ -55,7 +58,7 @@
       const progress = reverse ? 1 - t : t;
       const pose = ['left', 'both', 'right', 'both'][Math.floor(tick / 4) % 4];
       if (this.mode === 'classic') { this.drawClassic(progress, t, tick); return; }
-      const ctx = this.ctx, spatial = this.mode === '3d';
+      const ctx = this.ctx, spatial = this.mode === '3d' || this.mode === 'simple';
       ctx.fillStyle = spatial ? '#b2cccd' : '#ebae90'; ctx.fillRect(0, 0, 400, 230);
       ctx.fillStyle = '#ffdf96'; ctx.beginPath(); ctx.arc(205, 48, 26, 0, Math.PI * 2); ctx.fill();
       if (spatial) this.drawSpatial(progress, t, pose);

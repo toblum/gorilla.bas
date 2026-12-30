@@ -3,8 +3,9 @@
   'use strict';
   class Finale {
     static DURATION = 20;
-    constructor(finish, age = 0) { this.finish = finish; this.age = Math.max(0, Math.min(Finale.DURATION, Number(age) || 0)); this.done = false; }
-    update(dt) { if (this.done) return; if (Number.isFinite(dt) && dt > 0) this.age += dt; if (this.age >= Finale.DURATION) this.skip(); }
+    // With `hold` the ending keeps flying until somebody decides what comes next.
+    constructor(finish, age = 0, hold = false) { this.finish = finish; this.hold = hold; this.age = Math.max(0, Math.min(Finale.DURATION, Number(age) || 0)); this.done = false; }
+    update(dt) { if (this.done) return; if (Number.isFinite(dt) && dt > 0) this.age += dt; if (this.age >= Finale.DURATION && !this.hold) this.skip(); }
     skip() { if (this.done) return; this.done = true; this.finish(); }
     draw(ctx, player, reducedMotion, drawGorilla) {
       const t = reducedMotion ? 3 : this.age * .4;

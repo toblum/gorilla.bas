@@ -21,7 +21,7 @@
   });
   await load(()=>{frame.src='../index.html';document.querySelector('#game-frame').append(frame);});
   let d=frame.contentDocument;
-  if(!d.querySelector('#settings').open)d.querySelector('#settings-open').click();
+  if(!d.querySelector('#settings').open){d.querySelector('#settings-open').click();if(d.querySelector('#leave').open)d.querySelector('#leave-go').click();}
   d.querySelector('#mode-classic').click();
   d.querySelector('#setting-name-0').value='Änne';d.querySelector('#setting-name-1').value='Jörg';
   d.querySelector('#setting-target').value='7';d.querySelector('#setting-gravity').value='0.125';
@@ -29,7 +29,7 @@
   check(!d.querySelector('#settings').open,'Classic-Match startet mit eigener Gravitation');
   d.querySelector('#classic-submit').click();d.querySelector('#classic-submit').click();
   check(!d.querySelector('#classic-input').disabled,'Classic-Eingabe vor dem Neuladen aktiv');
-  const saved=JSON.parse(frame.contentWindow.sessionStorage.getItem('gorillas-session-v1'));
+  const saved=JSON.parse(frame.contentWindow.sessionStorage.getItem('gorillas-session-v2'));
   check(saved.mode==='classic'&&saved.screen==='game'&&saved.classicOptions.target===7,'Laufendes Classic-Match wurde gespeichert');
   await load(()=>frame.contentWindow.location.reload());d=frame.contentDocument;
   check(d.querySelector('#settings').open&&d.querySelector('#mode-classic').checked,'Neuladen öffnet die Moduswahl mit ausgewähltem Classic');

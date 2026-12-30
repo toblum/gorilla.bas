@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f3eedf">
+  <meta name="description" content="Zwei Gorillas, eine Skyline und explosive Bananen. Der lokale Retro-Klassiker für zwei – direkt im Browser.">
+  <title>GORILLAS — Das Duell über den Dächern</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css?v=2.5.3">
+  <link rel="stylesheet" href="start-dialog.css?v=2.5.3">
+  <script src="../engine.js?v=2.5.3" defer></script>
+  <script src="engine3d.js?v=2.5.3" defer></script>
+  <script src="view3d.js?v=2.5.3" defer></script>
+  <script src="gorilla3d.js?v=2.5.3" defer></script>
+  <script src="city3d.js?v=2.5.3" defer></script>
+  <script src="sound.js?v=2.5.3" defer></script>
+  <script src="../visuals.js?v=2.5.3" defer></script>
+  <script src="../scenery.js?v=2.5.3" defer></script>
+  <script src="finale.js?v=2.5.3" defer></script>
+  <script src="../classic-font.js?v=2.5.3" defer></script>
+  <script src="../classic.js?v=2.5.3" defer></script>
+  <script src="../classic-sound.js?v=2.5.3" defer></script>
+  <script src="../classic-ui.js?v=2.5.3" defer></script>
+  <script src="welcome.js?v=2.5.3" defer></script>
+  <script src="game.js?v=2.5.3" defer></script>
+</head>
+<body>
+  <main class="page">
+    <header class="masthead">
+      <h1 class="brand"><a class="wordmark" href="./" aria-label="Gorillas Startseite">GORILLAS<span class="bas">.BAS</span></a></h1>
+      <div class="header-tools"><div class="edition"><span class="status-dot"></span> ZWEI SPIELER. EIN BILDSCHIRM.<br><span class="edition-sub">DER KLASSIKER, ZURÜCK AUF DEN DÄCHERN.</span></div>
+      <div class="toolbar"><button class="text-button tool-button sound-button" id="sound-toggle" type="button" aria-pressed="true" aria-label="Soundeffekte" title="Soundeffekte ein- oder ausschalten"><svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h5l6-5v16l-6-5H3V9zm13 1h2v4h-2v-4zm3-3h2v10h-2V7z"/></svg><svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h5l6-5v16l-6-5H3V9z"/><path d="M16 8l6 8M22 8l-6 8" fill="none" stroke="currentColor" stroke-width="2"/></svg><span id="sound-label">Ton an</span></button><button class="text-button tool-button" id="settings-open" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 8h-3v9h-4v-6h-4v6H6v-9H3z"/></svg> Startmenü</button></div>
+      </div>
+    </header>
+    <section class="console" aria-label="Gorillas Spiel">
+      <div class="scoreboard">
+        <div class="player player-one active" id="player-0"><div><span class="player-name" id="name-0">Spieler 1</span><span class="player-state" id="state-0">AM WURF</span></div><strong class="score" id="score-0">0</strong></div>
+        <div class="round-info"><span id="round">RUNDE 01</span><span class="match-target" id="target-label">ZUERST 3 PUNKTE</span></div>
+        <div class="player player-two" id="player-1"><strong class="score" id="score-1">0</strong><div><span class="player-name" id="name-1">Spieler 2</span><span class="player-state" id="state-1">WARTET</span></div></div>
+      </div>
+      <div class="arena">
+        <canvas id="game" width="800" height="420" role="img" aria-label="Zwei Gorillas stehen auf gegenüberliegenden Hochhäusern. Winkel und Stärke werden unter dem Spielfeld eingegeben.">Zum Spielen benötigst du einen Browser mit Canvas-Unterstützung.</canvas>
+        <canvas id="classic-game" width="640" height="350" tabindex="0" hidden role="img" aria-label="Classic: QBasic Gorillas. Winkel und Stärke nacheinander eingeben und mit Enter bestätigen."></canvas>
+        <canvas id="game3d" width="1200" height="720" tabindex="0" hidden role="img" aria-label="Dreidimensionale Stadt. Links ziehen dreht, rechts ziehen oder Shift und Ziehen verschiebt die Kamera, Mausrad zoomt. I J K L verschieben, A und D drehen, Plus und Minus zoomen, Pos1 zeigt die Übersicht."></canvas>
+        <canvas id="hud3d" width="1200" height="720" hidden aria-hidden="true"></canvas>
+        <div class="view-tools" id="view-tools" hidden>
+          <label class="daylight-control" for="daylight-time"><span>UHRZEIT <output id="daylight-label" for="daylight-time">12:00</output></span><input id="daylight-time" type="range" min="0" max="1435" step="5" value="720" aria-label="Uhrzeit und Beleuchtung"></label>
+          <span class="view-status" id="view-status">3D · LINKS DREHEN · RECHTS VERSCHIEBEN</span>
+          <div><button type="button" id="camera-overview" title="Kamera zurücksetzen">Übersicht</button><button type="button" id="camera-player" title="Blick vom aktiven Gorilla über die Stadt">Am Wurf</button><button type="button" id="camera-in" aria-label="Kamera vergrößern">+</button><button type="button" id="camera-out" aria-label="Kamera verkleinern">−</button></div>
+        </div>
+        <div class="weather"><div class="wind-indicator" id="wind" role="img" aria-label="Windstille"><span id="wind-label">WINDSTILLE</span><svg id="wind-gauge" viewBox="0 0 140 16" aria-hidden="true"><path class="wind-axis" d="M70 1V15"/><path id="wind-arrow" d="M70 8H70"/></svg></div><span id="gravity-label">g 9,8</span></div>
+        <div class="result" id="result" hidden>
+          <div class="result-card"><canvas id="winner-portrait" width="144" height="144" role="img" aria-label="Der Sieger jubelt"></canvas><canvas id="winner-portrait-3d" width="144" height="144" role="img" aria-label="Der Sieger jubelt" hidden></canvas><span class="eyebrow" id="result-eyebrow">VOLLTREFFER</span><h2 id="result-title">Punkt für Spieler 1!</h2><p id="result-description"></p><button class="primary-button" id="continue" type="button">Nächste Runde <span aria-hidden="true">→</span></button></div>
+        </div>
+      </div>
+      <div id="classic-controls" hidden>
+        <p id="classic-status" role="status" aria-live="polite">Classic · QBasic EGA</p>
+        <form id="classic-form" autocomplete="off">
+          <label for="classic-input" id="classic-label">Angle (Winkel)</label>
+          <input id="classic-input" type="text" inputmode="decimal" spellcheck="false" aria-describedby="classic-status" aria-label="Classic Wurfeingabe">
+          <button type="submit" id="classic-submit" class="primary-button">Enter ↵</button>
+          <button type="button" id="classic-intro" class="text-button" hidden>Intro ansehen (V)</button>
+        </form>
+      </div>
+      <div class="control-deck">
+        <div class="turn-copy"><span class="eyebrow" id="turn-label">SPIELER 1 IST DRAN</span><p id="message" role="status" aria-live="polite">Die Stadt gehört euch. Legt los!</p><span id="last-shot" class="last-shot">Dein erster Wurf wartet.</span></div>
+        <form id="shot-form" class="shot-form">
+          <label class="shot-field" for="angle"><span>WINKEL</span><div class="number-wrap"><input id="angle" name="angle" type="number" min="0" max="360" step="1" value="45" required inputmode="numeric"><span>°</span></div></label>
+          <label class="shot-field" id="direction-field" for="direction" hidden><span>RICHTUNG</span><div class="number-wrap"><input id="direction" name="direction" type="number" min="-180" max="180" step="1" value="0" required inputmode="text" aria-describedby="direction-help"><span>°</span></div></label>
+          <label class="shot-field" for="power"><span>STÄRKE</span><div class="number-wrap"><input id="power" name="power" type="number" min="0" max="360" step="1" value="65" required inputmode="numeric"><span>↗</span></div></label>
+          <button class="primary-button throw-button" id="throw" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4v4h-4z" fill="currentColor"/><path d="M7 6c-1 9 5 15 14 15l-1-5c-6 0-10-4-9-10H7z" fill="currentColor"/></svg><span>Banane werfen<small>LEERTASTE / ENTER ↵</small></span></button>
+        </form>
+      </div>
+      <p id="direction-help" class="direction-help" hidden>Richtung: 0° quer durch die Stadt · − links / + rechts aus Sicht des Gorillas · Q / E ändern die Richtung. Stadtplan: Norden oben.</p>
+      <div class="console-bottom"><span class="key-legend"><kbd class="key" title="Winkel hoch">▲</kbd><kbd class="key" title="Winkel runter">▼</kbd> Winkel <kbd class="key" title="Stärke weniger">◀</kbd><kbd class="key" title="Stärke mehr">▶</kbd> Stärke <kbd class="key key-wide">Shift</kbd> 5er-Schritte</span><span>0° = Geradeaus · 90° = Senkrecht</span></div>
+    </section>
+    <section class="instructions" aria-label="So wird gespielt">
+      <span><b>01 Zielen</b>Winkel und Stärke – der Wind redet mit.</span>
+      <span><b>02 Werfen</b>Gebäude nehmen Bananen persönlich.</span>
+      <span><b>03 Punkte</b>Wer zuerst das Ziel erreicht, fliegt zum Mond.</span>
+    </section>
+    <footer><span>EINE HOMMAGE AN QBASIC GORILLAS · 1990</span><a href="https://github.com/pmachapman/basic-samples/blob/master/QBASIC/GORILLA.BAS" target="_blank" rel="noopener noreferrer">Das Original <span aria-hidden="true">↗</span></a><span id="build-version">3D-MODUS AUS VERSION 1.4</span></footer>
+  </main>
+  <dialog id="settings" aria-labelledby="settings-title">
+    <div class="welcome-scene"><span class="welcome-kicker">GORILLAS / EST. 1990</span><h2 id="welcome-title">Eine Skyline.<br>Euer Duell.</h2><canvas id="welcome-art" width="400" height="230" aria-hidden="true"></canvas><canvas id="welcome-3d" width="400" height="230" aria-hidden="true" hidden></canvas><span class="welcome-caption" id="welcome-caption">2D · WINKEL + STÄRKE</span></div>
+    <form id="settings-form">
+      <div class="dialog-top"><h2 id="settings-title" tabindex="-1" autofocus>Bereit zum Abwurf?</h2><button id="settings-close" type="button" class="close-button" aria-label="Einstellungen schließen">×</button></div>
+      <fieldset class="mode-select"><legend>Spielmodus</legend>
+        <label><input type="radio" name="mode" id="mode-classic" value="classic"><span><b>Classic</b><em>QBasic 1990</em></span></label>
+        <label><input type="radio" name="mode" id="mode-2d" value="2d" checked><span><b>2D</b><em>Neu interpretiert</em></span></label>
+        <label><input type="radio" name="mode" id="mode-3d" value="3d"><span><b>3D</b><em>Die ganze Stadt</em></span></label>
+      </fieldset>
+      <p class="mode-description" id="mode-description" role="status">Das Originalgefühl: Winkel und Stärke bestimmen euren Wurf.</p>
+      <div class="settings-grid">
+        <label>Spieler 1<input id="setting-name-0" value="Spieler 1" maxlength="18" autocomplete="off"></label>
+        <label>Spieler 2<input id="setting-name-1" value="Spieler 2" maxlength="18" autocomplete="off"></label>
+        <label><span id="setting-target-label">Gewonnene Runden zum Sieg</span><input id="setting-target" type="number" min="1" max="99" value="3" step="1" required></label>
+        <label>Gravitation (m/s²)<input id="setting-gravity" type="number" min="0.5" max="30" value="9.8" step="0.1" required></label>
+      </div>
+      <label class="aim-option"><input id="setting-aim-assist" type="checkbox" aria-describedby="aim-description"><span>Zielhilfe <small id="aim-description">Ein dezenter Pfeil zeigt die gewählte Wurfrichtung und Stärke.</small></span></label>
+      <label class="aim-option replay-option" id="replay-option" hidden><input id="setting-replay" type="checkbox" checked aria-describedby="replay-description"><span>Einschlag-Replay <small id="replay-description">Flugende und Explosion noch einmal groß in Zeitlupe sehen. Jederzeit überspringbar.</small></span></label>
+      <details class="settings-help"><summary>Spielregeln & Tipps</summary><p class="settings-note" id="settings-note">Ein Treffer gewinnt die Runde. Gravitation: Erde 9,8 · Mond 1,6. Sonnenkontakt lädt die Banane auf: 20 % mehr Explosionsradius. Ein neues Match beginnt bei 0 : 0.</p></details>
+      <button class="primary-button welcome-start" type="submit">Auf die Dächer! <span aria-hidden="true">↗</span></button>
+    </form>
+  </dialog>
+  <dialog id="finale" aria-labelledby="finale-title" aria-describedby="finale-description">
+    <div class="finale-heading"><span class="eyebrow">MISSION: ÜBERTRIEBEN ERFOLGREICH</span><h2 id="finale-title"></h2><p id="finale-score"></p></div>
+    <canvas id="finale-art" width="800" height="400" role="img" aria-label="Der Sieger fliegt jubelnd auf einer riesigen Bananenrakete zum Mond."></canvas>
+    <div class="finale-bottom"><p id="finale-description">Die Stadt war nicht genug.<br>Nächster Halt: Bananenmond.</p><button class="primary-button" id="finale-skip" type="button">Startmenü →</button></div>
+    <div class="finale-progress" aria-hidden="true"><span id="finale-progress"></span></div>
+  </dialog>
+  <noscript><p class="noscript">Bitte aktiviere JavaScript, um Gorillas zu spielen.</p></noscript>
+</body>
+</html>
